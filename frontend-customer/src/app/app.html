@@ -1,0 +1,66 @@
+﻿<div class="app-bg"></div>
+
+@if (isAuthenticated()) {
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-chip">ESL</div>
+        <div>
+          <h1>{{ locale.t('brandTitle') }}</h1>
+          <p>{{ locale.t('brandSubtitle') }}</p>
+        </div>
+      </div>
+
+      <nav class="menu" [attr.aria-label]="locale.t('primaryNavigation')">
+        @for (item of nav(); track item.path) {
+          <a [routerLink]="item.path" routerLinkActive="active">{{ item.label }}</a>
+        }
+      </nav>
+    </aside>
+
+    <section class="content">
+      <header class="topbar">
+        <div>
+          <h2>{{ locale.t('topbarTitle') }}</h2>
+          <p>{{ locale.t('topbarSubtitle') }}</p>
+        </div>
+        <div class="topbar-actions">
+          <label class="language-switcher">
+            <span>{{ locale.t('languageLabel') }}</span>
+            <select #selectedLanguage [value]="locale.currentLanguage()" (change)="changeLanguage(selectedLanguage.value)">
+              @for (language of locale.availableLanguages; track language.code) {
+                <option [value]="language.code">{{ language.label }}</option>
+              }
+            </select>
+          </label>
+          <button class="login-link logout-button" type="button" (click)="logout()">{{ locale.t('logout') }}</button>
+        </div>
+      </header>
+
+      <main class="view-card">
+        <router-outlet></router-outlet>
+      </main>
+    </section>
+  </div>
+} @else {
+  <section class="auth-layout">
+    <header class="topbar auth-topbar">
+      <div>
+        <h2>{{ title() }}</h2>
+        <p>{{ locale.t('brandSubtitle') }}</p>
+      </div>
+      <label class="language-switcher">
+        <span>{{ locale.t('languageLabel') }}</span>
+        <select #publicLanguage [value]="locale.currentLanguage()" (change)="changeLanguage(publicLanguage.value)">
+          @for (language of locale.availableLanguages; track language.code) {
+            <option [value]="language.code">{{ language.label }}</option>
+          }
+        </select>
+      </label>
+    </header>
+
+    <main class="view-card auth-card">
+      <router-outlet></router-outlet>
+    </main>
+  </section>
+}
