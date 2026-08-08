@@ -1,252 +1,185 @@
 # Estado Actual y Siguientes Pasos
 
-Fecha de registro: 2026-08-08
-Workspace: `C:/angular/etiquetas`
+Fecha de actualizacion: 2026-08-08
+Workspace: C:/angular/etiquetas
 
-## 1. Estado actual del proyecto
+## 1. Estado actual resumido
 
-El proyecto ya cuenta con una integracion funcional basica entre frontend, backend y base de datos PostgreSQL.
+El proyecto tiene backend Express + PostgreSQL con login funcional por email y password, y dos frontends en el workspace:
 
-### Frontend
+- frontend-customer
+- frontend-administrator
 
-- Proyecto Angular renombrado a `frontend-customer`.
-- Idiomas disponibles:
-  - Ingles
-  - Espanol
-  - Frances
-  - Portugues
-- El menu lateral izquierdo solo se renderiza cuando el login es exitoso.
-- Las rutas protegidas siguen usando `authGuard`, por lo que no son accesibles manualmente sin autenticacion.
-- El frontend se sirve en:
-  - `http://localhost:4200`
+Estado real hoy:
 
-### Backend
+- La API de auth valida credenciales contra PostgreSQL.
+- La clave ya se guarda con hash (bcrypt) en la tabla actual.
+- Se emite JWT en login.
+- El frontend-administrator ya exige usuario con es_administrador = true.
+- El frontend-customer usa el mismo endpoint de login, sin exigir flag de administrador.
+- Prisma ORM ya esta integrado con migraciones versionadas y ejecucion automatica al iniciar el contenedor backend.
 
-- API Express funcional en:
-  - `http://localhost:5000/api/v1`
-- Health check disponible en:
-  - `http://localhost:5000/api/v1/health`
-- Login conectado a PostgreSQL.
-- Usuario semilla creado automaticamente al iniciar el backend.
+## 2. Objetivo solicitado para continuar
 
-### Base de datos
+Definir el login por email, mantener clave encriptada en BD y usar JWT para sesion, con el siguiente modelo de datos de usuarios:
 
-- PostgreSQL corriendo en:
-  - `localhost:5432`
-- Base de datos actual:
-  - `esl_portal`
-- Usuario actual:
-  - `esl_user`
+- id (GUID)
+- usuario
+- clave
+- tipo-usuario
+- activo
+- es-administrador (default false)
+- fecha-creacion
+- fecha-inicio
+- fecha-expiracion
 
-## 2. Servicios activos verificados
+Y una tabla de tipo-usuario con:
 
-Estado verificado al momento de crear este archivo:
+- id (GUID)
+- descripcion
 
-- `esl-backend` -> Up
-- `esl-postgres` -> Up (healthy)
-- `frontend-customer` -> Up
+## 3. Modelo SQL recomendado para PostgreSQL
 
-Puertos publicados:
+Nota: en SQL se recomienda snake_case para evitar columnas con guion. Equivalencias:
 
-- Frontend: `4200`
-- Backend: `5000`
-- PostgreSQL: `5432`
+- tipo-usuario -> tipo_usuario
+- es-administrador -> es_administrador
+- fecha-creacion -> fecha_creacion
+- fecha-inicio -> fecha_inicio
+- fecha-expiracion -> fecha_expiracion
 
-## 3. Credenciales actuales de arranque
+DDL objetivo propuesto:
 
-Usuario semilla para login:
+```sql
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
-- Email: `admin@esl.local`
-- Password: `admin1234`
+CREATE TABLE IF NOT EXISTS tipo_usuario (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  descripcion VARCHAR(100) NOT NULL UNIQUE
+);
 
-Nota:
-Estas credenciales son solo de arranque/desarrollo y deben cambiarse o endurecerse antes de usar el proyecto en un entorno real.
+CREATE TABLE IF NOT EXISTS usuarios (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  usuario VARCHAR(255) NOT NULL UNIQUE, -- email para login
+  clave VARCHAR(255) NOT NULL,          -- hash bcrypt (no texto plano)
+  tipo_usuario UUID NOT NULL REFERENCES tipo_usuario(id),
+  activo BOOLEAN NOT NULL DEFAULT TRUE,
+  es_administrador BOOLEAN NOT NULL DEFAULT FALSE,
+  fecha_creacion TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  fecha_inicio TIMESTAMPTZ NULL,
+  fecha_expiracion TIMESTAMPTZ NULL
+);
 
-## 4. Archivos y piezas importantes ya creadas
-
-### Infraestructura
-
-- `docker-compose.yml`
-- `backend/Dockerfile`
-- `frontend/Dockerfile`
-- `.gitignore`
-
-### Backend
-
-- `backend/src/app.js`
-- `backend/src/server.js`
-- `backend/src/config/database.js`
-- `backend/src/modules/auth/auth.routes.js`
-- `backend/src/modules/auth/auth.service.js`
-- `backend/src/modules/auth/auth.repository.js`
-- `backend/src/modules/health/health.routes.js`
-- `backend/src/middlewares/request-id.middleware.js`
-- `backend/src/middlewares/error-handler.middleware.js`
-- `backend/.env.example`
-
-### Frontend
-
-- `frontend/src/app/app.ts`
-- `frontend/src/app/app.html`
-- `frontend/src/app/app.routes.ts`
-- `frontend/src/app/core/guards/auth.guard.ts`
-- `frontend/src/app/core/interceptors/auth.interceptor.ts`
-- `frontend/src/app/core/services/auth.service.ts`
-- `frontend/src/app/core/services/localization.service.ts`
-- `frontend/src/app/pages/*`
-
-### Documentacion ya existente
-
-- `docs/DIAGNOSTICO_INICIAL_ESL.md`
-- `docs/MATRIZ_REUSO_ELIMINACION_ESL.md`
-- `docs/PLAN_FASE_1_BOOTSTRAP_ESL.md`
-
-## 5. Comandos utiles para retomar el proyecto
-
-### Levantar todo el stack
-
-```powershell
-Set-Location C:\angular\etiquetas
-docker compose up -d
+CREATE INDEX IF NOT EXISTS idx_usuarios_usuario ON usuarios(usuario);
+CREATE INDEX IF NOT EXISTS idx_usuarios_tipo_usuario ON usuarios(tipo_usuario);
+CREATE INDEX IF NOT EXISTS idx_usuarios_es_administrador ON usuarios(es_administrador);
 ```
 
-### Ver estado de los servicios
+## 4. Reglas de autenticacion y autorizacion objetivo
+
+1. Login siempre por email (campo usuario).
+2. La clave se valida con bcrypt.compare contra el hash almacenado.
+3. JWT firmado con JWT_SECRET y expiracion controlada.
+4. El payload JWT debe incluir al menos:
+  - sub (id de usuario)
+  - usuario (email)
+  - tipo_usuario
+  - es_administrador
+5. Autorizacion por frontend:
+  - frontend-administrator: solo entra si es_administrador = true.
+  - frontend-customer: entra usuarios activos segun reglas de negocio definidas.
+6. Validar vigencia temporal:
+  - bloquear acceso si NOW() < fecha_inicio (cuando aplique)
+  - bloquear acceso si NOW() > fecha_expiracion (cuando aplique)
+
+## 5. Cambios completados en esta iteracion
+
+1. Esquema de usuarios actualizado en PostgreSQL con tablas tipo_usuario y usuarios.
+2. Login backend alineado a usuario/email + clave hash (bcrypt) + JWT.
+3. Validaciones de acceso implementadas:
+  - activo
+  - fecha_inicio
+  - fecha_expiracion
+4. Claims JWT implementados:
+  - sub
+  - usuario
+  - tipo_usuario
+  - tipo_usuario_id
+  - es_administrador
+5. Frontend-administrator protegido con validacion de esAdministrador en login y guard.
+6. Scripts SQL creados para PostgreSQL y SQL Server.
+7. Prisma ORM integrado con migraciones versionadas y deploy automatico al iniciar contenedor.
+
+## 6. Siguientes pasos reales (orden recomendado)
+
+1. Separar servicios Docker para frontend-customer y frontend-administrator en docker-compose.yml (hoy existe un solo servicio frontend historico).
+2. Incorporar pruebas automatizadas de auth:
+  - login valido/invalido
+  - bloqueo por activo = false
+  - bloqueo por vigencia de fechas
+  - bloqueo de no-admin en frontend-administrator
+3. Iniciar fase RBAC formal (roles/permisos) sobre el esquema actual.
+4. Migrar gradualmente la capa repository hacia Prisma Client (manteniendo comportamiento actual).
+5. Crear siguientes migraciones del dominio ESL (stores, products, labels, assignments).
+
+## 7. Comandos utiles para retomar
 
 ```powershell
 Set-Location C:\angular\etiquetas
 docker compose ps
-```
-
-### Ver logs
-
-```powershell
-Set-Location C:\angular\etiquetas
-docker compose logs -f backend
-docker compose logs -f frontend
-docker compose logs -f postgres
-```
-
-### Apagar servicios
-
-```powershell
-Set-Location C:\angular\etiquetas
-docker compose down
-```
-
-### Rebuild si hay cambios estructurales
-
-```powershell
-Set-Location C:\angular\etiquetas
 docker compose up -d --build
+docker compose logs -f backend
 ```
 
-### Ejecutar frontend local fuera de Docker
+## 8. Scripts SQL creados
 
-```powershell
-Set-Location C:\angular\etiquetas\frontend
-npm install
-npm start
-```
+PostgreSQL (esquema actual del backend):
 
-### Ejecutar backend local fuera de Docker
+- backend/sql/postgresql/001_auth_schema.sql
+- backend/sql/postgresql/002_auth_seed.sql
 
-```powershell
-Set-Location C:\angular\etiquetas\backend
-npm install
-npm run dev
-```
+SQL Server (para crear las mismas tablas en otra base de datos):
 
-## 6. Estado del repositorio al momento del guardado
+- backend/sql/sqlserver/001_auth_schema.sql
+- backend/sql/sqlserver/002_auth_seed.sql
 
-Resumen:
+Orden de ejecucion recomendado:
 
-- Hay muchos archivos nuevos en staging o modificados porque el proyecto aun no ha sido consolidado en un primer commit.
-- Ademas hay archivos nuevos aun no rastreados, especialmente:
-  - `docker-compose.yml`
-  - `backend/Dockerfile`
-  - `backend/.dockerignore`
-  - `frontend/Dockerfile`
-  - `frontend/.dockerignore`
-  - `backend/src/config/`
-  - `backend/src/modules/auth/auth.repository.js`
-  - `backend/src/modules/auth/auth.service.js`
+1. Ejecutar 001_auth_schema.sql
+2. Reemplazar REPLACE_WITH_BCRYPT_HASH en el seed por un hash bcrypt real
+3. Ejecutar 002_auth_seed.sql
 
-## 7. Riesgos o pendientes tecnicos actuales
+## 9. Migraciones automaticas en contenedor (ORM)
 
-- El login aun usa JWT simple y token en memoria en frontend.
-- No existe todavia un modelo RBAC completo con tablas separadas de roles y permisos.
-- La base de datos solo tiene una tabla inicial de usuarios.
-- No existen aun migraciones formales ni ORM.
-- No existe todavia el dominio ESL real:
-  - stores
-  - departments
-  - products
-  - electronic_labels
-  - label_assignments
-- Las credenciales de entorno son de desarrollo.
-- El frontend usa `ng serve` dentro del contenedor, adecuado para desarrollo pero no para produccion.
+Se integro Prisma ORM en backend con migraciones versionadas.
 
-## 8. Siguientes pasos recomendados
+Archivos clave:
 
-Orden sugerido para continuar mas adelante:
+- backend/prisma/schema.prisma
+- backend/prisma/migrations/
+- backend/scripts/prisma-migrate-deploy.cjs
 
-1. Crear modelo RBAC real en base de datos.
-   - Tablas sugeridas:
-     - `roles`
-     - `permissions`
-     - `user_roles`
-     - `role_permissions`
+Comportamiento al levantar el backend en Docker:
 
-2. Reemplazar autenticacion basica por una version mas robusta.
-   - Sesion segura o estrategia JWT mas completa.
-   - Persistencia controlada de sesion.
-   - Logout backend si aplica.
+- El contenedor ejecuta npm run db:migrate:deploy antes de iniciar la API.
+- Si la base existe y no tenia baseline Prisma, el script marca la migracion inicial como aplicada y continua.
+- En levantadas siguientes, solo aplica migraciones pendientes.
 
-3. Crear el dominio inicial ESL.
-   - `stores`
-   - `departments`
-   - `products`
-   - `electronic_labels`
-   - `label_assignments`
+Como agregar una nueva migracion:
 
-4. Exponer endpoints CRUD reales para el dominio ESL.
+1. Editar backend/prisma/schema.prisma.
+2. Crear migracion en desarrollo:
+  - npm run db:migrate:dev -- --name nombre_del_cambio
+3. Commit de la carpeta backend/prisma/migrations/*.
+4. Al levantar nuevo contenedor, se aplicara automaticamente con db:migrate:deploy.
 
-5. Conectar el dashboard a datos reales del backend.
-
-6. Agregar migraciones formales.
-   - Preferible usar una herramienta consistente en todo el backend.
-
-7. Endurecer seguridad.
-   - Secrets management
-   - CORS definitivo por ambiente
-   - expiracion/refresh
-   - validaciones mas estrictas
-
-8. Preparar despliegue productivo.
-   - frontend compilado estatico
-   - backend con imagen mas endurecida
-   - configuracion de produccion
-
-## 9. Punto de reentrada recomendado
-
-Si se retoma luego, comenzar por este orden:
+## 10. Punto de reentrada recomendado
 
 1. Leer este archivo.
-2. Leer:
-   - `docs/DIAGNOSTICO_INICIAL_ESL.md`
-   - `docs/MATRIZ_REUSO_ELIMINACION_ESL.md`
-   - `docs/PLAN_FASE_1_BOOTSTRAP_ESL.md`
-3. Ejecutar:
-
-```powershell
-Set-Location C:\angular\etiquetas
-docker compose ps
-```
-
-4. Si los contenedores no estan arriba:
-
-```powershell
-docker compose up -d --build
-```
-
-5. Continuar con RBAC y dominio ESL.
+2. Validar estado de contenedores con docker compose ps.
+3. Levantar infraestructura base:
+  - docker compose up -d postgres backend
+4. Verificar migraciones:
+  - Set-Location C:\angular\etiquetas\backend
+  - npm run db:migrate:status
+5. Continuar por el bloque de Siguientes pasos reales.

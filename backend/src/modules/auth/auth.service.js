@@ -3,14 +3,27 @@ const jwt = require('jsonwebtoken');
 
 const { findUserByEmail } = require('./auth.repository');
 
+function isUserOutsideValidityWindow(user, now) {
+  if (user.fecha_inicio && now < new Date(user.fecha_inicio)) {
+    return true;
+  }
+
+  if (user.fecha_expiracion && now > new Date(user.fecha_expiracion)) {
+    return true;
+  }
+
+  return false;
+}
+
 async function authenticateUser(email, password) {
   const user = await findUserByEmail(email);
+  const now = new Date();
 
-  if (!user || !user.is_active) {
+  if (!user || !user.activo || isUserOutsideValidityWindow(user, now)) {
     return null;
   }
 
-  const passwordMatches = await bcrypt.compare(password, user.password_hash);
+  const passwordMatches = await bcrypt.compare(password, user.clave);
   if (!passwordMatches) {
     return null;
   }
@@ -18,20 +31,29 @@ async function authenticateUser(email, password) {
   const token = jwt.sign(
     {
       sub: user.id,
-      email: user.email,
-      roles: user.roles
+      usuario: user.usuario,
+      tipo_usuario: user.tipo_usuario_descripcion,
+      tipo_usuario_id: user.tipo_usuario_id,
+      es_administrador: user.es_administrador
     },
     process.env.JWT_SECRET || 'development-only-secret-change-me',
-    { expiresIn: '1h', issuer: 'esl-portal' }
+    {
+      expiresIn: process.env.JWT_EXPIRES_IN || '1h',
+      issuer: 'esl-portal'
+    }
   );
 
   return {
     token,
     user: {
       id: user.id,
-      name: user.full_name,
-      email: user.email,
-      roles: user.roles
+      usuario: user.usuario,
+      tipoUsuarioId: user.tipo_usuario_id,
+      tipoUsuarioDescripcion: user.tipo_usuario_descripcion,
+      activo: user.activo,
+      esAdministrador: user.es_administrador,
+      fechaInicio: user.fecha_inicio,
+      fechaExpiracion: user.fecha_expiracion
     }
   };
 }

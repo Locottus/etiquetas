@@ -1,0 +1,33 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model TipoUsuario {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  descripcion String    @unique @db.VarChar(100)
+  usuarios    Usuario[]
+
+  @@map("tipo_usuario")
+}
+
+model Usuario {
+  id               String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  usuario          String      @unique @db.VarChar(255)
+  clave            String      @db.VarChar(255)
+  tipoUsuarioId    String      @map("tipo_usuario") @db.Uuid
+  tipoUsuario      TipoUsuario @relation(fields: [tipoUsuarioId], references: [id])
+  activo           Boolean     @default(true)
+  esAdministrador  Boolean     @default(false) @map("es_administrador")
+  fechaCreacion    DateTime    @default(now()) @map("fecha_creacion") @db.Timestamptz(6)
+  fechaInicio      DateTime?   @map("fecha_inicio") @db.Timestamptz(6)
+  fechaExpiracion  DateTime?   @map("fecha_expiracion") @db.Timestamptz(6)
+
+  @@index([tipoUsuarioId], map: "idx_usuarios_tipo_usuario")
+  @@index([esAdministrador], map: "idx_usuarios_es_administrador")
+  @@map("usuarios")
+}

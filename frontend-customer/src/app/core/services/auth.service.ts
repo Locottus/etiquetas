@@ -13,23 +13,57 @@ type LoginResponse = {
     token: string;
     user: {
       id: string;
-      name: string;
-      email: string;
-      roles: string[];
+      usuario: string;
+      tipoUsuarioId: string;
+      tipoUsuarioDescripcion: string;
+      activo: boolean;
+      esAdministrador: boolean;
+      fechaInicio: string | null;
+      fechaExpiracion: string | null;
     };
   };
 };
 
 const API_BASE_URL = 'http://localhost:5000/api/v1';
 
+type AuthUser = LoginResponse['data']['user'];
+
+function decodeJwtPayload(token: string): Record<string, unknown> | null {
+  try {
+    const tokenParts = token.split('.');
+    if (tokenParts.length < 2) {
+      return null;
+    }
+
+    const base64Url = tokenParts[1];
+    const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+    const normalizedBase64 = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=');
+    const decoded = atob(normalizedBase64);
+    return JSON.parse(decoded) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+function isJwtExpired(token: string): boolean {
+  const payload = decodeJwtPayload(token);
+  const exp = payload?.['exp'];
+
+  if (typeof exp !== 'number') {
+    return true;
+  }
+
+  return Date.now() >= exp * 1000;
+}
+
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly http = inject(HttpClient);
-  private readonly currentUserSignal = signal<string | null>(null);
+  private readonly currentUserSignal = signal<AuthUser | null>(null);
   private readonly authTokenSignal = signal<string | null>(null);
 
   readonly currentUser = computed(() => this.currentUserSignal());
-  readonly isAuthenticated = computed(() => this.currentUserSignal() !== null);
+  readonly isAuthenticated = computed(() => this.getToken() !== null && this.currentUserSignal() !== null);
 
   async login(payload: LoginPayload): Promise<boolean> {
     try {
@@ -38,7 +72,7 @@ export class AuthService {
       );
 
       this.authTokenSignal.set(response.data.token);
-      this.currentUserSignal.set(response.data.user.name);
+      this.currentUserSignal.set(response.data.user);
       return true;
     } catch {
       this.authTokenSignal.set(null);
@@ -53,6 +87,16 @@ export class AuthService {
   }
 
   getToken(): string | null {
-    return this.authTokenSignal();
+    const token = this.authTokenSignal();
+    if (!token) {
+      return null;
+    }
+
+    if (isJwtExpired(token)) {
+      this.logout();
+      return null;
+    }
+
+    return token;
   }
 }

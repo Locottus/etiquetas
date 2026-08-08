@@ -53,3 +53,22 @@ Objetivo: iniciar proyecto nuevo en esta carpeta con base tecnica segura y mante
 - API levanta con endpoint health.
 - Login y protección de rutas base funcionando.
 - Estructura de dominio ESL lista para desarrollo de Fase 2.
+
+## 7. Estado de ejecucion del bloque de auth
+
+Completado:
+
+1. Modelo de usuarios aplicado en PostgreSQL (tipo_usuario + usuarios).
+2. Login con email/usuario, bcrypt y JWT.
+3. Validacion de activo y ventana de vigencia (fecha_inicio/fecha_expiracion).
+4. Restriccion de acceso en frontend-administrator para es_administrador = true.
+5. Scripts SQL equivalentes para SQL Server listos para otra base de datos.
+6. Prisma ORM integrado con migraciones versionadas.
+7. Arranque de contenedor backend con migraciones automaticas (db:migrate:deploy).
+
+Pendiente inmediato:
+
+1. Separar y estabilizar servicios de frontend en docker-compose segun frontend-customer y frontend-administrator.
+2. Crear pruebas automatizadas de auth y autorizacion para ambos frontends.
+3. Iniciar RBAC formal (roles/permisos) y extender migraciones del dominio ESL.
+4. Migrar progresivamente repository hacia Prisma Client para unificar capa de datos.

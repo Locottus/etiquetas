@@ -71,7 +71,7 @@ export class LoginPageComponent {
     const loginSucceeded = await this.authService.login({
       email: this.form.controls.email.value ?? '',
       password: this.form.controls.password.value ?? ''
-    });
+    }, { requireAdministrator: true });
 
     if (!loginSucceeded) {
       this.errorMessage.set(this.locale.t('invalidCredentials'));

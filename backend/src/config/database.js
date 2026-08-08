@@ -22,32 +22,57 @@ async function healthcheck() {
 }
 
 async function initializeDatabase() {
-  await query(`
-    CREATE TABLE IF NOT EXISTS users (
-      id UUID PRIMARY KEY,
-      email TEXT NOT NULL UNIQUE,
-      full_name TEXT NOT NULL,
-      password_hash TEXT NOT NULL,
-      is_active BOOLEAN NOT NULL DEFAULT TRUE,
-      roles TEXT[] NOT NULL DEFAULT ARRAY['platform.viewer']::TEXT[],
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    )
-  `);
+  await query(
+    `
+      INSERT INTO tipo_usuario (id, descripcion)
+      VALUES ($1, 'operador')
+      ON CONFLICT (descripcion) DO NOTHING
+    `,
+    [randomUUID()]
+  );
 
+  await query(
+    `
+      INSERT INTO tipo_usuario (id, descripcion)
+      VALUES ($1, 'visualizador')
+      ON CONFLICT (descripcion) DO NOTHING
+    `,
+    [randomUUID()]
+  );
+
+  const adminTipoUsuarioResult = await query(
+    `
+      INSERT INTO tipo_usuario (id, descripcion)
+      VALUES ($1, 'administrador')
+      ON CONFLICT (descripcion) DO UPDATE
+      SET descripcion = EXCLUDED.descripcion
+      RETURNING id
+    `,
+    [randomUUID()]
+  );
+
+  const adminTipoUsuarioId = adminTipoUsuarioResult.rows[0].id;
   const email = process.env.SEED_ADMIN_EMAIL || 'admin@esl.local';
   const password = process.env.SEED_ADMIN_PASSWORD || 'admin1234';
-  const name = process.env.SEED_ADMIN_NAME || 'Administrador ESL';
 
-  const existingUser = await query('SELECT id FROM users WHERE email = $1', [email]);
+  const existingUser = await query('SELECT id FROM usuarios WHERE usuario = $1', [email]);
   if (existingUser.rows.length === 0) {
-    const passwordHash = await bcrypt.hash(password, 10);
+    const hashedPassword = await bcrypt.hash(password, 10);
     await query(
       `
-        INSERT INTO users (id, email, full_name, password_hash, roles)
-        VALUES ($1, $2, $3, $4, ARRAY['platform.admin']::TEXT[])
+        INSERT INTO usuarios (
+          id,
+          usuario,
+          clave,
+          tipo_usuario,
+          activo,
+          es_administrador,
+          fecha_inicio,
+          fecha_expiracion
+        )
+        VALUES ($1, $2, $3, $4, TRUE, TRUE, NOW(), NULL)
       `,
-      [randomUUID(), email, name, passwordHash]
+      [randomUUID(), email, hashedPassword, adminTipoUsuarioId]
     );
   }
 }

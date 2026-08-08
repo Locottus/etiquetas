@@ -6,7 +6,7 @@ const { authenticateUser } = require('./auth.service');
 const authRouter = express.Router();
 
 const loginSchema = z.object({
-  email: z.email(),
+  email: z.string().email(),
   password: z.string().min(8)
 });
 
