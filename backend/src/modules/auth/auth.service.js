@@ -1,7 +1,7 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 
-const { findUserByEmail, findTipoUsuarioIdByDescription, createUserRecord } = require('./auth.repository');
+const { findUserByEmail, findTipoUsuarioIdByDescription, createUserRecord, findUserById, updateUserPassword, updateUserRecord, findAllUsers, findAllTipoUsuario } = require('./auth.repository');
 
 function isUserOutsideValidityWindow(user, now) {
   if (user.fecha_inicio && now < new Date(user.fecha_inicio)) {
@@ -21,6 +21,16 @@ async function authenticateUser(email, password) {
 
   if (!user || !user.activo || isUserOutsideValidityWindow(user, now)) {
     return null;
+  }
+
+  if (!user.es_administrador) {
+    const empresaValid =
+      user.empresa_id &&
+      user.empresa_activo &&
+      !isUserOutsideValidityWindow({ fecha_inicio: user.empresa_fecha_inicio, fecha_expiracion: user.empresa_fecha_expiracion }, now);
+    if (!empresaValid) {
+      return null;
+    }
   }
 
   const passwordMatches = await bcrypt.compare(password, user.clave);
@@ -58,7 +68,7 @@ async function authenticateUser(email, password) {
   };
 }
 
-async function createUser({ usuario, password, tipoUsuarioDescripcion, activo = true, esAdministrador = false }) {
+async function createUser({ usuario, password, tipoUsuarioDescripcion, activo = true, esAdministrador = false, empresaId }) {
   const normalizedUsuario = usuario.trim().toLowerCase();
   const existingUser = await findUserByEmail(normalizedUsuario);
   if (existingUser) {
@@ -75,6 +85,7 @@ async function createUser({ usuario, password, tipoUsuarioDescripcion, activo = 
     usuario: normalizedUsuario,
     passwordHash,
     tipoUsuarioId,
+    empresaId: empresaId ?? null,
     activo,
     esAdministrador
   });
@@ -87,4 +98,67 @@ async function createUser({ usuario, password, tipoUsuarioDescripcion, activo = 
   };
 }
 
-module.exports = { authenticateUser, createUser };
+async function changeUserPassword(id, newPassword) {
+  const user = await findUserById(id);
+  if (!user) {
+    throw new Error('User not found');
+  }
+
+  const passwordHash = await bcrypt.hash(newPassword, 10);
+  const updated = await updateUserPassword(id, passwordHash);
+  if (!updated) {
+    throw new Error('Password update failed');
+  }
+}
+
+async function updateUser(id, fields) {
+  const user = await findUserById(id);
+  if (!user) {
+    throw new Error('User not found');
+  }
+
+  if (fields.tipoUsuarioDescripcion !== undefined) {
+    fields.tipoUsuarioId = await findTipoUsuarioIdByDescription(fields.tipoUsuarioDescripcion);
+    if (!fields.tipoUsuarioId) {
+      throw new Error(`Tipo usuario not found: ${fields.tipoUsuarioDescripcion}`);
+    }
+    delete fields.tipoUsuarioDescripcion;
+  }
+
+  const updated = await updateUserRecord(id, fields);
+  if (!updated) {
+    throw new Error('User update failed');
+  }
+
+  return {
+    id: updated.id,
+    usuario: updated.usuario,
+    activo: updated.activo,
+    esAdministrador: updated.es_administrador,
+    fechaInicio: updated.fecha_inicio,
+    fechaExpiracion: updated.fecha_expiracion
+  };
+}
+
+async function listUsers(empresaId) {
+  const rows = await findAllUsers(empresaId || null);
+  return rows.map((r) => ({
+    id: r.id,
+    usuario: r.usuario,
+    activo: r.activo,
+    esAdministrador: r.es_administrador,
+    tipoUsuarioId: r.tipo_usuario_id,
+    tipoUsuarioDescripcion: r.tipo_usuario_descripcion,
+    empresaId: r.empresa_id,
+    empresaNombre: r.empresa_nombre,
+    fechaInicio: r.fecha_inicio,
+    fechaExpiracion: r.fecha_expiracion
+  }));
+}
+
+async function listTipoUsuarios() {
+  const rows = await findAllTipoUsuario();
+  return rows.map((r) => ({ id: r.id, descripcion: r.descripcion }));
+}
+
+module.exports = { authenticateUser, createUser, changeUserPassword, updateUser, listUsers, listTipoUsuarios };

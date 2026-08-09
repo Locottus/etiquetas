@@ -1,7 +1,7 @@
 const express = require('express');
 const { z } = require('zod');
 
-const { authenticateUser, createUser } = require('./auth.service');
+const { authenticateUser, createUser, changeUserPassword, updateUser, listUsers, listTipoUsuarios } = require('./auth.service');
 const { authenticateJwt } = require('../../middlewares/auth.middleware');
 
 const authRouter = express.Router();
@@ -16,7 +16,21 @@ const createUserSchema = z.object({
   password: z.string().min(8),
   tipoUsuarioDescripcion: z.string().min(3),
   activo: z.boolean().optional(),
-  esAdministrador: z.boolean().optional()
+  esAdministrador: z.boolean().optional(),
+  empresaId: z.string().uuid().nullable().optional()
+});
+
+authRouter.get('/tipo-usuarios', authenticateJwt, async (req, res, next) => {
+  try {
+    return res.json({ success: true, data: await listTipoUsuarios(), requestId: req.requestId });
+  } catch (error) { return next(error); }
+});
+
+authRouter.get('/users', authenticateJwt, async (req, res, next) => {
+  try {
+    const empresaId = typeof req.query.empresaId === 'string' ? req.query.empresaId : null;
+    return res.json({ success: true, data: await listUsers(empresaId), requestId: req.requestId });
+  } catch (error) { return next(error); }
 });
 
 authRouter.post('/login', async (req, res, next) => {
@@ -101,6 +115,77 @@ authRouter.post('/users', authenticateJwt, async (req, res, next) => {
         code: statusCode === 409 ? 'USER_ALREADY_EXISTS' : 'USER_CREATE_FAILED',
         message
       },
+      requestId: req.requestId
+    });
+  }
+});
+
+const changePasswordSchema = z.object({
+  newPassword: z.string().min(8)
+});
+
+const updateUserSchema = z.object({
+  activo: z.boolean().optional(),
+  esAdministrador: z.boolean().optional(),
+  tipoUsuarioDescripcion: z.string().min(3).optional(),
+  empresaId: z.string().uuid().nullable().optional(),
+  fechaInicio: z.string().datetime({ offset: true }).nullable().optional(),
+  fechaExpiracion: z.string().datetime({ offset: true }).nullable().optional()
+}).refine((d) => Object.keys(d).length > 0, { message: 'At least one field is required' });
+
+// Admin resets any user's password
+authRouter.patch('/users/:id/password', authenticateJwt, async (req, res, next) => {
+  const parsed = changePasswordSchema.safeParse(req.body);
+
+  if (!parsed.success) {
+    return res.status(400).json({
+      success: false,
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Invalid payload',
+        details: parsed.error.issues.map((i) => ({ field: i.path.join('.'), message: i.message }))
+      },
+      requestId: req.requestId
+    });
+  }
+
+  try {
+    await changeUserPassword(req.params.id, parsed.data.newPassword);
+    return res.json({ success: true, requestId: req.requestId });
+  } catch (error) {
+    const statusCode = error.message === 'User not found' ? 404 : 400;
+    return res.status(statusCode).json({
+      success: false,
+      error: { code: statusCode === 404 ? 'USER_NOT_FOUND' : 'PASSWORD_CHANGE_FAILED', message: error.message },
+      requestId: req.requestId
+    });
+  }
+});
+
+// Update general user data
+authRouter.patch('/users/:id', authenticateJwt, async (req, res, next) => {
+  const parsed = updateUserSchema.safeParse(req.body);
+
+  if (!parsed.success) {
+    return res.status(400).json({
+      success: false,
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Invalid payload',
+        details: parsed.error.issues.map((i) => ({ field: i.path.join('.'), message: i.message }))
+      },
+      requestId: req.requestId
+    });
+  }
+
+  try {
+    const updated = await updateUser(req.params.id, { ...parsed.data });
+    return res.json({ success: true, data: updated, requestId: req.requestId });
+  } catch (error) {
+    const statusCode = error.message === 'User not found' ? 404 : 400;
+    return res.status(statusCode).json({
+      success: false,
+      error: { code: statusCode === 404 ? 'USER_NOT_FOUND' : 'USER_UPDATE_FAILED', message: error.message },
       requestId: req.requestId
     });
   }

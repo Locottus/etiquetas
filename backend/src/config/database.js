@@ -19,11 +19,11 @@ const sslConfig = (() => {
 })();
 
 const pool = new Pool({
-  host: process.env.DB_HOST || 'etiquetas.cixokaweuiik.us-east-1.rds.amazonaws.com',
-  port: Number(process.env.DB_PORT || 5432),
-  database: process.env.DB_NAME || 'postgres',
-  user: process.env.DB_USER || 'postgres',
-  password: process.env.DB_PASSWORD || 'Super!2026-Latam-rd-gt',
+  host: 'etiquetas.cixokaweuiik.us-east-1.rds.amazonaws.com',
+  port: 5432,
+  database: 'postgres',
+  user: 'postgres',
+  password: 'Super!2026-Latam-rd-gt',
   max: 10,
   idleTimeoutMillis: 30000,
   connectionTimeoutMillis: 5000,
