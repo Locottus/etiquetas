@@ -20,12 +20,12 @@ import { LocalizationService } from '../core/services/localization.service';
       <form [formGroup]="form" (ngSubmit)="submit()">
         <label>
           {{ locale.t('email') }}
-          <input type="email" formControlName="email" placeholder="admin@esl.local" />
+          <input type="email" formControlName="email" placeholder="you@company.com" />
         </label>
 
         <label>
           {{ locale.t('password') }}
-          <input type="password" formControlName="password" placeholder="admin1234" />
+          <input type="password" formControlName="password" placeholder="your password" />
         </label>
 
         @if (errorMessage()) {
@@ -68,13 +68,13 @@ export class LoginPageComponent {
       return;
     }
 
-    const loginSucceeded = await this.authService.login({
+    const result = await this.authService.login({
       email: this.form.controls.email.value ?? '',
       password: this.form.controls.password.value ?? ''
     });
 
-    if (!loginSucceeded) {
-      this.errorMessage.set(this.locale.t('invalidCredentials'));
+    if (!result.success) {
+      this.errorMessage.set(result.message || this.locale.t('invalidCredentials'));
       return;
     }
 

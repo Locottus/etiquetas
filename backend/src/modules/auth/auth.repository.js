@@ -24,4 +24,41 @@ async function findUserByEmail(email) {
   return result.rows[0] ?? null;
 }
 
-module.exports = { findUserByEmail };
+async function findTipoUsuarioIdByDescription(descripcion) {
+  const result = await query(
+    `
+      SELECT id
+      FROM tipo_usuario
+      WHERE descripcion = $1
+      LIMIT 1
+    `,
+    [descripcion]
+  );
+
+  return result.rows[0]?.id ?? null;
+}
+
+async function createUserRecord({ usuario, passwordHash, tipoUsuarioId, activo = true, esAdministrador = false }) {
+  const result = await query(
+    `
+      INSERT INTO usuarios (
+        id,
+        usuario,
+        clave,
+        tipo_usuario,
+        activo,
+        es_administrador,
+        fecha_creacion,
+        fecha_inicio,
+        fecha_expiracion
+      )
+      VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW(), NULL)
+      RETURNING id, usuario, activo, es_administrador
+    `,
+    [require('crypto').randomUUID(), usuario, passwordHash, tipoUsuarioId, activo, esAdministrador]
+  );
+
+  return result.rows[0];
+}
+
+module.exports = { findUserByEmail, findTipoUsuarioIdByDescription, createUserRecord };

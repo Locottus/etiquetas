@@ -22,6 +22,10 @@ type LoginResponse = {
       fechaExpiracion: string | null;
     };
   };
+  error?: {
+    code: string;
+    message: string;
+  };
 };
 
 const API_BASE_URL = 'http://localhost:5000/api/v1';
@@ -68,25 +72,35 @@ export class AuthService {
     () => this.currentUserSignal()?.esAdministrador === true
   );
 
-  async login(payload: LoginPayload, options?: { requireAdministrator?: boolean }): Promise<boolean> {
+  async login(payload: LoginPayload, options?: { requireAdministrator?: boolean }): Promise<{ success: boolean; message?: string }> {
     try {
       const response = await firstValueFrom(
         this.http.post<LoginResponse>(`${API_BASE_URL}/auth/login`, payload)
       );
 
+      if (!response.success || !response.data?.token) {
+        this.authTokenSignal.set(null);
+        this.currentUserSignal.set(null);
+        return { success: false, message: response.error?.message || 'Unable to sign in.' };
+      }
+
       if (options?.requireAdministrator && !response.data.user.esAdministrador) {
         this.authTokenSignal.set(null);
         this.currentUserSignal.set(null);
-        return false;
+        return { success: false, message: 'Only administrators can access this portal.' };
       }
 
       this.authTokenSignal.set(response.data.token);
       this.currentUserSignal.set(response.data.user);
-      return true;
-    } catch {
+      return { success: true };
+    } catch (error: unknown) {
+      const message = error && typeof error === 'object' && 'error' in error && error.error && typeof error.error === 'object' && 'message' in error.error
+        ? String((error as { error?: { message?: string } }).error?.message)
+        : 'Invalid credentials. Please try again.';
+
       this.authTokenSignal.set(null);
       this.currentUserSignal.set(null);
-      return false;
+      return { success: false, message };
     }
   }
 

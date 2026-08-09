@@ -1,7 +1,7 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 
-const { findUserByEmail } = require('./auth.repository');
+const { findUserByEmail, findTipoUsuarioIdByDescription, createUserRecord } = require('./auth.repository');
 
 function isUserOutsideValidityWindow(user, now) {
   if (user.fecha_inicio && now < new Date(user.fecha_inicio)) {
@@ -58,4 +58,33 @@ async function authenticateUser(email, password) {
   };
 }
 
-module.exports = { authenticateUser };
+async function createUser({ usuario, password, tipoUsuarioDescripcion, activo = true, esAdministrador = false }) {
+  const normalizedUsuario = usuario.trim().toLowerCase();
+  const existingUser = await findUserByEmail(normalizedUsuario);
+  if (existingUser) {
+    throw new Error('User already exists');
+  }
+
+  const tipoUsuarioId = await findTipoUsuarioIdByDescription(tipoUsuarioDescripcion);
+  if (!tipoUsuarioId) {
+    throw new Error(`Tipo usuario not found: ${tipoUsuarioDescripcion}`);
+  }
+
+  const passwordHash = await bcrypt.hash(password, 10);
+  const created = await createUserRecord({
+    usuario: normalizedUsuario,
+    passwordHash,
+    tipoUsuarioId,
+    activo,
+    esAdministrador
+  });
+
+  return {
+    id: created.id,
+    usuario: created.usuario,
+    activo: created.activo,
+    esAdministrador: created.es_administrador
+  };
+}
+
+module.exports = { authenticateUser, createUser };

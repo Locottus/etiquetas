@@ -8,7 +8,6 @@ const { healthRouter } = require('./modules/health/health.routes');
 const { authRouter } = require('./modules/auth/auth.routes');
 const { requestIdMiddleware } = require('./middlewares/request-id.middleware');
 const { errorHandler } = require('./middlewares/error-handler.middleware');
-const { authenticateJwt } = require('./middlewares/auth.middleware');
 
 const app = express();
 
@@ -54,7 +53,6 @@ app.get('/api/v1', (req, res) => {
 
 app.use('/api/v1/health', healthRouter);
 app.use('/api/v1/auth', authRouter);
-app.use(authenticateJwt);
 
 app.use((req, res) => {
   res.status(404).json({
