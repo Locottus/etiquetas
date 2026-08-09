@@ -8,6 +8,7 @@ const { healthRouter } = require('./modules/health/health.routes');
 const { authRouter } = require('./modules/auth/auth.routes');
 const { requestIdMiddleware } = require('./middlewares/request-id.middleware');
 const { errorHandler } = require('./middlewares/error-handler.middleware');
+const { authenticateJwt } = require('./middlewares/auth.middleware');
 
 const app = express();
 
@@ -26,10 +27,7 @@ app.use(
 );
 app.use(
   cors({
-    origin:
-      process.env.CORS_ORIGIN?.split(',').map((value) => value.trim()) ??
-      process.env.CORS_ORIGINS?.split(',').map((value) => value.trim()) ??
-      ['http://localhost:4200'],
+    origin: true, // reflect request origin; JWT protects all non-public endpoints
     credentials: true
   })
 );
@@ -56,6 +54,7 @@ app.get('/api/v1', (req, res) => {
 
 app.use('/api/v1/health', healthRouter);
 app.use('/api/v1/auth', authRouter);
+app.use(authenticateJwt);
 
 app.use((req, res) => {
   res.status(404).json({

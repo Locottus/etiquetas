@@ -7,6 +7,21 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model Empresa {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nombre          String    @db.VarChar(150)
+  direccion       String    @db.VarChar(150)
+  telefono        String    @db.VarChar(150)
+  paginaWeb       String?   @unique @map("pagina_web") @db.VarChar(20)
+  activo          Boolean   @default(true)
+  fechaCreacion   DateTime  @default(now()) @map("fecha_creacion") @db.Timestamptz(6)
+  fechaInicio     DateTime? @map("fecha_inicio") @db.Timestamptz(6)
+  fechaExpiracion DateTime? @map("fecha_expiracion") @db.Timestamptz(6)
+  
+
+  @@map("empresa")
+}
+
 model TipoUsuario {
   id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   descripcion String    @unique @db.VarChar(100)
@@ -21,6 +36,8 @@ model Usuario {
   clave            String      @db.VarChar(255)
   tipoUsuarioId    String      @map("tipo_usuario") @db.Uuid
   tipoUsuario      TipoUsuario @relation(fields: [tipoUsuarioId], references: [id])
+  empresaId        String?     @map("empresa") @db.Uuid
+  empresa          Empresa?    @relation(fields: [empresaId], references: [id])
   activo           Boolean     @default(true)
   esAdministrador  Boolean     @default(false) @map("es_administrador")
   fechaCreacion    DateTime    @default(now()) @map("fecha_creacion") @db.Timestamptz(6)
@@ -28,6 +45,7 @@ model Usuario {
   fechaExpiracion  DateTime?   @map("fecha_expiracion") @db.Timestamptz(6)
 
   @@index([tipoUsuarioId], map: "idx_usuarios_tipo_usuario")
+  @@index([empresaId], map: "idx_usuarios_empresa")
   @@index([esAdministrador], map: "idx_usuarios_es_administrador")
   @@map("usuarios")
 }
