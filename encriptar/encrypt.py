@@ -1,3 +1,4 @@
+import argparse
 import base64
 import json
 import os
@@ -20,9 +21,9 @@ def encrypt_by_public_key(public_key, password):
     return base64.b64encode(encrypted_bytes).decode("utf-8")
 
 
-def login_to_service(account="aldana", password="aldana@0916"):
-    public_key_url = "http://esl-eu.zkong.com/zk/user/getErpPublicKey"
-    headers = {"Language": "en"}
+def login_to_service(account="aldana", password="aldana@0916", base_url="https://esl-eu.zkong.com", language="en"):
+    public_key_url = f"{base_url}/zk/user/getErpPublicKey"
+    headers = {"Language": language}
 
     public_key_response = requests.get(public_key_url, headers=headers, timeout=20)
     public_key_response.raise_for_status()
@@ -33,9 +34,9 @@ def login_to_service(account="aldana", password="aldana@0916"):
 
     public_key = public_key_payload["data"]
 
-    login_url = "http://esl-eu.zkong.com/zk/user/login"
+    login_url = f"{base_url}/zk/user/login"
     login_headers = {
-        "Language": "en",
+        "Language": language,
         "Content-Type": "application/json"
     }
 
@@ -68,9 +69,16 @@ class LoginHandler(BaseHTTPRequestHandler):
         return
 
 
+def parse_args():
+    parser = argparse.ArgumentParser(description='Authenticate against ZKONG using the existing Python helper')
+    parser.add_argument('--account', required=True)
+    parser.add_argument('--password', required=True)
+    parser.add_argument('--base-url', default='https://esl-eu.zkong.com')
+    parser.add_argument('--language', default='en')
+    return parser.parse_args()
+
+
 if __name__ == "__main__":
-    host = os.getenv("HOST", "0.0.0.0")
-    port = int(os.getenv("PORT", "8000"))
-    server = HTTPServer((host, port), LoginHandler)
-    print(f"Servidor escuchando en http://{host}:{port}")
-    server.serve_forever()
+    args = parse_args()
+    result = login_to_service(account=args.account, password=args.password, base_url=args.base_url, language=args.language)
+    print(json.dumps(result))

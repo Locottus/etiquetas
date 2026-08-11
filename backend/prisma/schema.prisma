@@ -17,9 +17,30 @@ model Empresa {
   fechaCreacion   DateTime  @default(now()) @map("fecha_creacion") @db.Timestamptz(6)
   fechaInicio     DateTime? @map("fecha_inicio") @db.Timestamptz(6)
   fechaExpiracion DateTime? @map("fecha_expiracion") @db.Timestamptz(6)
-  
+  etiquetas       Etiqueta[]
 
   @@map("empresa")
+}
+
+model Etiqueta {
+  id                  String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  empresaId           String?   @map("empresa_id") @db.Uuid
+  empresa             Empresa?  @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  codigo              String    @db.VarChar(100)
+  codigoZkong         String?   @map("codigo_zkong") @db.VarChar(100)
+  nombre              String?   @db.VarChar(200)
+  descripcion         String?   @db.VarChar(1000)
+  estado              String    @default("pendiente") @db.VarChar(50)
+  itemBarcode         String?   @map("item_barcode") @db.VarChar(100)
+  storeId             String?   @map("store_id") @db.VarChar(100)
+  metadata            Json?     @default("{}")
+  fechaCreacion       DateTime  @default(now()) @map("fecha_creacion") @db.Timestamptz(6)
+  fechaActualizacion  DateTime  @default(now()) @map("fecha_actualizacion") @db.Timestamptz(6)
+  fechaSincronizacion DateTime? @map("fecha_sincronizacion") @db.Timestamptz(6)
+
+  @@unique([empresaId, codigo], map: "idx_etiqueta_empresa_codigo")
+  @@index([empresaId], map: "idx_etiqueta_empresa_id")
+  @@map("etiqueta")
 }
 
 model TipoUsuario {

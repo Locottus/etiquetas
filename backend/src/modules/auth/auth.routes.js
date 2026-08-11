@@ -3,6 +3,7 @@ const { z } = require('zod');
 
 const { authenticateUser, createUser, changeUserPassword, updateUser, listUsers, listTipoUsuarios } = require('./auth.service');
 const { authenticateJwt } = require('../../middlewares/auth.middleware');
+const { requireAdmin } = require('../../middlewares/authorization.middleware');
 
 const authRouter = express.Router();
 
@@ -76,7 +77,7 @@ authRouter.post('/login', async (req, res, next) => {
   }
 });
 
-authRouter.post('/users', authenticateJwt, async (req, res, next) => {
+authRouter.post('/users', authenticateJwt, requireAdmin, async (req, res, next) => {
   const parsed = createUserSchema.safeParse(req.body);
 
   if (!parsed.success) {
@@ -134,7 +135,7 @@ const updateUserSchema = z.object({
 }).refine((d) => Object.keys(d).length > 0, { message: 'At least one field is required' });
 
 // Admin resets any user's password
-authRouter.patch('/users/:id/password', authenticateJwt, async (req, res, next) => {
+authRouter.patch('/users/:id/password', authenticateJwt, requireAdmin, async (req, res, next) => {
   const parsed = changePasswordSchema.safeParse(req.body);
 
   if (!parsed.success) {
@@ -163,7 +164,7 @@ authRouter.patch('/users/:id/password', authenticateJwt, async (req, res, next) 
 });
 
 // Update general user data
-authRouter.patch('/users/:id', authenticateJwt, async (req, res, next) => {
+authRouter.patch('/users/:id', authenticateJwt, requireAdmin, async (req, res, next) => {
   const parsed = updateUserSchema.safeParse(req.body);
 
   if (!parsed.success) {

@@ -29,3 +29,22 @@ BEGIN
 END $$;
 
 CREATE INDEX IF NOT EXISTS idx_usuarios_empresa ON usuarios(empresa);
+
+CREATE TABLE IF NOT EXISTS etiqueta (
+  id UUID PRIMARY KEY,
+  empresa_id UUID REFERENCES empresa(id) ON DELETE CASCADE,
+  codigo VARCHAR(100) NOT NULL,
+  codigo_zkong VARCHAR(100),
+  nombre VARCHAR(200),
+  descripcion TEXT,
+  estado VARCHAR(50) NOT NULL DEFAULT 'pendiente',
+  item_barcode VARCHAR(100),
+  store_id VARCHAR(100),
+  metadata JSONB DEFAULT '{}'::jsonb,
+  fecha_creacion TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  fecha_actualizacion TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  fecha_sincronizacion TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_etiqueta_empresa_id ON etiqueta(empresa_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_etiqueta_empresa_codigo ON etiqueta(empresa_id, codigo);

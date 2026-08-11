@@ -4,34 +4,72 @@ const { Pool } = require('pg');
 const bcrypt = require('bcryptjs');
 const { randomUUID } = require('crypto');
 
-const pemPath = process.env.DB_SSL_CA_PATH || path.resolve(__dirname, '../../global-bundle.pem');
-const sslConfig = (() => {
-  if (process.env.DB_SSL === 'false') {
-    return false;
+function resolveDatabaseConfig() {
+  const connectionString = process.env.DATABASE_URL || null;
+
+  if (connectionString) {
+    return {
+      connectionString,
+      ssl: process.env.DB_SSL === 'true' ? { rejectUnauthorized: false } : false
+    };
   }
 
-  const ssl = { rejectUnauthorized: false };
-  if (fs.existsSync(pemPath)) {
-    ssl.ca = fs.readFileSync(pemPath, 'utf8');
+  const requiredEnv = ['DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_USER', 'DB_PASSWORD'];
+  const missing = requiredEnv.filter((name) => !process.env[name]);
+
+  if (missing.length > 0) {
+    throw new Error(`Missing required database env vars: ${missing.join(', ')}`);
   }
 
-  return ssl;
-})();
+  const pemPath = process.env.DB_SSL_CA_PATH || path.resolve(__dirname, '../../global-bundle.pem');
+  const sslConfig = (() => {
+    if (process.env.DB_SSL === 'false') {
+      return false;
+    }
 
-const pool = new Pool({
-  host: 'etiquetas.cixokaweuiik.us-east-1.rds.amazonaws.com',
-  port: 5432,
-  database: 'postgres',
-  user: 'postgres',
-  password: 'Super!2026-Latam-rd-gt',
-  max: 10,
-  idleTimeoutMillis: 30000,
-  connectionTimeoutMillis: 5000,
-  ssl: sslConfig
-});
+    const ssl = { rejectUnauthorized: false };
+    if (fs.existsSync(pemPath)) {
+      ssl.ca = fs.readFileSync(pemPath, 'utf8');
+    }
+
+    return ssl;
+  })();
+
+  return {
+    host: process.env.DB_HOST,
+    port: Number(process.env.DB_PORT),
+    database: process.env.DB_NAME,
+    user: process.env.DB_USER,
+    password: process.env.DB_PASSWORD,
+    ssl: sslConfig
+  };
+}
+
+let pool = null;
+
+function getPool() {
+  if (!pool) {
+    const config = resolveDatabaseConfig();
+    pool = new Pool({
+      ...(config.connectionString ? { connectionString: config.connectionString } : {
+        host: config.host,
+        port: config.port,
+        database: config.database,
+        user: config.user,
+        password: config.password
+      }),
+      max: 10,
+      idleTimeoutMillis: 30000,
+      connectionTimeoutMillis: 5000,
+      ssl: config.ssl
+    });
+  }
+
+  return pool;
+}
 
 async function query(text, params) {
-  return pool.query(text, params);
+  return getPool().query(text, params);
 }
 
 async function healthcheck() {
@@ -39,6 +77,78 @@ async function healthcheck() {
 }
 
 async function initializeDatabase() {
+  try {
+    await query(`
+      CREATE TABLE IF NOT EXISTS etiqueta (
+        id UUID PRIMARY KEY,
+        empresa_id UUID REFERENCES empresa(id) ON DELETE CASCADE,
+        codigo VARCHAR(100) NOT NULL,
+        codigo_zkong VARCHAR(100),
+        nombre VARCHAR(200),
+        descripcion TEXT,
+        estado VARCHAR(50) NOT NULL DEFAULT 'pendiente',
+        item_barcode VARCHAR(100),
+        store_id VARCHAR(100),
+        metadata JSONB DEFAULT '{}'::jsonb,
+        fecha_creacion TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        fecha_actualizacion TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        fecha_sincronizacion TIMESTAMPTZ
+      )
+    `);
+
+    await query(`
+      CREATE TABLE IF NOT EXISTS tienda (
+        id UUID PRIMARY KEY,
+        empresa_id UUID REFERENCES empresa(id) ON DELETE CASCADE,
+        nombre VARCHAR(200) NOT NULL,
+        codigo VARCHAR(100),
+        direccion TEXT,
+        activo BOOLEAN NOT NULL DEFAULT TRUE,
+        fecha_creacion TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        fecha_actualizacion TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+
+    await query(`
+      CREATE TABLE IF NOT EXISTS departamento (
+        id UUID PRIMARY KEY,
+        empresa_id UUID REFERENCES empresa(id) ON DELETE CASCADE,
+        nombre VARCHAR(200) NOT NULL,
+        codigo VARCHAR(100),
+        activo BOOLEAN NOT NULL DEFAULT TRUE,
+        fecha_creacion TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        fecha_actualizacion TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+
+    await query(`
+      CREATE INDEX IF NOT EXISTS idx_etiqueta_empresa_id ON etiqueta(empresa_id)
+    `);
+
+    await query(`
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_etiqueta_empresa_codigo ON etiqueta(empresa_id, codigo)
+    `);
+
+    await query(`
+      CREATE INDEX IF NOT EXISTS idx_tienda_empresa_id ON tienda(empresa_id)
+    `);
+
+    await query(`
+      CREATE INDEX IF NOT EXISTS idx_departamento_empresa_id ON departamento(empresa_id)
+    `);
+  } catch (error) {
+    if (process.env.AUTH_LOCAL_FALLBACK === 'true') {
+      console.warn('Database unavailable for schema bootstrap; continuing in local fallback mode', error.message);
+      return;
+    }
+
+    throw error;
+  }
+
+  if (process.env.AUTH_LOCAL_FALLBACK === 'true') {
+    return;
+  }
+
   await query(
     `
       INSERT INTO tipo_usuario (id, descripcion)
@@ -95,11 +205,15 @@ async function initializeDatabase() {
 }
 
 async function closeDatabase() {
-  await pool.end();
+  if (pool) {
+    await pool.end();
+    pool = null;
+  }
 }
 
 module.exports = {
-  pool,
+  getPool,
+  resolveDatabaseConfig,
   query,
   healthcheck,
   initializeDatabase,

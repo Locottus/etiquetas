@@ -4,6 +4,7 @@ import { DashboardPageComponent } from './pages/dashboard.page';
 import { LabelsPageComponent } from './pages/labels.page';
 import { ProductsPageComponent } from './pages/products.page';
 import { StoresPageComponent } from './pages/stores.page';
+import { DepartmentsPageComponent } from './pages/departments.page';
 import { UsersPageComponent } from './pages/users.page';
 import { CompaniesPageComponent } from './pages/companies.page';
 import { FilesPageComponent } from './pages/files.page';
@@ -19,6 +20,7 @@ export const routes: Routes = [
   { path: 'labels', component: LabelsPageComponent, canActivate: [authGuard] },
   { path: 'products', component: ProductsPageComponent, canActivate: [authGuard] },
   { path: 'stores', component: StoresPageComponent, canActivate: [authGuard] },
+  { path: 'departments', component: DepartmentsPageComponent, canActivate: [authGuard] },
   { path: 'companies', component: CompaniesPageComponent, canActivate: [authGuard] },
   { path: 'users', component: UsersPageComponent, canActivate: [authGuard] },
   { path: 'files', component: FilesPageComponent, canActivate: [authGuard] },

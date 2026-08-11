@@ -7,6 +7,10 @@ const pinoHttp = require('pino-http');
 const { healthRouter } = require('./modules/health/health.routes');
 const { authRouter } = require('./modules/auth/auth.routes');
 const { empresaRouter } = require('./modules/empresas/empresa.routes');
+const { labelRouter } = require('./modules/labels/label.routes');
+const { tiendaRouter } = require('./modules/tiendas/tienda.routes');
+const { departamentoRouter } = require('./modules/departamentos/departamento.routes');
+const { providerRouter } = require('./modules/providers/provider.routes');
 const { requestIdMiddleware } = require('./middlewares/request-id.middleware');
 const { errorHandler } = require('./middlewares/error-handler.middleware');
 
@@ -55,6 +59,10 @@ app.get('/api/v1', (req, res) => {
 app.use('/api/v1/health', healthRouter);
 app.use('/api/v1/auth', authRouter);
 app.use('/api/v1/empresas', empresaRouter);
+app.use('/api/v1/labels', labelRouter);
+app.use('/api/v1/stores', tiendaRouter);
+app.use('/api/v1/departments', departamentoRouter);
+app.use('/api/v1/providers', providerRouter);
 
 app.use((req, res) => {
   res.status(404).json({

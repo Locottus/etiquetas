@@ -1,0 +1,66 @@
+const { randomUUID } = require('crypto');
+const { findAllLabels, findLabelById, createLabelRecord, updateLabelRecord } = require('./label.repository');
+
+function normalizeLabelInput(data = {}) {
+  return {
+    empresaId: data.empresaId ?? null,
+    codigo: data.codigo ?? `ESL-${randomUUID().slice(0, 8).toUpperCase()}`,
+    codigoZkong: data.codigoZkong ?? null,
+    nombre: data.nombre ?? null,
+    descripcion: data.descripcion ?? null,
+    estado: data.estado ?? 'pendiente',
+    itemBarcode: data.itemBarcode ?? null,
+    storeId: data.storeId ?? null,
+    metadata: data.metadata ?? {}
+  };
+}
+
+function mapLabelRow(row) {
+  return {
+    id: row.id,
+    empresaId: row.empresa_id,
+    empresaNombre: row.empresa_nombre ?? null,
+    codigo: row.codigo,
+    codigoZkong: row.codigo_zkong,
+    nombre: row.nombre,
+    descripcion: row.descripcion,
+    estado: row.estado,
+    itemBarcode: row.item_barcode,
+    storeId: row.store_id,
+    metadata: typeof row.metadata === 'string' ? JSON.parse(row.metadata || '{}') : (row.metadata || {}),
+    fechaCreacion: row.fecha_creacion,
+    fechaActualizacion: row.fecha_actualizacion,
+    fechaSincronizacion: row.fecha_sincronizacion
+  };
+}
+
+async function listLabels(empresaId = null) {
+  const rows = await findAllLabels(empresaId);
+  return rows.map(mapLabelRow);
+}
+
+async function getLabel(id) {
+  const row = await findLabelById(id);
+  return row ? mapLabelRow(row) : null;
+}
+
+async function createLabel(data) {
+  const normalized = normalizeLabelInput(data);
+  const row = await createLabelRecord(normalized);
+  return mapLabelRow(row);
+}
+
+async function updateLabel(id, data) {
+  const normalized = normalizeLabelInput(data);
+  const row = await updateLabelRecord(id, normalized);
+  return row ? mapLabelRow(row) : null;
+}
+
+module.exports = {
+  normalizeLabelInput,
+  mapLabelRow,
+  listLabels,
+  getLabel,
+  createLabel,
+  updateLabel
+};

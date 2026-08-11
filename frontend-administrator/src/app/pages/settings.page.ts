@@ -1,18 +1,100 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 
 import { LocalizationService } from '../core/services/localization.service';
+import { AuthService } from '../core/services/auth.service';
 
 @Component({
   selector: 'app-settings-page',
   standalone: true,
+  imports: [FormsModule],
   template: `
     <section class="page">
-      <h1>{{ locale.t('settingsTitle') }}</h1>
-      <p>{{ locale.t('settingsMessage') }}</p>
+      <div class="hero">
+        <div>
+          <h1>{{ locale.t('settingsTitle') }}</h1>
+          <p>{{ locale.t('settingsMessage') }}</p>
+        </div>
+      </div>
+
+      <div class="stats-grid">
+        <article class="stat-card">
+          <span>Estado del portal</span>
+          <strong>Activo</strong>
+        </article>
+        <article class="stat-card">
+          <span>Autenticación</span>
+          <strong>JWT</strong>
+        </article>
+        <article class="stat-card">
+          <span>Proveedor ESL</span>
+          <strong>ZKONG</strong>
+        </article>
+      </div>
+
+      <form class="card" (ngSubmit)="testConnection()">
+        <div class="section-title">Conexión ZKONG</div>
+        <div class="form-grid">
+          <label>
+            Account
+            <input [(ngModel)]="account" name="account" placeholder="account" />
+          </label>
+          <label>
+            Password
+            <input [(ngModel)]="password" name="password" type="password" placeholder="password" />
+          </label>
+          <label>
+            Base URL
+            <input [(ngModel)]="baseUrl" name="baseUrl" placeholder="https://zkong.example" />
+          </label>
+          <label>
+            Language
+            <input [(ngModel)]="language" name="language" placeholder="en" />
+          </label>
+        </div>
+
+        <button type="submit" [disabled]="isSubmitting()">Probar conexión</button>
+      </form>
+
+      @if (message()) {
+        <div class="message" [class.error]="isError()">{{ message() }}</div>
+      }
     </section>
   `,
-  styles: `.page { display: grid; gap: 0.75rem; } p { margin: 0; color: #536273; }`
+  styles: [`.page { display: grid; gap: 1rem; } .hero { display: flex; justify-content: space-between; align-items: center; gap: 1rem; } h1 { margin: 0 0 0.25rem; } p { margin: 0; color: #536273; } .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; } .stat-card { padding: 1rem; border: 1px solid #d8e2ed; border-radius: 0.75rem; background: white; display: grid; gap: 0.3rem; } .stat-card span { color: #536273; font-size: 0.9rem; } .stat-card strong { font-size: 1.2rem; color: #081627; } .card { display: grid; gap: 0.75rem; max-width: 42rem; padding: 1rem; border: 1px solid #d8e2ed; border-radius: 0.75rem; background: #fff; } .section-title { font-weight: 700; color: #23313f; } .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; } label { display: grid; gap: 0.25rem; font-weight: 600; } input { padding: 0.6rem 0.75rem; border: 1px solid #c7d2de; border-radius: 0.5rem; } button { padding: 0.7rem 0.9rem; border: 0; border-radius: 0.5rem; background: #1f6feb; color: white; cursor: pointer; width: max-content; } button[disabled] { opacity: 0.7; cursor: wait; } .message { padding: 0.75rem; border-radius: 0.5rem; background: #eef7ee; color: #1f5b2f; } .message.error { background: #fce9e9; color: #a12727; }`]
 })
 export class SettingsPageComponent {
   protected readonly locale = inject(LocalizationService);
+  private readonly authService = inject(AuthService);
+
+  protected readonly account = signal('');
+  protected readonly password = signal('');
+  protected readonly baseUrl = signal('https://esl-eu.zkong.com');
+  protected readonly language = signal('en');
+  protected readonly isSubmitting = signal(false);
+  protected readonly message = signal('');
+  protected readonly isError = signal(false);
+
+  protected async testConnection(): Promise<void> {
+    this.isSubmitting.set(true);
+    this.message.set('');
+    this.isError.set(false);
+
+    const response = await this.authService.authenticateZkong({
+      account: this.account(),
+      password: this.password(),
+      baseUrl: this.baseUrl() || undefined,
+      language: this.language() || undefined
+    });
+
+    this.isSubmitting.set(false);
+
+    if (response.success && response.data) {
+      this.message.set('Conexión con ZKONG correcta.');
+      return;
+    }
+
+    this.isError.set(true);
+    this.message.set(response.error?.message || 'No se pudo autenticar con ZKONG.');
+  }
 }

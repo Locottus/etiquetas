@@ -6,7 +6,15 @@ const { initializeDatabase } = require('./config/database');
 const port = Number(process.env.PORT || 5000);
 
 async function startServer() {
-  await initializeDatabase();
+  try {
+    await initializeDatabase();
+  } catch (error) {
+    if (process.env.AUTH_LOCAL_FALLBACK === 'true') {
+      console.warn('Database unavailable; continuing in local fallback mode');
+    } else {
+      throw error;
+    }
+  }
 
   app.listen(port, () => {
     console.log(`ESL backend listening on port ${port}`);

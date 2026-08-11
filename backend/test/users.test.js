@@ -4,9 +4,17 @@ const path = require('node:path');
 require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
 
 const { createUser } = require('../src/modules/auth/auth.service');
+const { query } = require('../src/config/database');
 
-test('createUser creates a new user', async () => {
+test('createUser creates a new user', async (t) => {
   const username = `tester_${Date.now()}`;
+
+  try {
+    await query('SELECT 1');
+  } catch (error) {
+    t.skip();
+    return;
+  }
 
   const created = await createUser({
     usuario: username,
