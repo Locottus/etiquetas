@@ -14,6 +14,7 @@ export type LabelRecord = {
   codigoZkong: string | null;
   nombre: string | null;
   descripcion: string | null;
+  precio: string | null;
   estado: 'pendiente' | 'sincronizado' | 'error' | 'desvinculada';
   itemBarcode: string | null;
   storeId: string | null;
@@ -64,5 +65,40 @@ export class LabelsService {
     );
 
     return response.data ?? [];
+  }
+
+  async syncToZkong(label: LabelRecord): Promise<{ success: boolean; message?: string }> {
+    const token = this.authService.getToken();
+
+    try {
+      const [account, password, baseUrl, language] = await Promise.all([
+        this.authService.loadProviderSetting('zkong.account'),
+        this.authService.loadProviderSetting('zkong.password'),
+        this.authService.loadProviderSetting('zkong.baseUrl'),
+        this.authService.loadProviderSetting('zkong.language')
+      ]);
+
+      const response = await firstValueFrom(
+        this.http.post<{ success: boolean; data?: unknown; error?: { message?: string } }>(`${API_BASE_URL}/providers/zkong/sync-label`, {
+          label,
+          credentials: {
+            account: account ?? '',
+            password: password ?? '',
+            baseUrl: baseUrl ?? '',
+            language: language ?? ''
+          }
+        }, {
+          headers: token ? { Authorization: `Bearer ${token}` } : undefined
+        })
+      );
+
+      if (!response.success) {
+        return { success: false, message: response.error?.message || 'Unable to sync label' };
+      }
+
+      return { success: true };
+    } catch {
+      return { success: false, message: 'Unable to sync label' };
+    }
   }
 }

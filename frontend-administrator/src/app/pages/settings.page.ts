@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
 import { LocalizationService } from '../core/services/localization.service';
@@ -63,7 +63,7 @@ import { AuthService } from '../core/services/auth.service';
   `,
   styles: [`.page { display: grid; gap: 1rem; } .hero { display: flex; justify-content: space-between; align-items: center; gap: 1rem; } h1 { margin: 0 0 0.25rem; } p { margin: 0; color: #536273; } .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; } .stat-card { padding: 1rem; border: 1px solid #d8e2ed; border-radius: 0.75rem; background: white; display: grid; gap: 0.3rem; } .stat-card span { color: #536273; font-size: 0.9rem; } .stat-card strong { font-size: 1.2rem; color: #081627; } .card { display: grid; gap: 0.75rem; max-width: 42rem; padding: 1rem; border: 1px solid #d8e2ed; border-radius: 0.75rem; background: #fff; } .section-title { font-weight: 700; color: #23313f; } .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; } label { display: grid; gap: 0.25rem; font-weight: 600; } input { padding: 0.6rem 0.75rem; border: 1px solid #c7d2de; border-radius: 0.5rem; } button { padding: 0.7rem 0.9rem; border: 0; border-radius: 0.5rem; background: #1f6feb; color: white; cursor: pointer; width: max-content; } button[disabled] { opacity: 0.7; cursor: wait; } .message { padding: 0.75rem; border-radius: 0.5rem; background: #eef7ee; color: #1f5b2f; } .message.error { background: #fce9e9; color: #a12727; }`]
 })
-export class SettingsPageComponent {
+export class SettingsPageComponent implements OnInit {
   protected readonly locale = inject(LocalizationService);
   private readonly authService = inject(AuthService);
 
@@ -74,6 +74,13 @@ export class SettingsPageComponent {
   protected readonly isSubmitting = signal(false);
   protected readonly message = signal('');
   protected readonly isError = signal(false);
+
+  async ngOnInit(): Promise<void> {
+    this.account.set((await this.authService.loadProviderSetting('zkong.account')) || '');
+    this.password.set((await this.authService.loadProviderSetting('zkong.password')) || '');
+    this.baseUrl.set((await this.authService.loadProviderSetting('zkong.baseUrl')) || 'https://esl-eu.zkong.com');
+    this.language.set((await this.authService.loadProviderSetting('zkong.language')) || 'en');
+  }
 
   protected async testConnection(): Promise<void> {
     this.isSubmitting.set(true);
@@ -90,7 +97,11 @@ export class SettingsPageComponent {
     this.isSubmitting.set(false);
 
     if (response.success && response.data) {
-      this.message.set('Conexión con ZKONG correcta.');
+      await this.authService.saveProviderSetting('zkong.account', this.account());
+      await this.authService.saveProviderSetting('zkong.password', this.password());
+      await this.authService.saveProviderSetting('zkong.baseUrl', this.baseUrl());
+      await this.authService.saveProviderSetting('zkong.language', this.language());
+      this.message.set('Conexión con ZKONG correcta y configuración guardada.');
       return;
     }
 

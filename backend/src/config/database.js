@@ -122,6 +122,16 @@ async function initializeDatabase() {
     `);
 
     await query(`
+      CREATE TABLE IF NOT EXISTS provider_setting (
+        id UUID PRIMARY KEY,
+        nombre VARCHAR(100) NOT NULL UNIQUE,
+        valor TEXT,
+        fecha_creacion TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        fecha_actualizacion TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+
+    await query(`
       CREATE INDEX IF NOT EXISTS idx_etiqueta_empresa_id ON etiqueta(empresa_id)
     `);
 

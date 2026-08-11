@@ -39,6 +39,19 @@ type ProviderAuthResponse = {
   };
 };
 
+type ProviderSettingResponse = {
+  success: boolean;
+  data?: {
+    id: string;
+    name: string;
+    value: string | null;
+  };
+  error?: {
+    code: string;
+    message: string;
+  };
+};
+
 const API_BASE_URL = 'http://localhost:5000/api/v1';
 
 type AuthUser = LoginResponse['data']['user'];
@@ -136,6 +149,38 @@ export class AuthService {
         }
       })
     );
+  }
+
+  async loadProviderSetting(name: string): Promise<string | null> {
+    const token = this.getToken();
+    if (!token) {
+      return null;
+    }
+
+    try {
+      const response = await firstValueFrom(this.http.get<ProviderSettingResponse>(`${API_BASE_URL}/provider-settings/${name}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      }));
+      return response.data?.value ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  async saveProviderSetting(name: string, value: string): Promise<boolean> {
+    const token = this.getToken();
+    if (!token) {
+      return false;
+    }
+
+    try {
+      await firstValueFrom(this.http.put<ProviderSettingResponse>(`${API_BASE_URL}/provider-settings/${name}`, { value }, {
+        headers: { Authorization: `Bearer ${token}` }
+      }));
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   logout(): void {

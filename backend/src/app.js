@@ -11,6 +11,7 @@ const { labelRouter } = require('./modules/labels/label.routes');
 const { tiendaRouter } = require('./modules/tiendas/tienda.routes');
 const { departamentoRouter } = require('./modules/departamentos/departamento.routes');
 const { providerRouter } = require('./modules/providers/provider.routes');
+const { providerSettingRouter } = require('./modules/providers/provider-setting.routes');
 const { requestIdMiddleware } = require('./middlewares/request-id.middleware');
 const { errorHandler } = require('./middlewares/error-handler.middleware');
 
@@ -63,6 +64,7 @@ app.use('/api/v1/labels', labelRouter);
 app.use('/api/v1/stores', tiendaRouter);
 app.use('/api/v1/departments', departamentoRouter);
 app.use('/api/v1/providers', providerRouter);
+app.use('/api/v1/provider-settings', providerSettingRouter);
 
 app.use((req, res) => {
   res.status(404).json({

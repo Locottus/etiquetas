@@ -2,6 +2,16 @@ const { randomUUID } = require('crypto');
 const { findAllLabels, findLabelById, createLabelRecord, updateLabelRecord } = require('./label.repository');
 
 function normalizeLabelInput(data = {}) {
+  const metadata = { ...(data.metadata ?? {}) };
+
+  if (data.precio !== undefined && data.precio !== null && data.precio !== '') {
+    metadata.precio = String(data.precio);
+  }
+
+  if (data.descripcion !== undefined && data.descripcion !== null) {
+    metadata.descripcion = data.descripcion;
+  }
+
   return {
     empresaId: data.empresaId ?? null,
     codigo: data.codigo ?? `ESL-${randomUUID().slice(0, 8).toUpperCase()}`,
@@ -11,11 +21,13 @@ function normalizeLabelInput(data = {}) {
     estado: data.estado ?? 'pendiente',
     itemBarcode: data.itemBarcode ?? null,
     storeId: data.storeId ?? null,
-    metadata: data.metadata ?? {}
+    metadata
   };
 }
 
 function mapLabelRow(row) {
+  const metadata = typeof row.metadata === 'string' ? JSON.parse(row.metadata || '{}') : (row.metadata || {});
+
   return {
     id: row.id,
     empresaId: row.empresa_id,
@@ -27,7 +39,8 @@ function mapLabelRow(row) {
     estado: row.estado,
     itemBarcode: row.item_barcode,
     storeId: row.store_id,
-    metadata: typeof row.metadata === 'string' ? JSON.parse(row.metadata || '{}') : (row.metadata || {}),
+    metadata,
+    precio: metadata.precio ?? null,
     fechaCreacion: row.fecha_creacion,
     fechaActualizacion: row.fecha_actualizacion,
     fechaSincronizacion: row.fecha_sincronizacion

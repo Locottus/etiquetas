@@ -13,6 +13,7 @@ const labelSchema = z.object({
   codigoZkong: z.string().nullable().optional(),
   nombre: z.string().nullable().optional(),
   descripcion: z.string().nullable().optional(),
+  precio: z.string().nullable().optional(),
   estado: z.enum(['pendiente', 'sincronizado', 'error', 'desvinculada']).optional(),
   itemBarcode: z.string().nullable().optional(),
   storeId: z.string().nullable().optional(),

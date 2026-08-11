@@ -39,6 +39,16 @@ import { EmpresaService, type Empresa } from '../core/services/empresa.service';
               <input [(ngModel)]="form.nombre" name="nombre" placeholder="Etiqueta de prueba" />
             </label>
             <label>
+              Precio
+              <input [(ngModel)]="form.precio" name="precio" placeholder="19.99" />
+            </label>
+          </div>
+          <div class="form-row">
+            <label>
+              Descripción
+              <input [(ngModel)]="form.descripcion" name="descripcion" placeholder="Oferta limitada" />
+            </label>
+            <label>
               Estado
               <select [(ngModel)]="form.estado" name="estado">
                 <option value="pendiente">Pendiente</option>
@@ -128,8 +138,11 @@ import { EmpresaService, type Empresa } from '../core/services/empresa.service';
                 <th>Código</th>
                 <th>Empresa</th>
                 <th>Tienda</th>
+                <th>Precio</th>
+                <th>Descripción</th>
                 <th>Estado</th>
                 <th>SKU</th>
+                <th>Acción</th>
               </tr>
             </thead>
             <tbody>
@@ -138,8 +151,22 @@ import { EmpresaService, type Empresa } from '../core/services/empresa.service';
                   <td>{{ label.codigo }}</td>
                   <td>{{ label.empresaNombre ?? 'Sin empresa' }}</td>
                   <td>{{ label.storeId ?? '—' }}</td>
+                  <td>{{ label.precio ?? '—' }}</td>
+                  <td>{{ label.descripcion ?? '—' }}</td>
                   <td>{{ label.estado }}</td>
                   <td>{{ label.itemBarcode ?? '-' }}</td>
+                              <td>
+                    <div class="action-stack">
+                      <button type="button" class="secondary small" [disabled]="syncStatuses()[label.id] === 'Sincronizando...'" (click)="syncLabel(label)">
+                        {{ syncStatuses()[label.id] === 'Sincronizando...' ? 'Sincronizando...' : 'Sincronizar' }}
+                      </button>
+                      @if (syncStatuses()[label.id]) {
+                        <span class="sync-state" [class.success]="syncStatuses()[label.id] === 'Sincronizado'" [class.error]="syncStatuses()[label.id] === 'Error'">
+                          {{ syncStatuses()[label.id] }}
+                        </span>
+                      }
+                    </div>
+                  </td>
                 </tr>
               }
             </tbody>
@@ -148,7 +175,7 @@ import { EmpresaService, type Empresa } from '../core/services/empresa.service';
       </div>
     </section>
   `,
-  styles: `.page { display: grid; gap: 1rem; } .hero { display: flex; justify-content: space-between; align-items: center; gap: 1rem; } h1 { margin: 0 0 0.25rem; } p { margin: 0; color: #536273; } .form-card, .table-card { padding: 1rem; border: 1px solid #cad8e1; border-radius: 12px; background: white; box-shadow: 0 1px 2px rgba(0,0,0,0.04); } .section-title { font-weight: 700; margin-bottom: 0.75rem; color: #23313f; } .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; margin-bottom: 0.75rem; } label { display: grid; gap: 0.35rem; font-weight: 600; color: #23313f; } input, select, button { font: inherit; } input, select { padding: 0.7rem 0.75rem; border: 1px solid #cad8e1; border-radius: 8px; } .actions { display: flex; gap: 0.75rem; } button { border: 0; border-radius: 999px; padding: 0.7rem 1rem; cursor: pointer; } .primary { background: #0f6fff; color: white; } .secondary { background: #eef3f8; color: #23313f; } .divider { height: 1px; background: #e8edf2; margin: 1rem 0; } .import-block { display: flex; justify-content: space-between; gap: 1rem; align-items: center; flex-wrap: wrap; } .file-picker { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.65rem 0.9rem; border: 1px dashed #7aa7ff; border-radius: 999px; color: #0f6fff; background: #f2f7ff; cursor: pointer; } .file-picker input { display: none; } .preview-card { margin-top: 0.75rem; padding: 0.75rem; border: 1px solid #e8edf2; border-radius: 10px; background: #f9fbfd; } .preview-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; color: #23313f; } .preview-table { width: 100%; border-collapse: collapse; font-size: 0.95rem; } .preview-table th, .preview-table td { padding: 0.55rem 0.45rem; border-bottom: 1px solid #e8edf2; text-align: left; } table { width: 100%; border-collapse: collapse; } th, td { padding: 0.7rem 0.5rem; border-bottom: 1px solid #e8edf2; text-align: left; } .helper, .empty-state { color: #536273; padding: 0.5rem 0; }` 
+  styles: `.page { display: grid; gap: 1rem; } .hero { display: flex; justify-content: space-between; align-items: center; gap: 1rem; } h1 { margin: 0 0 0.25rem; } p { margin: 0; color: #536273; } .form-card, .table-card { padding: 1rem; border: 1px solid #cad8e1; border-radius: 12px; background: white; box-shadow: 0 1px 2px rgba(0,0,0,0.04); } .section-title { font-weight: 700; margin-bottom: 0.75rem; color: #23313f; } .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; margin-bottom: 0.75rem; } label { display: grid; gap: 0.35rem; font-weight: 600; color: #23313f; } input, select, button { font: inherit; } input, select { padding: 0.7rem 0.75rem; border: 1px solid #cad8e1; border-radius: 8px; } .actions { display: flex; gap: 0.75rem; } button { border: 0; border-radius: 999px; padding: 0.7rem 1rem; cursor: pointer; } button[disabled] { opacity: 0.7; cursor: wait; } .primary { background: #0f6fff; color: white; } .secondary { background: #eef3f8; color: #23313f; } .small { padding: 0.45rem 0.7rem; font-size: 0.9rem; } .divider { height: 1px; background: #e8edf2; margin: 1rem 0; } .import-block { display: flex; justify-content: space-between; gap: 1rem; align-items: center; flex-wrap: wrap; } .file-picker { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.65rem 0.9rem; border: 1px dashed #7aa7ff; border-radius: 999px; color: #0f6fff; background: #f2f7ff; cursor: pointer; } .file-picker input { display: none; } .preview-card { margin-top: 0.75rem; padding: 0.75rem; border: 1px solid #e8edf2; border-radius: 10px; background: #f9fbfd; } .preview-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; color: #23313f; } .preview-table { width: 100%; border-collapse: collapse; font-size: 0.95rem; } .preview-table th, .preview-table td { padding: 0.55rem 0.45rem; border-bottom: 1px solid #e8edf2; text-align: left; } table { width: 100%; border-collapse: collapse; } th, td { padding: 0.7rem 0.5rem; border-bottom: 1px solid #e8edf2; text-align: left; } .helper, .empty-state { color: #536273; padding: 0.5rem 0; text-align: center; } .action-stack { display: flex; flex-direction: column; align-items: flex-start; gap: 0.35rem; } .sync-state { font-size: 0.8rem; color: #536273; } .sync-state.success { color: #147d3b; } .sync-state.error { color: #b42318; }` 
 })
 export class LabelsPageComponent implements OnInit {
   protected readonly locale = inject(LocalizationService);
@@ -159,9 +186,12 @@ export class LabelsPageComponent implements OnInit {
   protected readonly companies = signal<Empresa[]>([]);
   protected readonly loading = signal(true);
   protected readonly importPreview = signal<Array<{ codigo: string; empresa: string; tienda: string; estado: string; sku: string }>>([]);
-  protected form: { codigo: string; nombre: string; itemBarcode: string; estado: LabelRecord['estado']; empresaId: string | null; storeId: string } = {
+  protected readonly syncStatuses = signal<Record<string, string>>({});
+  protected form: { codigo: string; nombre: string; descripcion: string; precio: string; itemBarcode: string; estado: LabelRecord['estado']; empresaId: string | null; storeId: string } = {
     codigo: '',
     nombre: '',
+    descripcion: '',
+    precio: '',
     itemBarcode: '',
     estado: 'pendiente',
     empresaId: null,
@@ -176,6 +206,8 @@ export class LabelsPageComponent implements OnInit {
     this.form = {
       codigo: '',
       nombre: '',
+      descripcion: '',
+      precio: '',
       itemBarcode: '',
       estado: 'pendiente',
       empresaId: null,
@@ -187,6 +219,8 @@ export class LabelsPageComponent implements OnInit {
     this.form = {
       codigo: '',
       nombre: '',
+      descripcion: '',
+      precio: '',
       itemBarcode: '',
       estado: 'pendiente',
       empresaId: null,
@@ -199,6 +233,8 @@ export class LabelsPageComponent implements OnInit {
     const normalized = {
       codigo: payload.codigo.trim(),
       nombre: payload.nombre.trim() || null,
+      descripcion: payload.descripcion.trim() || null,
+      precio: payload.precio.trim() || null,
       itemBarcode: payload.itemBarcode.trim() || null,
       estado: payload.estado,
       empresaId: payload.empresaId ?? null,
@@ -247,6 +283,17 @@ export class LabelsPageComponent implements OnInit {
       input.value = '';
     } catch (error) {
       console.error('Unable to import labels', error);
+    }
+  }
+
+  protected async syncLabel(label: LabelRecord): Promise<void> {
+    this.syncStatuses.update((current) => ({ ...current, [label.id]: 'Sincronizando...' }));
+
+    const result = await this.labelsService.syncToZkong(label);
+    this.syncStatuses.update((current) => ({ ...current, [label.id]: result.success ? 'Sincronizado' : 'Error' }));
+
+    if (!result.success) {
+      console.error(result.message || 'Unable to sync label');
     }
   }
 
