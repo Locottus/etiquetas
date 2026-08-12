@@ -1,10 +1,11 @@
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import * as XLSX from 'xlsx';
 
 import { LocalizationService } from '../core/services/localization.service';
 import { LabelsService, type LabelRecord } from '../core/services/labels.service';
 import { EmpresaService, type Empresa } from '../core/services/empresa.service';
+import { StoreService, type StoreRecord } from '../core/services/store.service';
 
 @Component({
   selector: 'app-labels-page',
@@ -61,7 +62,7 @@ import { EmpresaService, type Empresa } from '../core/services/empresa.service';
           <div class="form-row">
             <label>
               Empresa
-              <select [(ngModel)]="form.empresaId" name="empresaId">
+              <select [(ngModel)]="form.empresaId" name="empresaId" (ngModelChange)="onCompanyChange($event)">
                 <option [value]="null">— Sin empresa —</option>
                 @for (company of companies(); track company.id) {
                   <option [value]="company.id">{{ company.nombre }}</option>
@@ -70,7 +71,12 @@ import { EmpresaService, type Empresa } from '../core/services/empresa.service';
             </label>
             <label>
               Tienda
-              <input [(ngModel)]="form.storeId" name="storeId" placeholder="Tienda Norte" />
+              <select [(ngModel)]="form.tiendaId" name="tiendaId">
+                <option [value]="null">— Selecciona la tienda —</option>
+                @for (store of filteredStores(); track store.id) {
+                  <option [value]="store.id">{{ store.nombre }} ({{ store.codigo || 'Sin código' }})</option>
+                }
+              </select>
             </label>
           </div>
           <div class="actions">
@@ -150,7 +156,7 @@ import { EmpresaService, type Empresa } from '../core/services/empresa.service';
                 <tr>
                   <td>{{ label.codigo }}</td>
                   <td>{{ label.empresaNombre ?? 'Sin empresa' }}</td>
-                  <td>{{ label.storeId ?? '—' }}</td>
+                  <td>{{ label.tiendaNombre ?? label.storeId ?? '—' }}</td>
                   <td>{{ label.precio ?? '—' }}</td>
                   <td>{{ label.descripcion ?? '—' }}</td>
                   <td>{{ label.estado }}</td>
@@ -181,13 +187,15 @@ export class LabelsPageComponent implements OnInit {
   protected readonly locale = inject(LocalizationService);
   private readonly labelsService = inject(LabelsService);
   private readonly empresaService = inject(EmpresaService);
+  private readonly storeService = inject(StoreService);
 
   protected readonly labels = signal<LabelRecord[]>([]);
   protected readonly companies = signal<Empresa[]>([]);
+  protected readonly stores = signal<StoreRecord[]>([]);
   protected readonly loading = signal(true);
   protected readonly importPreview = signal<Array<{ codigo: string; empresa: string; tienda: string; estado: string; sku: string }>>([]);
   protected readonly syncStatuses = signal<Record<string, string>>({});
-  protected form: { codigo: string; nombre: string; descripcion: string; precio: string; itemBarcode: string; estado: LabelRecord['estado']; empresaId: string | null; storeId: string } = {
+  protected form: { codigo: string; nombre: string; descripcion: string; precio: string; itemBarcode: string; estado: LabelRecord['estado']; empresaId: string | null; tiendaId: string | null } = {
     codigo: '',
     nombre: '',
     descripcion: '',
@@ -195,11 +203,19 @@ export class LabelsPageComponent implements OnInit {
     itemBarcode: '',
     estado: 'pendiente',
     empresaId: null,
-    storeId: ''
+    tiendaId: null
   };
 
+  protected readonly filteredStores = computed(() => {
+    const empresaId = this.form.empresaId;
+    if (!empresaId) {
+      return [];
+    }
+    return this.stores().filter((store) => store.empresaId === empresaId);
+  });
+
   async ngOnInit(): Promise<void> {
-    await Promise.all([this.loadLabels(), this.loadCompanies()]);
+    await Promise.all([this.loadLabels(), this.loadCompanies(), this.loadStores()]);
   }
 
   protected createLabel(): void {
@@ -211,7 +227,7 @@ export class LabelsPageComponent implements OnInit {
       itemBarcode: '',
       estado: 'pendiente',
       empresaId: null,
-      storeId: ''
+      tiendaId: null
     };
   }
 
@@ -224,8 +240,13 @@ export class LabelsPageComponent implements OnInit {
       itemBarcode: '',
       estado: 'pendiente',
       empresaId: null,
-      storeId: ''
+      tiendaId: null
     };
+  }
+
+  protected onCompanyChange(empresaId: string | null): void {
+    this.form.empresaId = empresaId;
+    this.form.tiendaId = null;
   }
 
   protected async submitLabel(): Promise<void> {
@@ -238,7 +259,8 @@ export class LabelsPageComponent implements OnInit {
       itemBarcode: payload.itemBarcode.trim() || null,
       estado: payload.estado,
       empresaId: payload.empresaId ?? null,
-      storeId: payload.storeId.trim() || null
+      tiendaId: payload.tiendaId ?? null,
+      storeId: this.stores().find((store) => store.id === payload.tiendaId)?.nombre ?? null
     };
 
     if (!normalized.codigo) {
@@ -311,6 +333,14 @@ export class LabelsPageComponent implements OnInit {
       this.companies.set(await this.empresaService.list());
     } catch (error) {
       console.error('Unable to load companies', error);
+    }
+  }
+
+  private async loadStores(): Promise<void> {
+    try {
+      this.stores.set(await this.storeService.list());
+    } catch (error) {
+      console.error('Unable to load stores', error);
     }
   }
 }

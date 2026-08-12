@@ -17,6 +17,7 @@ function normalizeImportedLabelRows(rows = [], companies = [], fallbackCompanyId
       estado,
       itemBarcode,
       empresaId: companyLookup.get(empresaName.toLowerCase()) || fallbackCompanyId || null,
+      tiendaId: null,
       storeId: tiendaName || null,
       metadata: {
         importedFrom: 'excel',

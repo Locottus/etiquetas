@@ -9,6 +9,7 @@ const labelRouter = express.Router();
 
 const labelSchema = z.object({
   empresaId: z.string().uuid().nullable().optional(),
+  tiendaId: z.string().uuid().nullable().optional(),
   codigo: z.string().min(1).optional(),
   codigoZkong: z.string().nullable().optional(),
   nombre: z.string().nullable().optional(),
@@ -62,6 +63,7 @@ labelRouter.post('/import', authenticateJwt, requireAdmin, async (req, res, next
     const imported = await importLabelsFromRows(rows, companies, fallbackCompanyId, async (row) => createLabel({
       ...row,
       empresaId: row.empresaId ?? fallbackCompanyId ?? null,
+      tiendaId: row.tiendaId ?? null,
       storeId: row.storeId ?? null
     }));
 

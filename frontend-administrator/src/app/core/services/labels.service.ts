@@ -10,6 +10,9 @@ export type LabelRecord = {
   id: string;
   empresaId: string | null;
   empresaNombre: string | null;
+  tiendaId: string | null;
+  tiendaNombre: string | null;
+  tiendaCodigo: string | null;
   codigo: string;
   codigoZkong: string | null;
   nombre: string | null;

@@ -30,9 +30,21 @@ END $$;
 
 CREATE INDEX IF NOT EXISTS idx_usuarios_empresa ON usuarios(empresa);
 
+CREATE TABLE IF NOT EXISTS tienda (
+  id UUID PRIMARY KEY,
+  empresa_id UUID REFERENCES empresa(id) ON DELETE CASCADE,
+  nombre VARCHAR(200) NOT NULL,
+  codigo VARCHAR(100),
+  direccion TEXT,
+  activo BOOLEAN NOT NULL DEFAULT TRUE,
+  fecha_creacion TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  fecha_actualizacion TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE TABLE IF NOT EXISTS etiqueta (
   id UUID PRIMARY KEY,
   empresa_id UUID REFERENCES empresa(id) ON DELETE CASCADE,
+  tienda_id UUID REFERENCES tienda(id) ON DELETE SET NULL,
   codigo VARCHAR(100) NOT NULL,
   codigo_zkong VARCHAR(100),
   nombre VARCHAR(200),
@@ -46,5 +58,7 @@ CREATE TABLE IF NOT EXISTS etiqueta (
   fecha_sincronizacion TIMESTAMPTZ
 );
 
+CREATE INDEX IF NOT EXISTS idx_tienda_empresa_id ON tienda(empresa_id);
 CREATE INDEX IF NOT EXISTS idx_etiqueta_empresa_id ON etiqueta(empresa_id);
+CREATE INDEX IF NOT EXISTS idx_etiqueta_tienda_id ON etiqueta(tienda_id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_etiqueta_empresa_codigo ON etiqueta(empresa_id, codigo);

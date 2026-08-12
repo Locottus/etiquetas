@@ -17,15 +17,34 @@ model Empresa {
   fechaCreacion   DateTime  @default(now()) @map("fecha_creacion") @db.Timestamptz(6)
   fechaInicio     DateTime? @map("fecha_inicio") @db.Timestamptz(6)
   fechaExpiracion DateTime? @map("fecha_expiracion") @db.Timestamptz(6)
+  tiendas         Tienda[]
   etiquetas       Etiqueta[]
 
   @@map("empresa")
+}
+
+model Tienda {
+  id                 String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  empresaId          String    @map("empresa_id") @db.Uuid
+  empresa            Empresa   @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  nombre             String    @db.VarChar(200)
+  codigo             String?   @db.VarChar(100)
+  direccion          String?   @db.VarChar(500)
+  activo             Boolean   @default(true)
+  fechaCreacion      DateTime  @default(now()) @map("fecha_creacion") @db.Timestamptz(6)
+  fechaActualizacion DateTime  @default(now()) @map("fecha_actualizacion") @db.Timestamptz(6)
+  etiquetas          Etiqueta[]
+
+  @@index([empresaId], map: "idx_tienda_empresa_id")
+  @@map("tienda")
 }
 
 model Etiqueta {
   id                  String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   empresaId           String?   @map("empresa_id") @db.Uuid
   empresa             Empresa?  @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  tiendaId            String?   @map("tienda_id") @db.Uuid
+  tienda              Tienda?   @relation(fields: [tiendaId], references: [id], onDelete: SetNull)
   codigo              String    @db.VarChar(100)
   codigoZkong         String?   @map("codigo_zkong") @db.VarChar(100)
   nombre              String?   @db.VarChar(200)
@@ -40,6 +59,7 @@ model Etiqueta {
 
   @@unique([empresaId, codigo], map: "idx_etiqueta_empresa_codigo")
   @@index([empresaId], map: "idx_etiqueta_empresa_id")
+  @@index([tiendaId], map: "idx_etiqueta_tienda_id")
   @@map("etiqueta")
 }
 

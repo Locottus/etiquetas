@@ -22,10 +22,12 @@ export class StoreService {
   private readonly http = inject(HttpClient);
   private readonly authService = inject(AuthService);
 
-  async list(): Promise<StoreRecord[]> {
+  async list(empresaId?: string | null): Promise<StoreRecord[]> {
     const token = this.authService.getToken();
+    const params = empresaId ? { empresaId } : undefined;
     const response = await firstValueFrom(this.http.get<{ success: boolean; data: StoreRecord[] }>(`${API_BASE_URL}/stores`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      params
     }));
     return response.data ?? [];
   }

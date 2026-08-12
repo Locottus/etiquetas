@@ -110,6 +110,28 @@ async function initializeDatabase() {
     `);
 
     await query(`
+      ALTER TABLE etiqueta
+      ADD COLUMN IF NOT EXISTS tienda_id UUID
+    `);
+
+    await query(`
+      DO $$
+      BEGIN
+        IF NOT EXISTS (
+          SELECT 1
+          FROM pg_constraint
+          WHERE conname = 'fk_etiqueta_tienda'
+        ) THEN
+          ALTER TABLE etiqueta
+            ADD CONSTRAINT fk_etiqueta_tienda
+            FOREIGN KEY (tienda_id) REFERENCES tienda(id)
+            ON UPDATE CASCADE
+            ON DELETE SET NULL;
+        END IF;
+      END $$;
+    `);
+
+    await query(`
       CREATE TABLE IF NOT EXISTS departamento (
         id UUID PRIMARY KEY,
         empresa_id UUID REFERENCES empresa(id) ON DELETE CASCADE,
@@ -141,6 +163,10 @@ async function initializeDatabase() {
 
     await query(`
       CREATE INDEX IF NOT EXISTS idx_tienda_empresa_id ON tienda(empresa_id)
+    `);
+
+    await query(`
+      CREATE INDEX IF NOT EXISTS idx_etiqueta_tienda_id ON etiqueta(tienda_id)
     `);
 
     await query(`

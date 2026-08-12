@@ -15,6 +15,9 @@ async function findAllLabels(empresaId = null) {
       l.id,
       l.empresa_id,
       e.nombre AS empresa_nombre,
+      l.tienda_id,
+      t.nombre AS tienda_nombre,
+      t.codigo AS tienda_codigo,
       l.codigo,
       l.codigo_zkong,
       l.nombre,
@@ -28,6 +31,7 @@ async function findAllLabels(empresaId = null) {
       l.fecha_sincronizacion
     FROM etiqueta l
     LEFT JOIN empresa e ON e.id = l.empresa_id
+    LEFT JOIN tienda t ON t.id = l.tienda_id
     ${whereClause}
     ORDER BY l.fecha_creacion DESC
   `, params);
@@ -41,6 +45,9 @@ async function findLabelById(id) {
       l.id,
       l.empresa_id,
       e.nombre AS empresa_nombre,
+      l.tienda_id,
+      t.nombre AS tienda_nombre,
+      t.codigo AS tienda_codigo,
       l.codigo,
       l.codigo_zkong,
       l.nombre,
@@ -54,6 +61,7 @@ async function findLabelById(id) {
       l.fecha_sincronizacion
     FROM etiqueta l
     LEFT JOIN empresa e ON e.id = l.empresa_id
+    LEFT JOIN tienda t ON t.id = l.tienda_id
     WHERE l.id = $1
     LIMIT 1
   `, [id]);
@@ -67,6 +75,7 @@ async function createLabelRecord(data) {
     INSERT INTO etiqueta (
       id,
       empresa_id,
+      tienda_id,
       codigo,
       codigo_zkong,
       nombre,
@@ -78,11 +87,12 @@ async function createLabelRecord(data) {
       fecha_creacion,
       fecha_actualizacion
     )
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW(), NOW())
-    RETURNING id, empresa_id, codigo, codigo_zkong, nombre, descripcion, estado, item_barcode, store_id, metadata, fecha_creacion, fecha_actualizacion, fecha_sincronizacion
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW(), NOW())
+    RETURNING id, empresa_id, tienda_id, codigo, codigo_zkong, nombre, descripcion, estado, item_barcode, store_id, metadata, fecha_creacion, fecha_actualizacion, fecha_sincronizacion
   `, [
     id,
     data.empresaId,
+    data.tiendaId ?? null,
     data.codigo,
     data.codigoZkong ?? null,
     data.nombre ?? null,
@@ -104,6 +114,11 @@ async function updateLabelRecord(id, data) {
   if (data.empresaId !== undefined) {
     fields.push(`empresa_id = $${index++}`);
     values.push(data.empresaId);
+  }
+
+  if (data.tiendaId !== undefined) {
+    fields.push(`tienda_id = $${index++}`);
+    values.push(data.tiendaId ?? null);
   }
 
   if (data.codigo !== undefined) {
@@ -157,7 +172,7 @@ async function updateLabelRecord(id, data) {
     UPDATE etiqueta
     SET ${fields.join(', ')}
     WHERE id = $${index}
-    RETURNING id, empresa_id, codigo, codigo_zkong, nombre, descripcion, estado, item_barcode, store_id, metadata, fecha_creacion, fecha_actualizacion, fecha_sincronizacion
+    RETURNING id, empresa_id, tienda_id, codigo, codigo_zkong, nombre, descripcion, estado, item_barcode, store_id, metadata, fecha_creacion, fecha_actualizacion, fecha_sincronizacion
   `, values);
 
   return result.rows[0] ?? null;
