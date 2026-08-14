@@ -10,7 +10,7 @@
 .yarn/install-state.gz
 
 # Build and test outputs
-**/dist/
+#**/dist/
 **/.angular/
 **/out-tsc/
 **/coverage/
