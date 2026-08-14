@@ -178,6 +178,9 @@ import { StoreService, type StoreRecord } from '../core/services/store.service';
                   <td>{{ label.itemBarcode ?? '-' }}</td>
                               <td>
                     <div class="action-stack">
+                      <button type="button" class="secondary small" (click)="diagnoseLabel(label)">
+                        Diagnosticar
+                      </button>
                       <button type="button" class="secondary small" [disabled]="syncStatuses()[label.id] === 'Sincronizando...'" (click)="syncLabel(label)">
                         {{ syncStatuses()[label.id] === 'Sincronizando...' ? 'Sincronizando...' : 'Sincronizar' }}
                       </button>
@@ -185,6 +188,9 @@ import { StoreService, type StoreRecord } from '../core/services/store.service';
                         <span class="sync-state" [class.success]="syncStatuses()[label.id] === 'Sincronizado'" [class.error]="syncStatuses()[label.id] === 'Error'">
                           {{ syncStatuses()[label.id] }}
                         </span>
+                      }
+                      @if (syncDetails()[label.id]) {
+                        <span class="sync-state">{{ syncDetails()[label.id] }}</span>
                       }
                     </div>
                   </td>
@@ -211,6 +217,7 @@ export class LabelsPageComponent implements OnInit {
   protected readonly loading = signal(true);
   protected readonly importPreview = signal<Array<{ codigo: string; empresa: string; tienda: string; estado: string; sku: string }>>([]);
   protected readonly syncStatuses = signal<Record<string, string>>({});
+  protected readonly syncDetails = signal<Record<string, string>>({});
   protected form: { codigo: string; nombre: string; descripcion: string; precio: string; itemBarcode: string; zkongStoreId: string; priceTagBarCode: string; estado: LabelRecord['estado']; empresaId: string | null; tiendaId: string | null } = {
     codigo: '',
     nombre: '',
@@ -336,13 +343,28 @@ export class LabelsPageComponent implements OnInit {
 
   protected async syncLabel(label: LabelRecord): Promise<void> {
     this.syncStatuses.update((current) => ({ ...current, [label.id]: 'Sincronizando...' }));
+    this.syncDetails.update((current) => ({ ...current, [label.id]: '' }));
 
     const result = await this.labelsService.syncToZkong(label);
     this.syncStatuses.update((current) => ({ ...current, [label.id]: result.success ? 'Sincronizado' : 'Error' }));
 
     if (result.message) {
+      this.syncDetails.update((current) => ({ ...current, [label.id]: result.message || '' }));
       console[result.success ? 'info' : 'error'](result.message);
     }
+  }
+
+  protected async diagnoseLabel(label: LabelRecord): Promise<void> {
+    const diagnostics = await this.labelsService.runZkongDiagnostics(label);
+    if (!diagnostics) {
+      this.syncDetails.update((current) => ({ ...current, [label.id]: 'No se pudo obtener diagnóstico ZKONG.' }));
+      return;
+    }
+
+    const effective = diagnostics.effective;
+    const store = diagnostics.storeResolution;
+    const message = `Tenant: A ${effective?.agencyId ?? '-'} / M ${effective?.merchantId ?? '-'} | Store: ${store?.storeId ?? '-'} (${store?.source ?? 'n/a'})`;
+    this.syncDetails.update((current) => ({ ...current, [label.id]: message }));
   }
 
   private async loadLabels(): Promise<void> {

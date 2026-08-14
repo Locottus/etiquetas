@@ -20,13 +20,10 @@ export class App {
   protected readonly nav = computed(() => [
     { label: this.locale.t('navDashboard'), path: '/dashboard' },
     { label: this.locale.t('navLabels'), path: '/labels' },
-    { label: this.locale.t('navProducts'), path: '/products' },
     { label: this.locale.t('navStores'), path: '/stores' },
     { label: 'Departamentos', path: '/departments' },
     { label: this.locale.t('navCompanies'), path: '/companies' },
     { label: this.locale.t('navUsers'), path: '/users' },
-    { label: this.locale.t('navFiles'), path: '/files' },
-    { label: this.locale.t('navAudit'), path: '/audit' },
     { label: this.locale.t('navSettings'), path: '/settings' }
   ]);
 

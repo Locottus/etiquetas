@@ -35,6 +35,19 @@ export type ZkongStoreRecord = {
   status: number;
 };
 
+export type ZkongDiagnostics = {
+  effective?: {
+    agencyId?: string;
+    merchantId?: string;
+    agencyIdSource?: string;
+    merchantIdSource?: string;
+  };
+  storeResolution?: {
+    storeId?: string;
+    source?: string;
+  };
+};
+
 @Injectable({ providedIn: 'root' })
 export class LabelsService {
   private readonly http = inject(HttpClient);
@@ -109,6 +122,40 @@ export class LabelsService {
       return response.data ?? [];
     } catch {
       return [];
+    }
+  }
+
+  async runZkongDiagnostics(label: LabelRecord): Promise<ZkongDiagnostics | null> {
+    const token = this.authService.getToken();
+    if (!token) {
+      return null;
+    }
+
+    const [account, password, baseUrl, language] = await Promise.all([
+      this.authService.loadProviderSetting('zkong.account'),
+      this.authService.loadProviderSetting('zkong.password'),
+      this.authService.loadProviderSetting('zkong.baseUrl'),
+      this.authService.loadProviderSetting('zkong.language')
+    ]);
+
+    try {
+      const response = await firstValueFrom(
+        this.http.post<{ success: boolean; data?: ZkongDiagnostics }>(`${API_BASE_URL}/providers/zkong/diagnostics`, {
+          label,
+          credentials: {
+            account: account ?? '',
+            password: password ?? '',
+            baseUrl: baseUrl ?? '',
+            language: language ?? ''
+          }
+        }, {
+          headers: { Authorization: `Bearer ${token}` }
+        })
+      );
+
+      return response.data ?? null;
+    } catch {
+      return null;
     }
   }
 

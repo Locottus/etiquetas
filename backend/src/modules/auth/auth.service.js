@@ -27,7 +27,7 @@ function buildLocalFallbackResponse(email) {
     },
     process.env.JWT_SECRET || 'development-only-secret-change-me',
     {
-      expiresIn: process.env.JWT_EXPIRES_IN || '1h',
+      expiresIn: process.env.JWT_EXPIRES_IN || '30d',
       issuer: 'esl-portal'
     }
   );
@@ -84,7 +84,7 @@ async function authenticateUser(email, password) {
     },
     process.env.JWT_SECRET || 'development-only-secret-change-me',
     {
-      expiresIn: process.env.JWT_EXPIRES_IN || '1h',
+      expiresIn: process.env.JWT_EXPIRES_IN || '30d',
       issuer: 'esl-portal'
     }
   );
