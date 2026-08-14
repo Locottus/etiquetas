@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, timeout } from 'rxjs';
 
 import { AuthService } from './auth.service';
 import { API_BASE_URL } from '../config/api.config';
@@ -48,8 +48,36 @@ export type ZkongDiagnostics = {
   };
 };
 
+export type BulkSyncStartResult = {
+  jobId: string;
+  status: string;
+  total: number;
+  createdAt: string;
+};
+
+export type BulkSyncStatusResult = {
+  id: string;
+  status: 'queued' | 'running' | 'completed' | 'completed_with_errors' | 'failed';
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  total: number;
+  processed: number;
+  successCount: number;
+  failCount: number;
+  results: Array<{
+    labelId: string | null;
+    success: boolean;
+    warnings?: string[];
+    batchCode?: number | null;
+    errorCode?: string;
+    message?: string;
+  }>;
+};
+
 @Injectable({ providedIn: 'root' })
 export class LabelsService {
+  private static readonly PROVIDER_TIMEOUT_MS = 85000;
   private readonly http = inject(HttpClient);
   private readonly authService = inject(AuthService);
 
@@ -116,7 +144,7 @@ export class LabelsService {
           }
         }, {
           headers: { Authorization: `Bearer ${token}` }
-        })
+        }).pipe(timeout(LabelsService.PROVIDER_TIMEOUT_MS))
       );
 
       return response.data ?? [];
@@ -150,13 +178,58 @@ export class LabelsService {
           }
         }, {
           headers: { Authorization: `Bearer ${token}` }
-        })
+        }).pipe(timeout(LabelsService.PROVIDER_TIMEOUT_MS))
       );
 
       return response.data ?? null;
     } catch {
       return null;
     }
+  }
+
+  async startBulkSync(labelIds: string[]): Promise<BulkSyncStartResult> {
+    const token = this.authService.getToken();
+    if (!token) {
+      throw new Error('Missing auth token');
+    }
+
+    const [account, password, baseUrl, language] = await Promise.all([
+      this.authService.loadProviderSetting('zkong.account'),
+      this.authService.loadProviderSetting('zkong.password'),
+      this.authService.loadProviderSetting('zkong.baseUrl'),
+      this.authService.loadProviderSetting('zkong.language')
+    ]);
+
+    const response = await firstValueFrom(
+      this.http.post<{ success: boolean; data: BulkSyncStartResult }>(`${API_BASE_URL}/providers/zkong/sync-labels-batch`, {
+        labelIds,
+        credentials: {
+          account: account ?? '',
+          password: password ?? '',
+          baseUrl: baseUrl ?? '',
+          language: language ?? ''
+        }
+      }, {
+        headers: { Authorization: `Bearer ${token}` }
+      }).pipe(timeout(LabelsService.PROVIDER_TIMEOUT_MS))
+    );
+
+    return response.data;
+  }
+
+  async getBulkSyncStatus(jobId: string): Promise<BulkSyncStatusResult> {
+    const token = this.authService.getToken();
+    if (!token) {
+      throw new Error('Missing auth token');
+    }
+
+    const response = await firstValueFrom(
+      this.http.get<{ success: boolean; data: BulkSyncStatusResult }>(`${API_BASE_URL}/providers/zkong/sync-labels-batch/${jobId}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      }).pipe(timeout(LabelsService.PROVIDER_TIMEOUT_MS))
+    );
+
+    return response.data;
   }
 
   async syncToZkong(label: LabelRecord): Promise<{ success: boolean; message?: string }> {
@@ -181,7 +254,7 @@ export class LabelsService {
           }
         }, {
           headers: token ? { Authorization: `Bearer ${token}` } : undefined
-        })
+        }).pipe(timeout(LabelsService.PROVIDER_TIMEOUT_MS))
       );
 
       if (!response.success) {
@@ -194,6 +267,10 @@ export class LabelsService {
 
       return { success: true, message: warningMessage };
     } catch (error: unknown) {
+      if (error && typeof error === 'object' && 'name' in error && (error as { name?: string }).name === 'TimeoutError') {
+        return { success: false, message: 'La sincronización excedió el tiempo máximo. Reintenta en unos segundos.' };
+      }
+
       const errorMessage = error && typeof error === 'object' && 'error' in error && error.error && typeof error.error === 'object' && 'message' in error.error
         ? String((error as { error?: { message?: string } }).error?.message)
         : 'Unable to sync label';

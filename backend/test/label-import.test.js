@@ -3,6 +3,51 @@ const assert = require('node:assert/strict');
 
 const { normalizeImportedLabelRows } = require('../src/modules/labels/label-import');
 
+test('normalizeImportedLabelRows maps extended label fields from spreadsheet rows', () => {
+  const rows = [
+    {
+      codigo: '816753723',
+      codigoZkong: '816753723',
+      nombre: 'ZKONG 2.9 ESL-BWRY',
+      descripcion: 'Etiqueta fisica ZKONG modelo ZKC29V',
+      precio: '157.90',
+      sku: '816753723',
+      empresa: 'Fast-Price.com',
+      tienda: 'Aldana',
+      estado: 'pendiente',
+      zkongStoreId: '1760015968050',
+      priceTagBarCode: '816753723',
+      unitName: '1',
+      attrCategory: 'default',
+      attrName: 'default',
+      custFeature1: 'Fast-Price.com',
+      custFeature2: 'Aldana'
+    }
+  ];
+
+  const companies = [{ id: '11111111-1111-1111-1111-111111111111', nombre: 'Fast-Price.com' }];
+  const [normalized] = normalizeImportedLabelRows(rows, companies, null);
+
+  assert.equal(normalized.codigo, '816753723');
+  assert.equal(normalized.codigoZkong, '816753723');
+  assert.equal(normalized.nombre, 'ZKONG 2.9 ESL-BWRY');
+  assert.equal(normalized.descripcion, 'Etiqueta fisica ZKONG modelo ZKC29V');
+  assert.equal(normalized.precio, '157.90');
+  assert.equal(normalized.itemBarcode, '816753723');
+  assert.equal(normalized.empresaId, '11111111-1111-1111-1111-111111111111');
+  assert.equal(normalized.storeId, 'Aldana');
+  assert.equal(normalized.metadata.zkongStoreId, '1760015968050');
+  assert.equal(normalized.metadata.priceTagBarCode, '816753723');
+  assert.equal(normalized.metadata.unitName, 1);
+  assert.equal(normalized.metadata.attrCategory, 'default');
+  assert.equal(normalized.metadata.attrName, 'default');
+  assert.equal(normalized.metadata.custFeature1, 'Fast-Price.com');
+  assert.equal(normalized.metadata.custFeature2, 'Aldana');
+});const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const { normalizeImportedLabelRows } = require('../src/modules/labels/label-import');
+
 test('normalizes imported label rows and maps them to companies and stores', () => {
   const companies = [{ id: 'company-1', nombre: 'Fast-Price.com' }];
   const rows = [

@@ -1,5 +1,5 @@
 const { randomUUID } = require('crypto');
-const { findAllLabels, findLabelById, createLabelRecord, updateLabelRecord } = require('./label.repository');
+const { findAllLabels, findLabelsByIds, findLabelsByCodes, findLabelById, createLabelRecord, updateLabelRecord } = require('./label.repository');
 
 function normalizeLabelInput(data = {}) {
   const metadata = { ...(data.metadata ?? {}) };
@@ -125,6 +125,16 @@ async function listLabels(empresaId = null) {
   return rows.map(mapLabelRow);
 }
 
+async function getLabelsByIds(ids = []) {
+  const rows = await findLabelsByIds(ids);
+  return rows.map(mapLabelRow);
+}
+
+async function getLabelsByCodes(codes = []) {
+  const rows = await findLabelsByCodes(codes);
+  return rows.map(mapLabelRow);
+}
+
 async function getLabel(id) {
   const row = await findLabelById(id);
   return row ? mapLabelRow(row) : null;
@@ -147,6 +157,8 @@ module.exports = {
   normalizeLabelPatchInput,
   mapLabelRow,
   listLabels,
+  getLabelsByIds,
+  getLabelsByCodes,
   getLabel,
   createLabel,
   updateLabel

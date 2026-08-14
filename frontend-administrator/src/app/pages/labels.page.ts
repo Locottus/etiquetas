@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import * as XLSX from 'xlsx';
 
 import { LocalizationService } from '../core/services/localization.service';
-import { LabelsService, type LabelRecord, type ZkongStoreRecord } from '../core/services/labels.service';
+import { LabelsService, type BulkSyncStatusResult, type LabelRecord, type ZkongStoreRecord } from '../core/services/labels.service';
 import { EmpresaService, type Empresa } from '../core/services/empresa.service';
 import { StoreService, type StoreRecord } from '../core/services/store.service';
 
@@ -17,8 +17,16 @@ import { StoreService, type StoreRecord } from '../core/services/store.service';
         <div>
           <h1>{{ locale.t('labelsTitle') }}</h1>
           <p>{{ locale.t('labelsMessage') }}</p>
+          @if (bulkSyncStatus()) {
+            <p class="helper">{{ bulkSyncStatus() }}</p>
+          }
         </div>
-        <button type="button" class="primary" (click)="createLabel()">Crear etiqueta</button>
+        <div class="actions">
+          <button type="button" class="secondary" [disabled]="bulkSyncRunning() || labels().length === 0" (click)="syncAllVisibleLabels()">
+            {{ bulkSyncRunning() ? 'Sincronizacion masiva en curso...' : 'Sincronizar visibles (masivo)' }}
+          </button>
+          <button type="button" class="primary" (click)="createLabel()">Crear etiqueta</button>
+        </div>
       </div>
 
       <div class="form-card">
@@ -105,6 +113,7 @@ import { StoreService, type StoreRecord } from '../core/services/store.service';
           <div>
             <strong>Cargar desde Excel</strong>
             <p>Sube una tabla con columnas como código, nombre, sku, empresa, tienda y estado.</p>
+            <p class="helper">Columnas soportadas: codigo|code|etiqueta, codigoZkong|zkongCode|productCode, nombre|name, descripcion|description|promotionText, precio|price|originalPrice, sku|itemBarcode|barcode|item_barcode|barCode, zkongStoreId|storeIdZkong|storeId, priceTagBarCode|eslBarcode|priceTagCode, unitName|unit, attrCategory, attrName, custFeature1, custFeature2.</p>
           </div>
           <label class="file-picker">
             <span>Seleccionar archivo .xlsx</span>
@@ -215,6 +224,8 @@ export class LabelsPageComponent implements OnInit {
   protected readonly stores = signal<StoreRecord[]>([]);
   protected readonly zkongStores = signal<ZkongStoreRecord[]>([]);
   protected readonly loading = signal(true);
+  protected readonly bulkSyncRunning = signal(false);
+  protected readonly bulkSyncStatus = signal('');
   protected readonly importPreview = signal<Array<{ codigo: string; empresa: string; tienda: string; estado: string; sku: string }>>([]);
   protected readonly syncStatuses = signal<Record<string, string>>({});
   protected readonly syncDetails = signal<Record<string, string>>({});
@@ -325,11 +336,21 @@ export class LabelsPageComponent implements OnInit {
 
       const payloadRows = rows.map((row) => ({
         codigo: String((row['codigo'] ?? row['code'] ?? row['etiqueta'] ?? '') as string).trim(),
+        codigoZkong: String((row['codigoZkong'] ?? row['zkongCode'] ?? row['productCode'] ?? '') as string).trim(),
         nombre: String((row['nombre'] ?? row['name'] ?? '') as string).trim(),
+        descripcion: String((row['descripcion'] ?? row['description'] ?? row['promotionText'] ?? '') as string).trim(),
+        precio: String((row['precio'] ?? row['price'] ?? row['originalPrice'] ?? '') as string).trim(),
         sku: String((row['sku'] ?? row['itemBarcode'] ?? row['barcode'] ?? row['item_barcode'] ?? '') as string).trim(),
         empresa: String((row['empresa'] ?? row['company'] ?? row['empresanombre'] ?? '') as string).trim(),
         tienda: String((row['tienda'] ?? row['store'] ?? row['tiendaNombre'] ?? row['storeName'] ?? '') as string).trim(),
-        estado: String((row['estado'] ?? row['status'] ?? 'pendiente') as string).trim() || 'pendiente'
+        estado: String((row['estado'] ?? row['status'] ?? 'pendiente') as string).trim() || 'pendiente',
+        zkongStoreId: String((row['zkongStoreId'] ?? row['storeIdZkong'] ?? row['storeId'] ?? '') as string).trim(),
+        priceTagBarCode: String((row['priceTagBarCode'] ?? row['eslBarcode'] ?? row['priceTagCode'] ?? '') as string).trim(),
+        unitName: String((row['unitName'] ?? row['unit'] ?? '') as string).trim(),
+        attrCategory: String((row['attrCategory'] ?? '') as string).trim(),
+        attrName: String((row['attrName'] ?? '') as string).trim(),
+        custFeature1: String((row['custFeature1'] ?? '') as string).trim(),
+        custFeature2: String((row['custFeature2'] ?? '') as string).trim()
       }));
 
       this.importPreview.set(payloadRows.slice(0, 8));
@@ -365,6 +386,85 @@ export class LabelsPageComponent implements OnInit {
     const store = diagnostics.storeResolution;
     const message = `Tenant: A ${effective?.agencyId ?? '-'} / M ${effective?.merchantId ?? '-'} | Store: ${store?.storeId ?? '-'} (${store?.source ?? 'n/a'})`;
     this.syncDetails.update((current) => ({ ...current, [label.id]: message }));
+  }
+
+  protected async syncAllVisibleLabels(): Promise<void> {
+    const visibleLabelIds = this.labels().map((label) => label.id).filter(Boolean);
+    if (visibleLabelIds.length === 0) {
+      return;
+    }
+
+    this.bulkSyncRunning.set(true);
+    this.bulkSyncStatus.set(`Iniciando sincronizacion masiva de ${visibleLabelIds.length} etiquetas...`);
+
+    try {
+      const start = await this.labelsService.startBulkSync(visibleLabelIds);
+      this.bulkSyncStatus.set(`Job ${start.jobId} en cola (${start.total} etiquetas)...`);
+
+      await this.pollBulkSyncJob(start.jobId);
+      await this.loadLabels();
+    } catch (error) {
+      console.error('Unable to start bulk sync', error);
+      this.bulkSyncStatus.set('No se pudo iniciar la sincronizacion masiva.');
+    } finally {
+      this.bulkSyncRunning.set(false);
+    }
+  }
+
+  private async pollBulkSyncJob(jobId: string): Promise<void> {
+    const maxAttempts = 180;
+
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      const status = await this.labelsService.getBulkSyncStatus(jobId);
+      this.bulkSyncStatus.set(this.buildBulkSyncMessage(status));
+
+      if (status.status === 'completed' || status.status === 'completed_with_errors' || status.status === 'failed') {
+        this.applyBulkResults(status);
+        return;
+      }
+
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+
+    this.bulkSyncStatus.set('La sincronizacion masiva sigue en proceso. Puedes consultar nuevamente en unos segundos.');
+  }
+
+  private buildBulkSyncMessage(status: BulkSyncStatusResult): string {
+    return `Masivo ${status.status}: ${status.processed}/${status.total} | OK: ${status.successCount} | Error: ${status.failCount}`;
+  }
+
+  private applyBulkResults(status: BulkSyncStatusResult): void {
+    this.syncStatuses.update((current) => {
+      const next = { ...current };
+      for (const result of status.results) {
+        if (!result.labelId) {
+          continue;
+        }
+
+        next[result.labelId] = result.success ? 'Sincronizado' : 'Error';
+      }
+
+      return next;
+    });
+
+    this.syncDetails.update((current) => {
+      const next = { ...current };
+
+      for (const result of status.results) {
+        if (!result.labelId) {
+          continue;
+        }
+
+        if (result.success) {
+          const warningMessage = result.warnings && result.warnings.length > 0 ? ` | ${result.warnings.join(' | ')}` : '';
+          next[result.labelId] = `Masivo OK${warningMessage}`;
+        } else {
+          next[result.labelId] = result.message || result.errorCode || 'Error de sincronizacion';
+        }
+      }
+
+      return next;
+    });
   }
 
   private async loadLabels(): Promise<void> {

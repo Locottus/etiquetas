@@ -2,7 +2,7 @@ const express = require('express');
 const z = require('zod');
 const { authenticateJwt } = require('../../middlewares/auth.middleware');
 const { requireAdmin } = require('../../middlewares/authorization.middleware');
-const { listLabels, getLabel, createLabel, updateLabel } = require('./label.service');
+const { listLabels, getLabel, createLabel, updateLabel, getLabelsByCodes } = require('./label.service');
 const { importLabelsFromRows } = require('./label-import');
 
 const labelRouter = express.Router();
@@ -60,12 +60,42 @@ labelRouter.post('/import', authenticateJwt, requireAdmin, async (req, res, next
     const companies = Array.isArray(req.body?.companies) ? req.body.companies : [];
     const fallbackCompanyId = typeof req.body?.fallbackCompanyId === 'string' ? req.body.fallbackCompanyId : null;
 
-    const imported = await importLabelsFromRows(rows, companies, fallbackCompanyId, async (row) => createLabel({
-      ...row,
-      empresaId: row.empresaId ?? fallbackCompanyId ?? null,
-      tiendaId: row.tiendaId ?? null,
-      storeId: row.storeId ?? null
-    }));
+    const normalizedRows = await importLabelsFromRows(rows, companies, fallbackCompanyId, async (row) => row);
+    const existingLabels = await getLabelsByCodes(normalizedRows.map((row) => row.codigo));
+    const existingByCode = new Map(existingLabels.map((label) => [label.codigo, label]));
+    const imported = [];
+
+    for (const row of normalizedRows) {
+      const existingLabel = existingByCode.get(row.codigo);
+
+      if (existingLabel) {
+        const mergedMetadata = {
+          ...(existingLabel.metadata || {}),
+          ...(row.metadata || {})
+        };
+
+        imported.push(await updateLabel(existingLabel.id, {
+          empresaId: row.empresaId ?? existingLabel.empresaId ?? fallbackCompanyId ?? null,
+          tiendaId: row.tiendaId ?? existingLabel.tiendaId ?? null,
+          codigo: row.codigo,
+          codigoZkong: row.codigoZkong ?? existingLabel.codigoZkong ?? null,
+          nombre: row.nombre ?? existingLabel.nombre ?? null,
+          descripcion: row.descripcion ?? existingLabel.descripcion ?? null,
+          precio: row.precio ?? existingLabel.precio ?? null,
+          estado: row.estado ?? existingLabel.estado,
+          itemBarcode: row.itemBarcode ?? existingLabel.itemBarcode ?? null,
+          storeId: row.storeId ?? existingLabel.storeId ?? null,
+          metadata: mergedMetadata
+        }));
+      } else {
+        imported.push(await createLabel({
+          ...row,
+          empresaId: row.empresaId ?? fallbackCompanyId ?? null,
+          tiendaId: row.tiendaId ?? null,
+          storeId: row.storeId ?? null
+        }));
+      }
+    }
 
     return res.status(201).json({ success: true, data: imported, requestId: req.requestId });
   } catch (error) {

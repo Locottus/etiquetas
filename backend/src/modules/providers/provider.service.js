@@ -1,6 +1,20 @@
 const { ZkongProvider } = require('./zkong.provider');
 
 const DEFAULT_ZKONG_BASE_URL = 'https://esl-eu.zkong.com';
+const DEFAULT_ZKONG_HTTP_TIMEOUT_MS = Number(process.env.ZKONG_HTTP_TIMEOUT_MS || 25000);
+
+function normalizeTimeoutMs(value, fallbackMs) {
+  const numericValue = Number(value);
+  if (!Number.isFinite(numericValue) || numericValue <= 0) {
+    return fallbackMs;
+  }
+
+  return Math.floor(numericValue);
+}
+
+function buildTimeoutError(operationName, timeoutMs) {
+  return new Error(`${operationName} timed out after ${timeoutMs}ms`);
+}
 
 function getZkongBaseUrl(credentials = {}) {
   return (credentials.baseUrl || process.env.ZKONG_BASE_URL || DEFAULT_ZKONG_BASE_URL).replace(/\/+$/, '');
@@ -72,6 +86,12 @@ function validateZkongSuccess(responsePayload, operationName) {
 }
 
 async function executeZkongRequest(url, token, language, body, fetcher = null) {
+  const timeoutMs = normalizeTimeoutMs(process.env.ZKONG_HTTP_TIMEOUT_MS, DEFAULT_ZKONG_HTTP_TIMEOUT_MS);
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  const timeoutHandle = controller
+    ? setTimeout(() => controller.abort(buildTimeoutError('ZKONG request', timeoutMs)), timeoutMs)
+    : null;
+
   const response = await (fetcher || (async (requestUrl, options) => {
     if (typeof fetch === 'function') {
       return fetch(requestUrl, options);
@@ -86,7 +106,18 @@ async function executeZkongRequest(url, token, language, body, fetcher = null) {
       Authorization: token,
       Language: language
     },
-    body: JSON.stringify(body)
+    body: JSON.stringify(body),
+    signal: controller ? controller.signal : undefined
+  }).catch((error) => {
+    if (error?.name === 'AbortError') {
+      throw buildTimeoutError('ZKONG request', timeoutMs);
+    }
+
+    throw error;
+  }).finally(() => {
+    if (timeoutHandle) {
+      clearTimeout(timeoutHandle);
+    }
   });
 
   if (!response.ok) {
@@ -97,6 +128,12 @@ async function executeZkongRequest(url, token, language, body, fetcher = null) {
 }
 
 async function executeZkongGet(url, token, language, fetcher = null) {
+  const timeoutMs = normalizeTimeoutMs(process.env.ZKONG_HTTP_TIMEOUT_MS, DEFAULT_ZKONG_HTTP_TIMEOUT_MS);
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  const timeoutHandle = controller
+    ? setTimeout(() => controller.abort(buildTimeoutError('ZKONG request', timeoutMs)), timeoutMs)
+    : null;
+
   const response = await (fetcher || (async (requestUrl, options) => {
     if (typeof fetch === 'function') {
       return fetch(requestUrl, options);
@@ -109,6 +146,17 @@ async function executeZkongGet(url, token, language, fetcher = null) {
     headers: {
       Authorization: token,
       Language: language
+    },
+    signal: controller ? controller.signal : undefined
+  }).catch((error) => {
+    if (error?.name === 'AbortError') {
+      throw buildTimeoutError('ZKONG request', timeoutMs);
+    }
+
+    throw error;
+  }).finally(() => {
+    if (timeoutHandle) {
+      clearTimeout(timeoutHandle);
     }
   });
 
@@ -259,9 +307,15 @@ function buildZkongSyncPayload(label = {}, tenant = {}, options = {}) {
   const explicitStoreId = options.storeId || null;
   const numericStoreId = toNumericStringOrNull(explicitStoreId) || toNumericStringOrNull(label?.metadata?.zkongStoreId) || toNumericStringOrNull(label?.storeId);
   const priceValue = label?.metadata?.precio ?? label?.precio ?? label?.price ?? '0';
-  const descriptionValue = label?.descripcion ?? label?.metadata?.descripcion ?? label?.metadata?.description ?? label?.nombre ?? 'Etiqueta ESL';
-  const itemBarcode = asStringOrNull(label?.itemBarcode || label?.codigo || '') || '';
-  const productCode = asStringOrNull(label?.codigo || label?.itemBarcode || '') || '';
+  const descriptionValue = label?.descripcion ?? label?.metadata?.descripcion ?? label?.metadata?.description ?? label?.metadata?.promotionText ?? label?.nombre ?? 'Etiqueta ESL';
+  const itemBarcode = asStringOrNull(label?.itemBarcode || label?.metadata?.barCode || label?.codigo || '') || '';
+  const productCode = asStringOrNull(label?.codigoZkong || label?.metadata?.productCode || label?.codigo || label?.itemBarcode || '') || '';
+  const productSku = asStringOrNull(label?.metadata?.productSku || label?.itemBarcode || label?.codigo || '') || '';
+  const itemTitle = asStringOrNull(label?.metadata?.itemTitle || label?.nombre || label?.codigo || 'Etiqueta ESL') || 'Etiqueta ESL';
+  const attrCategory = asStringOrNull(label?.metadata?.attrCategory || 'default') || 'default';
+  const attrName = asStringOrNull(label?.metadata?.attrName || 'default') || 'default';
+  const custFeature1 = asStringOrNull(label?.metadata?.custFeature1 || empresaNombre) || empresaNombre;
+  const custFeature2 = asStringOrNull(label?.metadata?.custFeature2 || tiendaNombre) || tiendaNombre;
 
   if (!numericStoreId) {
     throw new Error('ZKONG storeId must be numeric. Configure metadata.zkongStoreId or credentials.storeId.');
@@ -274,17 +328,17 @@ function buildZkongSyncPayload(label = {}, tenant = {}, options = {}) {
     unitName: Number(label?.metadata?.unitName ?? 1),
     itemList: [
       {
-        attrCategory: 'default',
-        attrName: 'default',
+        attrCategory,
+        attrName,
         barCode: itemBarcode,
-        itemTitle: label?.nombre || label?.codigo || 'Etiqueta ESL',
+        itemTitle,
         originalPrice: String(priceValue),
         price: String(priceValue),
         productCode,
-        productSku: itemBarcode,
+        productSku,
         promotionText: descriptionValue,
-        custFeature1: empresaNombre,
-        custFeature2: tiendaNombre
+        custFeature1,
+        custFeature2
       }
     ]
   };

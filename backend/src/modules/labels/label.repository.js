@@ -39,6 +39,74 @@ async function findAllLabels(empresaId = null) {
   return result.rows;
 }
 
+async function findLabelsByIds(ids = []) {
+  if (!Array.isArray(ids) || ids.length === 0) {
+    return [];
+  }
+
+  const result = await query(`
+    SELECT
+      l.id,
+      l.empresa_id,
+      e.nombre AS empresa_nombre,
+      l.tienda_id,
+      t.nombre AS tienda_nombre,
+      t.codigo AS tienda_codigo,
+      l.codigo,
+      l.codigo_zkong,
+      l.nombre,
+      l.descripcion,
+      l.estado,
+      l.item_barcode,
+      l.store_id,
+      l.metadata,
+      l.fecha_creacion,
+      l.fecha_actualizacion,
+      l.fecha_sincronizacion
+    FROM etiqueta l
+    LEFT JOIN empresa e ON e.id = l.empresa_id
+    LEFT JOIN tienda t ON t.id = l.tienda_id
+    WHERE l.id = ANY($1::uuid[])
+    ORDER BY l.fecha_creacion DESC
+  `, [ids]);
+
+  return result.rows;
+}
+
+async function findLabelsByCodes(codes = []) {
+  if (!Array.isArray(codes) || codes.length === 0) {
+    return [];
+  }
+
+  const result = await query(`
+    SELECT
+      l.id,
+      l.empresa_id,
+      e.nombre AS empresa_nombre,
+      l.tienda_id,
+      t.nombre AS tienda_nombre,
+      t.codigo AS tienda_codigo,
+      l.codigo,
+      l.codigo_zkong,
+      l.nombre,
+      l.descripcion,
+      l.estado,
+      l.item_barcode,
+      l.store_id,
+      l.metadata,
+      l.fecha_creacion,
+      l.fecha_actualizacion,
+      l.fecha_sincronizacion
+    FROM etiqueta l
+    LEFT JOIN empresa e ON e.id = l.empresa_id
+    LEFT JOIN tienda t ON t.id = l.tienda_id
+    WHERE l.codigo = ANY($1::text[])
+    ORDER BY l.fecha_creacion DESC
+  `, [codes]);
+
+  return result.rows;
+}
+
 async function findLabelById(id) {
   const result = await query(`
     SELECT
@@ -180,6 +248,8 @@ async function updateLabelRecord(id, data) {
 
 module.exports = {
   findAllLabels,
+  findLabelsByIds,
+  findLabelsByCodes,
   findLabelById,
   createLabelRecord,
   updateLabelRecord
