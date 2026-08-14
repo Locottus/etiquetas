@@ -3,8 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 
 import { AuthService } from './auth.service';
-
-const API_BASE_URL = 'http://localhost:5000/api/v1';
+import { API_BASE_URL } from '../config/api.config';
 
 export type LabelRecord = {
   id: string;
@@ -82,7 +81,7 @@ export class LabelsService {
       ]);
 
       const response = await firstValueFrom(
-        this.http.post<{ success: boolean; data?: unknown; error?: { message?: string } }>(`${API_BASE_URL}/providers/zkong/sync-label`, {
+        this.http.post<{ success: boolean; data?: { warnings?: string[]; batchImport?: { message?: string; code?: number } }; error?: { message?: string } }>(`${API_BASE_URL}/providers/zkong/sync-label`, {
           label,
           credentials: {
             account: account ?? '',
@@ -99,9 +98,17 @@ export class LabelsService {
         return { success: false, message: response.error?.message || 'Unable to sync label' };
       }
 
-      return { success: true };
-    } catch {
-      return { success: false, message: 'Unable to sync label' };
+      const warningMessage = response.data?.warnings?.length
+        ? response.data.warnings.join(' | ')
+        : response.data?.batchImport?.message || undefined;
+
+      return { success: true, message: warningMessage };
+    } catch (error: unknown) {
+      const errorMessage = error && typeof error === 'object' && 'error' in error && error.error && typeof error.error === 'object' && 'message' in error.error
+        ? String((error as { error?: { message?: string } }).error?.message)
+        : 'Unable to sync label';
+
+      return { success: false, message: errorMessage };
     }
   }
 }

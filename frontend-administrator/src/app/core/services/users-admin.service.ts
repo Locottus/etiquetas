@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
+import { API_BASE_URL } from '../config/api.config';
 
 export interface AdminUser {
   id: string;
@@ -38,8 +39,6 @@ export interface UpdateUserPayload {
   fechaExpiracion?: string | null;
 }
 
-const API = 'http://localhost:5000/api/v1';
-
 @Injectable({ providedIn: 'root' })
 export class UsersAdminService {
   private readonly http = inject(HttpClient);
@@ -47,35 +46,35 @@ export class UsersAdminService {
   async list(empresaId?: string | null): Promise<AdminUser[]> {
     const qs = empresaId ? `?empresaId=${empresaId}` : '';
     const r = await firstValueFrom(
-      this.http.get<{ data: AdminUser[] }>(`${API}/auth/users${qs}`)
+      this.http.get<{ data: AdminUser[] }>(`${API_BASE_URL}/auth/users${qs}`)
     );
     return r.data;
   }
 
   async listTipoUsuarios(): Promise<TipoUsuario[]> {
     const r = await firstValueFrom(
-      this.http.get<{ data: TipoUsuario[] }>(`${API}/auth/tipo-usuarios`)
+      this.http.get<{ data: TipoUsuario[] }>(`${API_BASE_URL}/auth/tipo-usuarios`)
     );
     return r.data;
   }
 
   async create(payload: CreateUserPayload): Promise<AdminUser> {
     const r = await firstValueFrom(
-      this.http.post<{ data: AdminUser }>(`${API}/auth/users`, payload)
+      this.http.post<{ data: AdminUser }>(`${API_BASE_URL}/auth/users`, payload)
     );
     return r.data;
   }
 
   async update(id: string, payload: UpdateUserPayload): Promise<AdminUser> {
     const r = await firstValueFrom(
-      this.http.patch<{ data: AdminUser }>(`${API}/auth/users/${id}`, payload)
+      this.http.patch<{ data: AdminUser }>(`${API_BASE_URL}/auth/users/${id}`, payload)
     );
     return r.data;
   }
 
   async resetPassword(id: string, newPassword: string): Promise<void> {
     await firstValueFrom(
-      this.http.patch(`${API}/auth/users/${id}/password`, { newPassword })
+      this.http.patch(`${API_BASE_URL}/auth/users/${id}/password`, { newPassword })
     );
   }
 }

@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { normalizeLabelInput, mapLabelRow } = require('../src/modules/labels/label.service');
+const { normalizeLabelInput, normalizeLabelPatchInput, mapLabelRow } = require('../src/modules/labels/label.service');
 
 test('normalizeLabelInput applies company-scoped defaults and preserves store relation', () => {
   const normalized = normalizeLabelInput({
@@ -47,4 +47,31 @@ test('mapLabelRow exposes the company and store relations and sync metadata', ()
   assert.equal(mapped.tiendaCodigo, 'TN-01');
   assert.equal(mapped.estado, 'sincronizado');
   assert.equal(mapped.metadata.source, 'zkong');
+});
+
+test('normalizeLabelPatchInput updates only provided fields for partial updates', () => {
+  const normalized = normalizeLabelPatchInput({ precio: '149.90' });
+
+  assert.deepEqual(normalized, {
+    metadata: {
+      precio: '149.90'
+    }
+  });
+});
+
+test('normalizeLabelPatchInput preserves explicit label identifiers when provided', () => {
+  const normalized = normalizeLabelPatchInput({
+    codigo: '816753723',
+    codigoZkong: '816753723',
+    itemBarcode: '816753723',
+    storeId: 'general',
+    descripcion: 'Texto'
+  });
+
+  assert.equal(normalized.codigo, '816753723');
+  assert.equal(normalized.codigoZkong, '816753723');
+  assert.equal(normalized.itemBarcode, '816753723');
+  assert.equal(normalized.storeId, 'general');
+  assert.equal(normalized.descripcion, 'Texto');
+  assert.equal(normalized.metadata.descripcion, 'Texto');
 });

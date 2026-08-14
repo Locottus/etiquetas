@@ -21,13 +21,13 @@ const createUserSchema = z.object({
   empresaId: z.string().uuid().nullable().optional()
 });
 
-authRouter.get('/tipo-usuarios', authenticateJwt, async (req, res, next) => {
+authRouter.get('/tipo-usuarios', authenticateJwt, requireAdmin, async (req, res, next) => {
   try {
     return res.json({ success: true, data: await listTipoUsuarios(), requestId: req.requestId });
   } catch (error) { return next(error); }
 });
 
-authRouter.get('/users', authenticateJwt, async (req, res, next) => {
+authRouter.get('/users', authenticateJwt, requireAdmin, async (req, res, next) => {
   try {
     const empresaId = typeof req.query.empresaId === 'string' ? req.query.empresaId : null;
     return res.json({ success: true, data: await listUsers(empresaId), requestId: req.requestId });

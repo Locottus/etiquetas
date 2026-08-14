@@ -17,6 +17,41 @@ const { errorHandler } = require('./middlewares/error-handler.middleware');
 
 const app = express();
 
+function parseCorsOrigins(rawOrigins) {
+  if (!rawOrigins) {
+    return [];
+  }
+
+  return rawOrigins
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+}
+
+function isAllowedOrigin(origin, allowedOrigins) {
+  if (!origin) {
+    return true;
+  }
+
+  if (allowedOrigins.length === 0) {
+    return true;
+  }
+
+  return allowedOrigins.some((allowedOrigin) => {
+    if (allowedOrigin.startsWith('*.')) {
+      const suffix = allowedOrigin.slice(1);
+      return origin.endsWith(suffix);
+    }
+
+    return origin === allowedOrigin;
+  });
+}
+
+const allowedCorsOrigins = parseCorsOrigins(
+  process.env.CORS_ORIGINS ||
+    'http://localhost:4200,http://localhost:4300,https://*.fast-price.com,https://fast-price.com'
+);
+
 app.use(requestIdMiddleware);
 app.use(
   pinoHttp({
@@ -32,7 +67,13 @@ app.use(
 );
 app.use(
   cors({
-    origin: true, // reflect request origin; JWT protects all non-public endpoints
+    origin(origin, callback) {
+      if (isAllowedOrigin(origin, allowedCorsOrigins)) {
+        return callback(null, true);
+      }
+
+      return callback(new Error('CORS origin not allowed'));
+    },
     credentials: true
   })
 );

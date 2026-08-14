@@ -79,6 +79,16 @@ import { StoreService, type StoreRecord } from '../core/services/store.service';
               </select>
             </label>
           </div>
+          <div class="form-row">
+            <label>
+              Store ID ZKONG (numerico)
+              <input [(ngModel)]="form.zkongStoreId" name="zkongStoreId" placeholder="1760015968050" />
+            </label>
+            <label>
+              PriceTag BarCode (opcional)
+              <input [(ngModel)]="form.priceTagBarCode" name="priceTagBarCode" placeholder="100000886" />
+            </label>
+          </div>
           <div class="actions">
             <button type="submit" class="primary">Guardar</button>
             <button type="button" class="secondary" (click)="resetForm()">Limpiar</button>
@@ -195,12 +205,14 @@ export class LabelsPageComponent implements OnInit {
   protected readonly loading = signal(true);
   protected readonly importPreview = signal<Array<{ codigo: string; empresa: string; tienda: string; estado: string; sku: string }>>([]);
   protected readonly syncStatuses = signal<Record<string, string>>({});
-  protected form: { codigo: string; nombre: string; descripcion: string; precio: string; itemBarcode: string; estado: LabelRecord['estado']; empresaId: string | null; tiendaId: string | null } = {
+  protected form: { codigo: string; nombre: string; descripcion: string; precio: string; itemBarcode: string; zkongStoreId: string; priceTagBarCode: string; estado: LabelRecord['estado']; empresaId: string | null; tiendaId: string | null } = {
     codigo: '',
     nombre: '',
     descripcion: '',
     precio: '',
     itemBarcode: '',
+    zkongStoreId: '',
+    priceTagBarCode: '',
     estado: 'pendiente',
     empresaId: null,
     tiendaId: null
@@ -225,6 +237,8 @@ export class LabelsPageComponent implements OnInit {
       descripcion: '',
       precio: '',
       itemBarcode: '',
+      zkongStoreId: '',
+      priceTagBarCode: '',
       estado: 'pendiente',
       empresaId: null,
       tiendaId: null
@@ -238,6 +252,8 @@ export class LabelsPageComponent implements OnInit {
       descripcion: '',
       precio: '',
       itemBarcode: '',
+      zkongStoreId: '',
+      priceTagBarCode: '',
       estado: 'pendiente',
       empresaId: null,
       tiendaId: null
@@ -260,7 +276,11 @@ export class LabelsPageComponent implements OnInit {
       estado: payload.estado,
       empresaId: payload.empresaId ?? null,
       tiendaId: payload.tiendaId ?? null,
-      storeId: this.stores().find((store) => store.id === payload.tiendaId)?.nombre ?? null
+      storeId: this.stores().find((store) => store.id === payload.tiendaId)?.nombre ?? null,
+      metadata: {
+        zkongStoreId: payload.zkongStoreId.trim() || null,
+        priceTagBarCode: payload.priceTagBarCode.trim() || null
+      }
     };
 
     if (!normalized.codigo) {
@@ -314,8 +334,8 @@ export class LabelsPageComponent implements OnInit {
     const result = await this.labelsService.syncToZkong(label);
     this.syncStatuses.update((current) => ({ ...current, [label.id]: result.success ? 'Sincronizado' : 'Error' }));
 
-    if (!result.success) {
-      console.error(result.message || 'Unable to sync label');
+    if (result.message) {
+      console[result.success ? 'info' : 'error'](result.message);
     }
   }
 

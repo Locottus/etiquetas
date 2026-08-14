@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { ZkongProvider } = require('../src/modules/providers/zkong.provider');
-const { buildZkongSyncPayload, syncLabelToZkong } = require('../src/modules/providers/provider.service');
+const { buildZkongSyncPayload, resolveZkongTenant, buildZkongSyncDiagnostics, syncLabelToZkong } = require('../src/modules/providers/provider.service');
 
 test('buildZkongSyncPayload preserves company and store context for labels', () => {
   const payload = buildZkongSyncPayload({
@@ -11,14 +11,14 @@ test('buildZkongSyncPayload preserves company and store context for labels', () 
     itemBarcode: 'SKU-100',
     empresaId: 'company-1',
     storeId: 'Tienda Norte',
-    metadata: { empresaNombre: 'Fast-Price.com' }
+    metadata: { empresaNombre: 'Fast-Price.com', zkongStoreId: '1760015968050' }
   });
 
   assert.equal(payload.itemList[0].productCode, 'FP-100');
   assert.equal(payload.itemList[0].productSku, 'SKU-100');
   assert.equal(payload.itemList[0].custFeature1, 'Fast-Price.com');
   assert.equal(payload.itemList[0].custFeature2, 'Tienda Norte');
-  assert.equal(payload.storeId, 'Tienda Norte');
+  assert.equal(payload.storeId, 1760015968050);
 });
 
 test('buildZkongSyncPayload maps the label description and price into the sync payload', () => {
@@ -27,13 +27,32 @@ test('buildZkongSyncPayload maps the label description and price into the sync p
     nombre: 'Etiqueta B',
     descripcion: 'Oferta limitada',
     itemBarcode: 'SKU-101',
-    metadata: { empresaNombre: 'Fast-Price.com', precio: '19.99' }
+    metadata: { empresaNombre: 'Fast-Price.com', precio: '19.99', zkongStoreId: '1760015968050' }
   });
 
   assert.equal(payload.itemList[0].itemTitle, 'Etiqueta B');
   assert.equal(payload.itemList[0].promotionText, 'Oferta limitada');
   assert.equal(payload.itemList[0].originalPrice, '19.99');
   assert.equal(payload.itemList[0].price, '19.99');
+});
+
+test('resolveZkongTenant prefers login tenant over configured values', () => {
+  const tenant = resolveZkongTenant({
+    data: {
+      currentUser: {
+        agencyId: 1558577702698,
+        merchantId: 1757990632420
+      }
+    }
+  }, {
+    agencyId: '1760015968050',
+    merchantId: '1757990632420'
+  });
+
+  assert.equal(tenant.agencyId, '1558577702698');
+  assert.equal(tenant.merchantId, '1757990632420');
+  assert.equal(tenant.agencyIdSource, 'login');
+  assert.equal(tenant.merchantIdSource, 'login');
 });
 
 test('ZkongProvider invokes the Python helper with account and password', async () => {
@@ -72,8 +91,10 @@ test('syncLabelToZkong posts the batch import payload to ZKONG', async () => {
     descripcion: 'Oferta especial',
     precio: '12.50',
     itemBarcode: 'SKU-102',
-    storeId: 'Tienda Norte',
-    metadata: { empresaNombre: 'Fast-Price.com' }
+    metadata: {
+      empresaNombre: 'Fast-Price.com',
+      zkongStoreId: '1630484444737'
+    }
   }, {
     account: 'demo',
     password: 'secret',
@@ -83,14 +104,49 @@ test('syncLabelToZkong posts the batch import payload to ZKONG', async () => {
     requests.push({ url, options });
     return {
       ok: true,
-      json: async () => ({ success: true })
+      json: async () => ({ success: true, code: 10000 })
     };
-  }, async () => ({ success: true, data: { token: 'abc' } }));
+  }, async () => ({
+    success: true,
+    data: {
+      token: 'abc',
+      currentUser: {
+        agencyId: 1558577702698,
+        merchantId: 1757990632420
+      }
+    }
+  }));
 
   assert.equal(requests.length, 1);
   assert.ok(requests[0].url.includes('/zk/item/batchImportItem'));
   assert.equal(requests[0].options.headers.Authorization, 'abc');
   assert.equal(JSON.parse(requests[0].options.body).itemList[0].promotionText, 'Oferta especial');
   assert.equal(JSON.parse(requests[0].options.body).itemList[0].price, '12.50');
-  assert.deepEqual(result, { success: true });
+  assert.equal(JSON.parse(requests[0].options.body).agencyId, '1558577702698');
+  assert.equal(JSON.parse(requests[0].options.body).merchantId, '1757990632420');
+  assert.equal(result.batchImport.code, 10000);
+  assert.ok(Array.isArray(result.warnings));
+});
+
+test('buildZkongSyncDiagnostics reports configured vs login mismatch', async () => {
+  const diagnostics = await buildZkongSyncDiagnostics({ codigo: '816753723', metadata: { zkongStoreId: '1760015968050' } }, {
+    account: 'demo',
+    password: 'secret',
+    agencyId: '1760015968050',
+    merchantId: '1757990632420'
+  }, async () => ({
+    success: true,
+    data: {
+      token: 'abc',
+      currentUser: {
+        agencyId: 1558577702698,
+        merchantId: 1757990632420
+      }
+    }
+  }));
+
+  assert.equal(diagnostics.effective.agencyId, '1558577702698');
+  assert.equal(diagnostics.effective.merchantId, '1757990632420');
+  assert.equal(diagnostics.mismatch.agencyId, true);
+  assert.equal(diagnostics.mismatch.merchantId, false);
 });

@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
 
 import { LabelsService } from './labels.service';
+import { API_BASE_URL } from '../config/api.config';
 
 describe('LabelsService', () => {
   let service: LabelsService;
@@ -47,7 +48,7 @@ describe('LabelsService', () => {
 
     const promise = service.create(payload);
 
-    const req = httpMock.expectOne('http://localhost:5000/api/v1/labels');
+    const req = httpMock.expectOne(`${API_BASE_URL}/labels`);
     expect(req.request.method).toBe('POST');
     req.flush(response);
 

@@ -1,6 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
+import { API_BASE_URL } from '../config/api.config';
 
 type LoginPayload = {
   email: string;
@@ -27,8 +28,6 @@ type LoginResponse = {
     message: string;
   };
 };
-
-const API_BASE_URL = 'http://localhost:5000/api/v1';
 
 type AuthUser = LoginResponse['data']['user'];
 

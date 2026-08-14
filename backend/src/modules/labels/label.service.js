@@ -26,6 +26,75 @@ function normalizeLabelInput(data = {}) {
   };
 }
 
+function normalizeLabelPatchInput(data = {}) {
+  const normalized = {};
+
+  if (Object.prototype.hasOwnProperty.call(data, 'empresaId')) {
+    normalized.empresaId = data.empresaId ?? null;
+  }
+
+  if (Object.prototype.hasOwnProperty.call(data, 'tiendaId')) {
+    normalized.tiendaId = data.tiendaId ?? null;
+  }
+
+  if (Object.prototype.hasOwnProperty.call(data, 'codigo')) {
+    normalized.codigo = data.codigo ?? null;
+  }
+
+  if (Object.prototype.hasOwnProperty.call(data, 'codigoZkong')) {
+    normalized.codigoZkong = data.codigoZkong ?? null;
+  }
+
+  if (Object.prototype.hasOwnProperty.call(data, 'nombre')) {
+    normalized.nombre = data.nombre ?? null;
+  }
+
+  if (Object.prototype.hasOwnProperty.call(data, 'descripcion')) {
+    normalized.descripcion = data.descripcion ?? null;
+  }
+
+  if (Object.prototype.hasOwnProperty.call(data, 'estado')) {
+    normalized.estado = data.estado;
+  }
+
+  if (Object.prototype.hasOwnProperty.call(data, 'itemBarcode')) {
+    normalized.itemBarcode = data.itemBarcode ?? null;
+  }
+
+  if (Object.prototype.hasOwnProperty.call(data, 'storeId')) {
+    normalized.storeId = data.storeId ?? null;
+  }
+
+  const shouldBuildMetadata =
+    Object.prototype.hasOwnProperty.call(data, 'metadata') ||
+    Object.prototype.hasOwnProperty.call(data, 'precio') ||
+    Object.prototype.hasOwnProperty.call(data, 'descripcion');
+
+  if (shouldBuildMetadata) {
+    const metadata = { ...(data.metadata ?? {}) };
+
+    if (Object.prototype.hasOwnProperty.call(data, 'precio')) {
+      if (data.precio !== undefined && data.precio !== null && data.precio !== '') {
+        metadata.precio = String(data.precio);
+      } else {
+        delete metadata.precio;
+      }
+    }
+
+    if (Object.prototype.hasOwnProperty.call(data, 'descripcion')) {
+      if (data.descripcion !== undefined && data.descripcion !== null && data.descripcion !== '') {
+        metadata.descripcion = data.descripcion;
+      } else {
+        delete metadata.descripcion;
+      }
+    }
+
+    normalized.metadata = metadata;
+  }
+
+  return normalized;
+}
+
 function mapLabelRow(row) {
   const metadata = typeof row.metadata === 'string' ? JSON.parse(row.metadata || '{}') : (row.metadata || {});
 
@@ -68,13 +137,14 @@ async function createLabel(data) {
 }
 
 async function updateLabel(id, data) {
-  const normalized = normalizeLabelInput(data);
+  const normalized = normalizeLabelPatchInput(data);
   const row = await updateLabelRecord(id, normalized);
   return row ? mapLabelRow(row) : null;
 }
 
 module.exports = {
   normalizeLabelInput,
+  normalizeLabelPatchInput,
   mapLabelRow,
   listLabels,
   getLabel,

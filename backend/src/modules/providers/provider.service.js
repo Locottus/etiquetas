@@ -1,5 +1,192 @@
 const { ZkongProvider } = require('./zkong.provider');
 
+const DEFAULT_ZKONG_BASE_URL = 'https://esl-eu.zkong.com';
+
+function getZkongBaseUrl(credentials = {}) {
+  return (credentials.baseUrl || process.env.ZKONG_BASE_URL || DEFAULT_ZKONG_BASE_URL).replace(/\/+$/, '');
+}
+
+function getZkongLanguage(credentials = {}) {
+  return credentials.language || process.env.ZKONG_LANGUAGE || 'en';
+}
+
+function asStringOrNull(value) {
+  if (value === null || value === undefined) {
+    return null;
+  }
+
+  const text = String(value).trim();
+  return text.length > 0 ? text : null;
+}
+
+function isNumericLike(value) {
+  if (value === null || value === undefined) {
+    return false;
+  }
+
+  const text = String(value).trim();
+  return /^\d+$/.test(text);
+}
+
+function toNumericStringOrNull(value) {
+  if (!isNumericLike(value)) {
+    return null;
+  }
+
+  return String(value).trim();
+}
+
+function resolveZkongTenant(providerPayload = {}, credentials = {}) {
+  const currentUser = providerPayload?.data?.currentUser || providerPayload?.currentUser || null;
+  const loginAgencyId = asStringOrNull(currentUser?.agencyId ?? providerPayload?.data?.agencyId ?? providerPayload?.agencyId);
+  const loginMerchantId = asStringOrNull(currentUser?.merchantId ?? providerPayload?.data?.merchantId ?? providerPayload?.merchantId);
+
+  const configuredAgencyId = asStringOrNull(credentials.agencyId ?? process.env.ZKONG_AGENCY_ID);
+  const configuredMerchantId = asStringOrNull(credentials.merchantId ?? process.env.ZKONG_MERCHANT_ID);
+
+  return {
+    agencyId: loginAgencyId || configuredAgencyId || 'default',
+    merchantId: loginMerchantId || configuredMerchantId || 'default',
+    loginAgencyId,
+    loginMerchantId,
+    configuredAgencyId,
+    configuredMerchantId,
+    agencyIdSource: loginAgencyId ? 'login' : configuredAgencyId ? 'configured' : 'default',
+    merchantIdSource: loginMerchantId ? 'login' : configuredMerchantId ? 'configured' : 'default'
+  };
+}
+
+function validateZkongSuccess(responsePayload, operationName) {
+  if (responsePayload && responsePayload.success === false) {
+    const details = responsePayload.originalMessage ? ` (${responsePayload.originalMessage})` : '';
+    throw new Error(responsePayload.message || `${operationName} failed${details}`);
+  }
+
+  if (responsePayload && responsePayload.success === true) {
+    return;
+  }
+
+  if (responsePayload && responsePayload.code !== undefined && responsePayload.code !== 10000 && responsePayload.code !== 17002) {
+    throw new Error(responsePayload.message || `${operationName} rejected with code ${responsePayload.code}`);
+  }
+}
+
+async function executeZkongRequest(url, token, language, body, fetcher = null) {
+  const response = await (fetcher || (async (requestUrl, options) => {
+    if (typeof fetch === 'function') {
+      return fetch(requestUrl, options);
+    }
+
+    const { default: nodeFetch } = await import('node-fetch');
+    return nodeFetch(requestUrl, options);
+  }))(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: token,
+      Language: language
+    },
+    body: JSON.stringify(body)
+  });
+
+  if (!response.ok) {
+    throw new Error(`ZKONG request failed: ${response.status}`);
+  }
+
+  return response.json ? await response.json() : { success: true, code: 10000 };
+}
+
+async function executeZkongGet(url, token, language, fetcher = null) {
+  const response = await (fetcher || (async (requestUrl, options) => {
+    if (typeof fetch === 'function') {
+      return fetch(requestUrl, options);
+    }
+
+    const { default: nodeFetch } = await import('node-fetch');
+    return nodeFetch(requestUrl, options);
+  }))(url, {
+    method: 'GET',
+    headers: {
+      Authorization: token,
+      Language: language
+    }
+  });
+
+  if (!response.ok) {
+    throw new Error(`ZKONG request failed: ${response.status}`);
+  }
+
+  return response.json ? await response.json() : { success: true, code: 10000, data: [] };
+}
+
+async function listZkongStoresBySession(baseUrl, token, language, fetcher = null) {
+  const payload = await executeZkongGet(`${baseUrl}/zk/store/storeList`, token, language, fetcher);
+  validateZkongSuccess(payload, 'ZKONG store list');
+  return Array.isArray(payload?.data) ? payload.data : [];
+}
+
+async function resolvePayloadStoreId(label = {}, credentials = {}, providerPayload = {}, session = {}, fetcher = null) {
+  const metadata = label?.metadata || {};
+  const loginStoreId = providerPayload?.data?.currentUser?.storeId ?? providerPayload?.currentUser?.storeId ?? null;
+  const candidateValues = [
+    credentials.storeId,
+    metadata.zkongStoreId,
+    metadata.storeIdNumeric,
+    label?.storeId,
+    loginStoreId,
+    process.env.ZKONG_STORE_ID
+  ];
+
+  const directStoreId = candidateValues.map(toNumericStringOrNull).find(Boolean);
+  if (directStoreId) {
+    return {
+      storeId: directStoreId,
+      source: 'direct',
+      availableStores: []
+    };
+  }
+
+  const availableStores = await listZkongStoresBySession(session.baseUrl, session.token, session.language, fetcher);
+  const firstEnabled = availableStores.find((store) => Number(store?.status ?? 0) === 1 && toNumericStringOrNull(store?.storeId));
+
+  if (firstEnabled) {
+    return {
+      storeId: toNumericStringOrNull(firstEnabled.storeId),
+      source: 'storeList',
+      availableStores
+    };
+  }
+
+  throw new Error('Unable to resolve a numeric ZKONG storeId. Configure metadata.zkongStoreId or credentials.storeId.');
+}
+
+function buildOptionalBindingPayload(label = {}, defaultStoreId = null) {
+  const metadata = label?.metadata || {};
+  const priceTagCode = asStringOrNull(
+    metadata.priceTagBarCode || metadata.eslBarcode || label?.priceTagBarCode || label?.eslBarcode || null
+  );
+  const itemBarCode = asStringOrNull(label?.itemBarcode || label?.codigo || null);
+  const storeIdValue = metadata.zkongStoreId || metadata.storeIdNumeric || metadata.storeId || defaultStoreId;
+  const numericStoreId = toNumericStringOrNull(storeIdValue);
+
+  if (!priceTagCode || !itemBarCode || !numericStoreId) {
+    return null;
+  }
+
+  return {
+    bind: {
+      storeId: Number(numericStoreId),
+      itemBarCode,
+      priceTagCode,
+      shelfNum: ''
+    },
+    refresh: {
+      storeId: Number(numericStoreId),
+      barCodeList: [priceTagCode]
+    }
+  };
+}
+
 async function syncLabelToZkong(label = {}, credentials = {}, fetcher = null, authFn = null) {
   const provider = authFn ? await authFn(credentials) : await authenticateZkongProvider(credentials);
   const token = provider?.data?.token || provider?.token || null;
@@ -8,50 +195,93 @@ async function syncLabelToZkong(label = {}, credentials = {}, fetcher = null, au
     throw new Error('ZKONG token is not available');
   }
 
-  const payload = buildZkongSyncPayload(label);
-  const requestUrl = `${(credentials.baseUrl || process.env.ZKONG_BASE_URL || 'https://esl-eu.zkong.com').replace(/\/+$/, '')}/zk/item/batchImportItem`;
+  const baseUrl = getZkongBaseUrl(credentials);
+  const language = getZkongLanguage(credentials);
+  const tenant = resolveZkongTenant(provider, credentials);
+  const storeResolution = await resolvePayloadStoreId(label, credentials, provider, { baseUrl, token, language }, fetcher);
+  const payload = buildZkongSyncPayload(label, tenant, { storeId: storeResolution.storeId });
 
-  const response = await (fetcher || (async (url, options) => {
-    const { default: fetch } = await import('node-fetch');
-    return fetch(url, options);
-  }))(requestUrl, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: token,
-      Language: credentials.language || process.env.ZKONG_LANGUAGE || 'en'
-    },
-    body: JSON.stringify(payload)
-  });
+  const batchImport = await executeZkongRequest(`${baseUrl}/zk/item/batchImportItem`, token, language, payload, fetcher);
+  validateZkongSuccess(batchImport, 'ZKONG batch import');
 
-  if (!response.ok) {
-    throw new Error(`ZKONG sync failed: ${response.status}`);
+  const result = {
+    tenant,
+    storeResolution,
+    payload,
+    batchImport,
+    bind: null,
+    refresh: null,
+    warnings: []
+  };
+
+  const optionalBinding = buildOptionalBindingPayload(label, payload.storeId);
+  if (!optionalBinding) {
+    result.warnings.push('Missing physical tag data for bind/refresh (priceTagBarCode/eslBarcode/storeId numeric).');
+    return result;
   }
 
-  return response.json ? await response.json() : { success: true };
+  try {
+    const bindResponse = await executeZkongRequest(
+      `${baseUrl}/zk/bind/bindItemPriceTag/1`,
+      token,
+      language,
+      optionalBinding.bind,
+      fetcher
+    );
+
+    validateZkongSuccess(bindResponse, 'ZKONG bind item and price tag');
+    result.bind = bindResponse;
+  } catch (error) {
+    result.warnings.push(`Bind step failed: ${error.message}`);
+  }
+
+  try {
+    const refreshResponse = await executeZkongRequest(
+      `${baseUrl}/zk/bind/updateForceByBarCodes`,
+      token,
+      language,
+      optionalBinding.refresh,
+      fetcher
+    );
+
+    validateZkongSuccess(refreshResponse, 'ZKONG force refresh');
+    result.refresh = refreshResponse;
+  } catch (error) {
+    result.warnings.push(`Refresh step failed: ${error.message}`);
+  }
+
+  return result;
 }
 
-function buildZkongSyncPayload(label = {}) {
+function buildZkongSyncPayload(label = {}, tenant = {}, options = {}) {
   const empresaNombre = label?.metadata?.empresaNombre || label?.empresaNombre || 'Fast-Price.com';
   const tiendaNombre = label?.storeId || label?.metadata?.storeName || 'general';
+  const explicitStoreId = options.storeId || null;
+  const numericStoreId = toNumericStringOrNull(explicitStoreId) || toNumericStringOrNull(label?.metadata?.zkongStoreId) || toNumericStringOrNull(label?.storeId);
   const priceValue = label?.metadata?.precio ?? label?.precio ?? label?.price ?? '0';
   const descriptionValue = label?.descripcion ?? label?.metadata?.descripcion ?? label?.metadata?.description ?? label?.nombre ?? 'Etiqueta ESL';
+  const itemBarcode = asStringOrNull(label?.itemBarcode || label?.codigo || '') || '';
+  const productCode = asStringOrNull(label?.codigo || label?.itemBarcode || '') || '';
+
+  if (!numericStoreId) {
+    throw new Error('ZKONG storeId must be numeric. Configure metadata.zkongStoreId or credentials.storeId.');
+  }
 
   return {
-    agencyId: process.env.ZKONG_AGENCY_ID || 'default',
-    merchantId: process.env.ZKONG_MERCHANT_ID || 'default',
-    storeId: tiendaNombre,
-    unitName: 1,
+    agencyId: tenant.agencyId || process.env.ZKONG_AGENCY_ID || 'default',
+    merchantId: tenant.merchantId || process.env.ZKONG_MERCHANT_ID || 'default',
+    storeId: Number(numericStoreId),
+    unitName: Number(label?.metadata?.unitName ?? 1),
     itemList: [
       {
         attrCategory: 'default',
         attrName: 'default',
-        barCode: label?.itemBarcode || label?.codigo || '',
+        barCode: itemBarcode,
         itemTitle: label?.nombre || label?.codigo || 'Etiqueta ESL',
         originalPrice: String(priceValue),
         price: String(priceValue),
-        productCode: label?.codigo || '',
-        productSku: label?.itemBarcode || '',
+        productCode,
+        productSku: itemBarcode,
         promotionText: descriptionValue,
         custFeature1: empresaNombre,
         custFeature2: tiendaNombre
@@ -78,4 +308,63 @@ async function authenticateZkongProvider(credentials = {}) {
   return provider.authenticate();
 }
 
-module.exports = { buildZkongSyncPayload, authenticateZkongProvider, syncLabelToZkong };
+async function buildZkongSyncDiagnostics(label = {}, credentials = {}, authFn = null) {
+  const provider = authFn ? await authFn(credentials) : await authenticateZkongProvider(credentials);
+  const tenant = resolveZkongTenant(provider, credentials);
+  const token = provider?.data?.token || provider?.token || null;
+  const baseUrl = getZkongBaseUrl(credentials);
+  const language = getZkongLanguage(credentials);
+  let storeResolution = null;
+  let syncPayload = null;
+
+  if (token) {
+    storeResolution = await resolvePayloadStoreId(label, credentials, provider, { baseUrl, token, language });
+    syncPayload = buildZkongSyncPayload(label, tenant, { storeId: storeResolution.storeId });
+  }
+
+  return {
+    login: {
+      agencyId: tenant.loginAgencyId,
+      merchantId: tenant.loginMerchantId
+    },
+    configured: {
+      agencyId: tenant.configuredAgencyId,
+      merchantId: tenant.configuredMerchantId
+    },
+    effective: {
+      agencyId: tenant.agencyId,
+      merchantId: tenant.merchantId,
+      agencyIdSource: tenant.agencyIdSource,
+      merchantIdSource: tenant.merchantIdSource
+    },
+    mismatch: {
+      agencyId: Boolean(tenant.loginAgencyId && tenant.configuredAgencyId && tenant.loginAgencyId !== tenant.configuredAgencyId),
+      merchantId: Boolean(tenant.loginMerchantId && tenant.configuredMerchantId && tenant.loginMerchantId !== tenant.configuredMerchantId)
+    },
+    storeResolution,
+    syncPayload,
+    rawLogin: provider
+  };
+}
+
+async function listZkongStores(credentials = {}, fetcher = null, authFn = null) {
+  const provider = authFn ? await authFn(credentials) : await authenticateZkongProvider(credentials);
+  const token = provider?.data?.token || provider?.token || null;
+
+  if (!token) {
+    throw new Error('ZKONG token is not available');
+  }
+
+  const baseUrl = getZkongBaseUrl(credentials);
+  const language = getZkongLanguage(credentials);
+  return listZkongStoresBySession(baseUrl, token, language, fetcher);
+}
+
+module.exports = {
+  buildZkongSyncPayload,
+  resolveZkongTenant,
+  buildZkongSyncDiagnostics,
+  listZkongStores,
+  authenticateZkongProvider,
+  syncLabelToZkong
+};

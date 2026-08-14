@@ -2,6 +2,7 @@ const express = require('express');
 const { z } = require('zod');
 
 const { authenticateJwt } = require('../../middlewares/auth.middleware');
+const { requireAdmin } = require('../../middlewares/authorization.middleware');
 const { listEmpresas, getEmpresa, createEmpresa, updateEmpresa } = require('./empresa.service');
 
 const empresaRouter = express.Router();
@@ -44,7 +45,7 @@ empresaRouter.get('/:id', authenticateJwt, async (req, res, next) => {
   } catch (err) { return next(err); }
 });
 
-empresaRouter.post('/', authenticateJwt, async (req, res, next) => {
+empresaRouter.post('/', authenticateJwt, requireAdmin, async (req, res, next) => {
   const parsed = empresaSchema.safeParse(req.body);
   if (!parsed.success) return validationError(res, req, parsed.error.issues);
   try {
@@ -52,7 +53,7 @@ empresaRouter.post('/', authenticateJwt, async (req, res, next) => {
   } catch (err) { return next(err); }
 });
 
-empresaRouter.patch('/:id', authenticateJwt, async (req, res, next) => {
+empresaRouter.patch('/:id', authenticateJwt, requireAdmin, async (req, res, next) => {
   const parsed = empresaSchema.partial().refine((d) => Object.keys(d).length > 0, { message: 'At least one field required' }).safeParse(req.body);
   if (!parsed.success) return validationError(res, req, parsed.error.issues);
   try {
