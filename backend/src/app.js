@@ -37,10 +37,28 @@ function isAllowedOrigin(origin, allowedOrigins) {
     return true;
   }
 
+  let originUrl;
+  try {
+    originUrl = new URL(origin);
+  } catch {
+    return false;
+  }
+
   return allowedOrigins.some((allowedOrigin) => {
-    if (allowedOrigin.startsWith('*.')) {
-      const suffix = allowedOrigin.slice(1);
-      return origin.endsWith(suffix);
+    if (allowedOrigin.includes('*')) {
+      const wildcardMatch = allowedOrigin.match(/^(https?:\/\/)?\*\.(.+)$/i);
+      if (!wildcardMatch) {
+        return false;
+      }
+
+      const [, expectedProtocol, expectedHost] = wildcardMatch;
+      if (expectedProtocol && originUrl.protocol !== expectedProtocol.toLowerCase()) {
+        return false;
+      }
+
+      return (
+        originUrl.hostname === expectedHost || originUrl.hostname.endsWith(`.${expectedHost}`)
+      );
     }
 
     return origin === allowedOrigin;
