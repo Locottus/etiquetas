@@ -1,0 +1,1 @@
+docker compose -f docker-compose.backend.prod.yml up -d --build --force-recreate
