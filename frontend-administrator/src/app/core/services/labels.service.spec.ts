@@ -52,6 +52,6 @@ describe('LabelsService', () => {
     expect(req.request.method).toBe('POST');
     req.flush(response);
 
-    await expectAsync(promise).toBeResolved();
+    await expect(promise).resolves.toBeDefined();
   });
 });

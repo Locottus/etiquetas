@@ -108,7 +108,7 @@ export class AuthService {
     const token = this.authTokenSignal();
     const user = this.currentUserSignal();
 
-    return token !== null && user !== null && !isJwtExpired(token);
+    return token !== null && user !== null && !this.isTokenExpired(token);
   });
   readonly isAdministrator = computed(
     () => this.currentUserSignal()?.esAdministrador === true
@@ -311,11 +311,14 @@ export class AuthService {
       return null;
     }
 
-    if (isJwtExpired(token)) {
-      this.logout();
+    if (this.isTokenExpired(token)) {
       return null;
     }
 
     return token;
+  }
+
+  isTokenExpired(token: string): boolean {
+    return isJwtExpired(token);
   }
 }
