@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import * as XLSX from 'xlsx';
 
 import { LocalizationService } from '../core/services/localization.service';
-import { LabelsService, type LabelRecord } from '../core/services/labels.service';
+import { LabelsService, type LabelRecord, type ZkongStoreRecord } from '../core/services/labels.service';
 import { EmpresaService, type Empresa } from '../core/services/empresa.service';
 import { StoreService, type StoreRecord } from '../core/services/store.service';
 
@@ -82,7 +82,12 @@ import { StoreService, type StoreRecord } from '../core/services/store.service';
           <div class="form-row">
             <label>
               Store ID ZKONG (numerico)
-              <input [(ngModel)]="form.zkongStoreId" name="zkongStoreId" placeholder="1760015968050" />
+              <select [(ngModel)]="form.zkongStoreId" name="zkongStoreId">
+                <option value="">-- Selecciona store ZKONG --</option>
+                @for (store of zkongStores(); track store.storeId) {
+                  <option [value]="'' + store.storeId">{{ store.storeName }} ({{ store.storeId }})</option>
+                }
+              </select>
             </label>
             <label>
               PriceTag BarCode (opcional)
@@ -202,6 +207,7 @@ export class LabelsPageComponent implements OnInit {
   protected readonly labels = signal<LabelRecord[]>([]);
   protected readonly companies = signal<Empresa[]>([]);
   protected readonly stores = signal<StoreRecord[]>([]);
+  protected readonly zkongStores = signal<ZkongStoreRecord[]>([]);
   protected readonly loading = signal(true);
   protected readonly importPreview = signal<Array<{ codigo: string; empresa: string; tienda: string; estado: string; sku: string }>>([]);
   protected readonly syncStatuses = signal<Record<string, string>>({});
@@ -227,7 +233,7 @@ export class LabelsPageComponent implements OnInit {
   });
 
   async ngOnInit(): Promise<void> {
-    await Promise.all([this.loadLabels(), this.loadCompanies(), this.loadStores()]);
+    await Promise.all([this.loadLabels(), this.loadCompanies(), this.loadStores(), this.loadZkongStores()]);
   }
 
   protected createLabel(): void {
@@ -361,6 +367,14 @@ export class LabelsPageComponent implements OnInit {
       this.stores.set(await this.storeService.list());
     } catch (error) {
       console.error('Unable to load stores', error);
+    }
+  }
+
+  private async loadZkongStores(): Promise<void> {
+    try {
+      this.zkongStores.set(await this.labelsService.listZkongStores());
+    } catch (error) {
+      console.error('Unable to load ZKONG stores', error);
     }
   }
 }
