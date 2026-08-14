@@ -60,6 +60,12 @@ Desde la raiz del repo:
 docker build -f backend/Dockerfile.prod -t esl-backend:prod backend
 ```
 
+Si ya estas ubicado dentro de `backend/` (por ejemplo `/home/ubuntu/etiquetas/backend`):
+
+```bash
+docker build -f Dockerfile.prod -t esl-backend:prod .
+```
+
 ## 5) Ejecutar contenedor en produccion
 
 ```powershell
