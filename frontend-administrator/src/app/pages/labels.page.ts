@@ -38,6 +38,10 @@ import { StoreService, type StoreRecord } from '../core/services/store.service';
               <input [(ngModel)]="form.codigo" name="codigo" placeholder="FP-100" required />
             </label>
             <label>
+              Código ZKONG (productCode)
+              <input [(ngModel)]="form.codigoZkong" name="codigoZkong" placeholder="ZK-100" />
+            </label>
+            <label>
               SKU
               <input [(ngModel)]="form.itemBarcode" name="itemBarcode" placeholder="SKU-1001" />
             </label>
@@ -65,6 +69,54 @@ import { StoreService, type StoreRecord } from '../core/services/store.service';
                 <option value="error">Error</option>
                 <option value="desvinculada">Desvinculada</option>
               </select>
+            </label>
+          </div>
+          <div class="form-row">
+            <label>
+              Item Title (ZKONG)
+              <input [(ngModel)]="form.itemTitle" name="itemTitle" placeholder="Título para ESL" />
+            </label>
+            <label>
+              Promotion Text (ZKONG)
+              <input [(ngModel)]="form.promotionText" name="promotionText" placeholder="Promo visible en ESL" />
+            </label>
+          </div>
+          <div class="form-row">
+            <label>
+              Product Code (ZKONG)
+              <input [(ngModel)]="form.productCode" name="productCode" placeholder="PRODUCT-CODE" />
+            </label>
+            <label>
+              Product SKU (ZKONG)
+              <input [(ngModel)]="form.productSku" name="productSku" placeholder="SKU-ZKONG" />
+            </label>
+            <label>
+              BarCode (ZKONG)
+              <input [(ngModel)]="form.barCode" name="barCode" placeholder="BARCODE" />
+            </label>
+          </div>
+          <div class="form-row">
+            <label>
+              Unit Name (numérico)
+              <input [(ngModel)]="form.unitName" name="unitName" placeholder="1" />
+            </label>
+            <label>
+              Attr Category
+              <input [(ngModel)]="form.attrCategory" name="attrCategory" placeholder="default" />
+            </label>
+            <label>
+              Attr Name
+              <input [(ngModel)]="form.attrName" name="attrName" placeholder="default" />
+            </label>
+          </div>
+          <div class="form-row">
+            <label>
+              Cust Feature 1
+              <input [(ngModel)]="form.custFeature1" name="custFeature1" placeholder="Empresa" />
+            </label>
+            <label>
+              Cust Feature 2
+              <input [(ngModel)]="form.custFeature2" name="custFeature2" placeholder="Tienda" />
             </label>
           </div>
           <div class="form-row">
@@ -112,8 +164,9 @@ import { StoreService, type StoreRecord } from '../core/services/store.service';
         <div class="import-block">
           <div>
             <strong>Cargar desde Excel</strong>
-            <p>Sube una tabla con columnas como código, nombre, sku, empresa, tienda y estado.</p>
-            <p class="helper">Columnas soportadas: codigo|code|etiqueta, codigoZkong|zkongCode|productCode, nombre|name, descripcion|description|promotionText, precio|price|originalPrice, sku|itemBarcode|barcode|item_barcode|barCode, zkongStoreId|storeIdZkong|storeId, priceTagBarCode|eslBarcode|priceTagCode, unitName|unit, attrCategory, attrName, custFeature1, custFeature2.</p>
+            <p>Sube una tabla con encabezados canónicos para actualizar etiquetas y payload de ZKONG.</p>
+            <p class="helper">Encabezados recomendados: codigo, codigoZkong, nombre, descripcion, precio, itemBarcode, empresa, tienda, estado, zkongStoreId, priceTagBarCode, unitName, attrCategory, attrName, custFeature1, custFeature2, itemTitle, productCode, productSku, promotionText, barCode.</p>
+            <p class="helper">Compatibilidad legacy activa: code, etiqueta, zkongCode, sku, barcode, storeIdZkong, eslBarcode, unit.</p>
           </div>
           <label class="file-picker">
             <span>Seleccionar archivo .xlsx</span>
@@ -172,7 +225,7 @@ import { StoreService, type StoreRecord } from '../core/services/store.service';
                 <th>Descripción</th>
                 <th>Estado</th>
                 <th>SKU</th>
-                <th>Acción</th>
+                <th>Mensaje</th>
               </tr>
             </thead>
             <tbody>
@@ -185,23 +238,10 @@ import { StoreService, type StoreRecord } from '../core/services/store.service';
                   <td>{{ label.descripcion ?? '—' }}</td>
                   <td>{{ label.estado }}</td>
                   <td>{{ label.itemBarcode ?? '-' }}</td>
-                              <td>
-                    <div class="action-stack">
-                      <button type="button" class="secondary small" (click)="diagnoseLabel(label)">
-                        Diagnosticar
-                      </button>
-                      <button type="button" class="secondary small" [disabled]="syncStatuses()[label.id] === 'Sincronizando...'" (click)="syncLabel(label)">
-                        {{ syncStatuses()[label.id] === 'Sincronizando...' ? 'Sincronizando...' : 'Sincronizar' }}
-                      </button>
-                      @if (syncStatuses()[label.id]) {
-                        <span class="sync-state" [class.success]="syncStatuses()[label.id] === 'Sincronizado'" [class.error]="syncStatuses()[label.id] === 'Error'">
-                          {{ syncStatuses()[label.id] }}
-                        </span>
-                      }
-                      @if (syncDetails()[label.id]) {
-                        <span class="sync-state">{{ syncDetails()[label.id] }}</span>
-                      }
-                    </div>
+                  <td>
+                    <span class="sync-state" [class.success]="resolveActionMessage(label) === 'sincronizado'" [class.error]="resolveActionMessage(label) === 'error'">
+                      {{ resolveActionMessage(label) }}
+                    </span>
                   </td>
                 </tr>
               }
@@ -229,14 +269,47 @@ export class LabelsPageComponent implements OnInit {
   protected readonly importPreview = signal<Array<{ codigo: string; empresa: string; tienda: string; estado: string; sku: string }>>([]);
   protected readonly syncStatuses = signal<Record<string, string>>({});
   protected readonly syncDetails = signal<Record<string, string>>({});
-  protected form: { codigo: string; nombre: string; descripcion: string; precio: string; itemBarcode: string; zkongStoreId: string; priceTagBarCode: string; estado: LabelRecord['estado']; empresaId: string | null; tiendaId: string | null } = {
+  protected form: {
+    codigo: string;
+    codigoZkong: string;
+    nombre: string;
+    descripcion: string;
+    precio: string;
+    itemBarcode: string;
+    itemTitle: string;
+    productCode: string;
+    productSku: string;
+    promotionText: string;
+    barCode: string;
+    zkongStoreId: string;
+    priceTagBarCode: string;
+    unitName: string;
+    attrCategory: string;
+    attrName: string;
+    custFeature1: string;
+    custFeature2: string;
+    estado: LabelRecord['estado'];
+    empresaId: string | null;
+    tiendaId: string | null;
+  } = {
     codigo: '',
+    codigoZkong: '',
     nombre: '',
     descripcion: '',
     precio: '',
     itemBarcode: '',
+    itemTitle: '',
+    productCode: '',
+    productSku: '',
+    promotionText: '',
+    barCode: '',
     zkongStoreId: '',
     priceTagBarCode: '',
+    unitName: '1',
+    attrCategory: '',
+    attrName: '',
+    custFeature1: '',
+    custFeature2: '',
     estado: 'pendiente',
     empresaId: null,
     tiendaId: null
@@ -257,12 +330,23 @@ export class LabelsPageComponent implements OnInit {
   protected createLabel(): void {
     this.form = {
       codigo: '',
+      codigoZkong: '',
       nombre: '',
       descripcion: '',
       precio: '',
       itemBarcode: '',
+      itemTitle: '',
+      productCode: '',
+      productSku: '',
+      promotionText: '',
+      barCode: '',
       zkongStoreId: '',
       priceTagBarCode: '',
+      unitName: '1',
+      attrCategory: '',
+      attrName: '',
+      custFeature1: '',
+      custFeature2: '',
       estado: 'pendiente',
       empresaId: null,
       tiendaId: null
@@ -272,12 +356,23 @@ export class LabelsPageComponent implements OnInit {
   protected resetForm(): void {
     this.form = {
       codigo: '',
+      codigoZkong: '',
       nombre: '',
       descripcion: '',
       precio: '',
       itemBarcode: '',
+      itemTitle: '',
+      productCode: '',
+      productSku: '',
+      promotionText: '',
+      barCode: '',
       zkongStoreId: '',
       priceTagBarCode: '',
+      unitName: '1',
+      attrCategory: '',
+      attrName: '',
+      custFeature1: '',
+      custFeature2: '',
       estado: 'pendiente',
       empresaId: null,
       tiendaId: null
@@ -291,19 +386,36 @@ export class LabelsPageComponent implements OnInit {
 
   protected async submitLabel(): Promise<void> {
     const payload = this.form;
+    const inferredProductCode = payload.codigoZkong.trim() || payload.productCode.trim() || payload.codigo.trim();
+    const inferredItemBarcode = payload.itemBarcode.trim() || payload.barCode.trim();
+    const inferredProductSku = payload.productSku.trim() || inferredItemBarcode || payload.codigo.trim();
+    const inferredItemTitle = payload.itemTitle.trim() || payload.nombre.trim() || payload.codigo.trim();
+    const inferredPromotionText = payload.promotionText.trim() || payload.descripcion.trim() || null;
+
     const normalized = {
       codigo: payload.codigo.trim(),
+      codigoZkong: inferredProductCode || null,
       nombre: payload.nombre.trim() || null,
       descripcion: payload.descripcion.trim() || null,
       precio: payload.precio.trim() || null,
-      itemBarcode: payload.itemBarcode.trim() || null,
+      itemBarcode: inferredItemBarcode || null,
       estado: payload.estado,
       empresaId: payload.empresaId ?? null,
       tiendaId: payload.tiendaId ?? null,
       storeId: this.stores().find((store) => store.id === payload.tiendaId)?.nombre ?? null,
       metadata: {
         zkongStoreId: payload.zkongStoreId.trim() || null,
-        priceTagBarCode: payload.priceTagBarCode.trim() || null
+        priceTagBarCode: payload.priceTagBarCode.trim() || null,
+        unitName: payload.unitName.trim() || null,
+        attrCategory: payload.attrCategory.trim() || null,
+        attrName: payload.attrName.trim() || null,
+        custFeature1: payload.custFeature1.trim() || null,
+        custFeature2: payload.custFeature2.trim() || null,
+        itemTitle: inferredItemTitle || null,
+        productCode: inferredProductCode || null,
+        productSku: inferredProductSku || null,
+        promotionText: inferredPromotionText,
+        barCode: payload.barCode.trim() || inferredItemBarcode || null
       }
     };
 
@@ -334,24 +446,42 @@ export class LabelsPageComponent implements OnInit {
       const sheet = workbook.Sheets[workbook.SheetNames[0]];
       const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' });
 
-      const payloadRows = rows.map((row) => ({
-        codigo: String((row['codigo'] ?? row['code'] ?? row['etiqueta'] ?? '') as string).trim(),
-        codigoZkong: String((row['codigoZkong'] ?? row['zkongCode'] ?? row['productCode'] ?? '') as string).trim(),
-        nombre: String((row['nombre'] ?? row['name'] ?? '') as string).trim(),
-        descripcion: String((row['descripcion'] ?? row['description'] ?? row['promotionText'] ?? '') as string).trim(),
-        precio: String((row['precio'] ?? row['price'] ?? row['originalPrice'] ?? '') as string).trim(),
-        sku: String((row['sku'] ?? row['itemBarcode'] ?? row['barcode'] ?? row['item_barcode'] ?? '') as string).trim(),
-        empresa: String((row['empresa'] ?? row['company'] ?? row['empresanombre'] ?? '') as string).trim(),
-        tienda: String((row['tienda'] ?? row['store'] ?? row['tiendaNombre'] ?? row['storeName'] ?? '') as string).trim(),
-        estado: String((row['estado'] ?? row['status'] ?? 'pendiente') as string).trim() || 'pendiente',
-        zkongStoreId: String((row['zkongStoreId'] ?? row['storeIdZkong'] ?? row['storeId'] ?? '') as string).trim(),
-        priceTagBarCode: String((row['priceTagBarCode'] ?? row['eslBarcode'] ?? row['priceTagCode'] ?? '') as string).trim(),
-        unitName: String((row['unitName'] ?? row['unit'] ?? '') as string).trim(),
-        attrCategory: String((row['attrCategory'] ?? '') as string).trim(),
-        attrName: String((row['attrName'] ?? '') as string).trim(),
-        custFeature1: String((row['custFeature1'] ?? '') as string).trim(),
-        custFeature2: String((row['custFeature2'] ?? '') as string).trim()
-      }));
+      const payloadRows = rows.map((row) => {
+        const codigo = this.readExcelValue(row, ['codigo', 'code', 'etiqueta']);
+        const productCode = this.readExcelValue(row, ['productCode']);
+        const codigoZkong = this.readExcelValue(row, ['codigoZkong', 'zkongCode']) || productCode;
+        const itemTitle = this.readExcelValue(row, ['itemTitle']);
+        const promotionText = this.readExcelValue(row, ['promotionText']);
+        const nombre = this.readExcelValue(row, ['nombre', 'name']) || itemTitle;
+        const descripcion = this.readExcelValue(row, ['descripcion', 'description']) || promotionText;
+        const barCode = this.readExcelValue(row, ['barCode']);
+        const itemBarcode = this.readExcelValue(row, ['itemBarcode', 'sku', 'barcode', 'item_barcode']) || barCode;
+        const productSku = this.readExcelValue(row, ['productSku']) || itemBarcode || codigo;
+
+        return {
+          codigo,
+          codigoZkong,
+          nombre,
+          descripcion,
+          precio: this.readExcelValue(row, ['precio', 'price', 'originalPrice']),
+          sku: itemBarcode,
+          empresa: this.readExcelValue(row, ['empresa', 'company', 'empresanombre']),
+          tienda: this.readExcelValue(row, ['tienda', 'store', 'tiendaNombre', 'storeName']),
+          estado: this.readExcelValue(row, ['estado', 'status']) || 'pendiente',
+          zkongStoreId: this.readExcelValue(row, ['zkongStoreId', 'storeIdZkong', 'storeId']),
+          priceTagBarCode: this.readExcelValue(row, ['priceTagBarCode', 'eslBarcode', 'priceTagCode']),
+          unitName: this.readExcelValue(row, ['unitName', 'unit']),
+          attrCategory: this.readExcelValue(row, ['attrCategory']),
+          attrName: this.readExcelValue(row, ['attrName']),
+          custFeature1: this.readExcelValue(row, ['custFeature1']),
+          custFeature2: this.readExcelValue(row, ['custFeature2']),
+          itemTitle,
+          productCode: productCode || codigoZkong || codigo,
+          productSku,
+          promotionText,
+          barCode: barCode || itemBarcode
+        };
+      });
 
       this.importPreview.set(payloadRows.slice(0, 8));
       await this.labelsService.importFromExcel(payloadRows, this.companies());
@@ -411,6 +541,20 @@ export class LabelsPageComponent implements OnInit {
     }
   }
 
+  protected resolveActionMessage(label: LabelRecord): 'pendiente de sincronizar' | 'sincronizado' | 'error' {
+    const syncStatus = this.syncStatuses()[label.id];
+
+    if (syncStatus === 'Sincronizado' || label.estado === 'sincronizado') {
+      return 'sincronizado';
+    }
+
+    if (syncStatus === 'Error' || label.estado === 'error') {
+      return 'error';
+    }
+
+    return 'pendiente de sincronizar';
+  }
+
   private async pollBulkSyncJob(jobId: string): Promise<void> {
     const maxAttempts = 180;
 
@@ -465,6 +609,22 @@ export class LabelsPageComponent implements OnInit {
 
       return next;
     });
+  }
+
+  private readExcelValue(row: Record<string, unknown>, keys: string[]): string {
+    for (const key of keys) {
+      const value = row[key];
+      if (value === null || value === undefined) {
+        continue;
+      }
+
+      const text = String(value).trim();
+      if (text.length > 0) {
+        return text;
+      }
+    }
+
+    return '';
   }
 
   private async loadLabels(): Promise<void> {

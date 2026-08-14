@@ -109,7 +109,8 @@ async function runBulkSyncJob(job, labels, credentials) {
           labelId: label.id,
           success: false,
           errorCode: error?.code || 'PROVIDER_SYNC_FAILED',
-          message: error?.message || 'Unable to sync label'
+          message: error?.message || 'Unable to sync label',
+          details: error?.details || null
         });
       }
     }
@@ -217,7 +218,8 @@ providerRouter.post('/zkong/sync-label', authenticateJwt, requireAdmin, async (r
       success: false,
       error: {
         code: error?.code === 'PROVIDER_TIMEOUT' ? 'PROVIDER_TIMEOUT' : error?.code === 'PROVIDER_QUEUE_FULL' ? 'PROVIDER_QUEUE_FULL' : 'PROVIDER_SYNC_FAILED',
-        message: error.message || 'Unable to sync label with ZKONG'
+        message: error.message || 'Unable to sync label with ZKONG',
+        details: error?.details || null
       },
       requestId: req.requestId
     });

@@ -73,7 +73,16 @@ function resolveZkongTenant(providerPayload = {}, credentials = {}) {
 function validateZkongSuccess(responsePayload, operationName) {
   if (responsePayload && responsePayload.success === false) {
     const details = responsePayload.originalMessage ? ` (${responsePayload.originalMessage})` : '';
-    throw new Error(responsePayload.message || `${operationName} failed${details}`);
+    const error = new Error(responsePayload.message || `${operationName} failed${details}`);
+    error.code = 'ZKONG_OPERATION_FAILED';
+    error.details = {
+      operation: operationName,
+      providerCode: responsePayload.code ?? null,
+      providerMessage: responsePayload.message ?? null,
+      providerOriginalMessage: responsePayload.originalMessage ?? null,
+      providerSuccess: responsePayload.success ?? null
+    };
+    throw error;
   }
 
   if (responsePayload && responsePayload.success === true) {
@@ -81,7 +90,16 @@ function validateZkongSuccess(responsePayload, operationName) {
   }
 
   if (responsePayload && responsePayload.code !== undefined && responsePayload.code !== 10000 && responsePayload.code !== 17002) {
-    throw new Error(responsePayload.message || `${operationName} rejected with code ${responsePayload.code}`);
+    const error = new Error(responsePayload.message || `${operationName} rejected with code ${responsePayload.code}`);
+    error.code = 'ZKONG_OPERATION_REJECTED';
+    error.details = {
+      operation: operationName,
+      providerCode: responsePayload.code ?? null,
+      providerMessage: responsePayload.message ?? null,
+      providerOriginalMessage: responsePayload.originalMessage ?? null,
+      providerSuccess: responsePayload.success ?? null
+    };
+    throw error;
   }
 }
 
@@ -249,8 +267,40 @@ async function syncLabelToZkong(label = {}, credentials = {}, fetcher = null, au
   const storeResolution = await resolvePayloadStoreId(label, credentials, provider, { baseUrl, token, language }, fetcher);
   const payload = buildZkongSyncPayload(label, tenant, { storeId: storeResolution.storeId });
 
-  const batchImport = await executeZkongRequest(`${baseUrl}/zk/item/batchImportItem`, token, language, payload, fetcher);
-  validateZkongSuccess(batchImport, 'ZKONG batch import');
+  let batchImport;
+  try {
+    batchImport = await executeZkongRequest(`${baseUrl}/zk/item/batchImportItem`, token, language, payload, fetcher);
+    validateZkongSuccess(batchImport, 'ZKONG batch import');
+  } catch (error) {
+    const safeItem = Array.isArray(payload?.itemList) && payload.itemList.length > 0 ? payload.itemList[0] : null;
+
+    error.details = {
+      ...(error.details || {}),
+      syncContext: {
+        agencyId: payload?.agencyId ?? null,
+        merchantId: payload?.merchantId ?? null,
+        storeId: payload?.storeId ?? null,
+        unitName: payload?.unitName ?? null,
+        item: safeItem
+          ? {
+              productCode: safeItem.productCode ?? null,
+              productSku: safeItem.productSku ?? null,
+              barCode: safeItem.barCode ?? null,
+              itemTitle: safeItem.itemTitle ?? null,
+              originalPrice: safeItem.originalPrice ?? null,
+              price: safeItem.price ?? null,
+              promotionText: safeItem.promotionText ?? null,
+              attrCategory: safeItem.attrCategory ?? null,
+              attrName: safeItem.attrName ?? null,
+              custFeature1: safeItem.custFeature1 ?? null,
+              custFeature2: safeItem.custFeature2 ?? null
+            }
+          : null
+      }
+    };
+
+    throw error;
+  }
 
   const result = {
     tenant,

@@ -54,6 +54,19 @@ type ProviderSettingResponse = {
   };
 };
 
+type ProviderSettingBulkResponse = {
+  success: boolean;
+  data?: Array<{
+    id: string;
+    name: string;
+    value: string | null;
+  }>;
+  error?: {
+    code: string;
+    message: string;
+  };
+};
+
 type AuthUser = LoginResponse['data']['user'];
 
 function decodeJwtPayload(token: string): Record<string, unknown> | null {
@@ -188,10 +201,27 @@ export class AuthService {
     }
   }
 
+  async saveProviderSettings(settings: Array<{ name: string; value: string }>): Promise<boolean> {
+    const token = this.getToken();
+    if (!token) {
+      return false;
+    }
+
+    try {
+      await firstValueFrom(this.http.put<ProviderSettingBulkResponse>(`${API_BASE_URL}/provider-settings`, { settings }, {
+        headers: { Authorization: `Bearer ${token}` }
+      }));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   logout(): void {
     this.authTokenSignal.set(null);
     this.currentUserSignal.set(null);
     this.clearSession();
+    this.clearBrowserClientState();
   }
 
   private persistSession(): void {
@@ -208,6 +238,43 @@ export class AuthService {
 
   private clearSession(): void {
     localStorage.removeItem(STORAGE_KEY);
+  }
+
+  private clearBrowserClientState(): void {
+    try {
+      localStorage.clear();
+      sessionStorage.clear();
+    } catch {
+      // Ignore storage cleanup errors to avoid blocking logout.
+    }
+
+    if (typeof caches !== 'undefined') {
+      void caches.keys()
+        .then((keys) => Promise.all(keys.map((key) => caches.delete(key))))
+        .catch(() => undefined);
+    }
+
+    if (typeof navigator !== 'undefined' && navigator.serviceWorker) {
+      void navigator.serviceWorker.getRegistrations()
+        .then((registrations) => Promise.all(registrations.map((registration) => registration.unregister())))
+        .catch(() => undefined);
+    }
+
+    const indexedDbAny = indexedDB as IDBFactory & {
+      databases?: () => Promise<Array<{ name?: string }>>;
+    };
+
+    if (indexedDbAny.databases) {
+      void indexedDbAny.databases()
+        .then((databases) => {
+          for (const database of databases) {
+            if (database.name) {
+              indexedDB.deleteDatabase(database.name);
+            }
+          }
+        })
+        .catch(() => undefined);
+    }
   }
 
   private restoreSessionFromStorage(): AuthUser | null {

@@ -53,7 +53,10 @@ import { AuthService } from '../core/services/auth.service';
           </label>
         </div>
 
-        <button type="submit" [disabled]="isSubmitting()">Probar conexión</button>
+        <div class="actions">
+          <button type="button" class="secondary" [disabled]="isSubmitting()" (click)="saveCredentials()">Guardar credenciales</button>
+          <button type="submit" [disabled]="isSubmitting()">Probar conexión</button>
+        </div>
       </form>
 
       @if (message()) {
@@ -61,7 +64,7 @@ import { AuthService } from '../core/services/auth.service';
       }
     </section>
   `,
-  styles: [`.page { display: grid; gap: 1rem; } .hero { display: flex; justify-content: space-between; align-items: center; gap: 1rem; } h1 { margin: 0 0 0.25rem; } p { margin: 0; color: #536273; } .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; } .stat-card { padding: 1rem; border: 1px solid #d8e2ed; border-radius: 0.75rem; background: white; display: grid; gap: 0.3rem; } .stat-card span { color: #536273; font-size: 0.9rem; } .stat-card strong { font-size: 1.2rem; color: #081627; } .card { display: grid; gap: 0.75rem; max-width: 42rem; padding: 1rem; border: 1px solid #d8e2ed; border-radius: 0.75rem; background: #fff; } .section-title { font-weight: 700; color: #23313f; } .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; } label { display: grid; gap: 0.25rem; font-weight: 600; } input { padding: 0.6rem 0.75rem; border: 1px solid #c7d2de; border-radius: 0.5rem; } button { padding: 0.7rem 0.9rem; border: 0; border-radius: 0.5rem; background: #1f6feb; color: white; cursor: pointer; width: max-content; } button[disabled] { opacity: 0.7; cursor: wait; } .message { padding: 0.75rem; border-radius: 0.5rem; background: #eef7ee; color: #1f5b2f; } .message.error { background: #fce9e9; color: #a12727; }`]
+  styles: [`.page { display: grid; gap: 1rem; } .hero { display: flex; justify-content: space-between; align-items: center; gap: 1rem; } h1 { margin: 0 0 0.25rem; } p { margin: 0; color: #536273; } .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; } .stat-card { padding: 1rem; border: 1px solid #d8e2ed; border-radius: 0.75rem; background: white; display: grid; gap: 0.3rem; } .stat-card span { color: #536273; font-size: 0.9rem; } .stat-card strong { font-size: 1.2rem; color: #081627; } .card { display: grid; gap: 0.75rem; max-width: 42rem; padding: 1rem; border: 1px solid #d8e2ed; border-radius: 0.75rem; background: #fff; } .section-title { font-weight: 700; color: #23313f; } .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; } .actions { display: flex; gap: 0.6rem; flex-wrap: wrap; } label { display: grid; gap: 0.25rem; font-weight: 600; } input { padding: 0.6rem 0.75rem; border: 1px solid #c7d2de; border-radius: 0.5rem; } button { padding: 0.7rem 0.9rem; border: 0; border-radius: 0.5rem; background: #1f6feb; color: white; cursor: pointer; width: max-content; } .secondary { background: #35506f; } button[disabled] { opacity: 0.7; cursor: wait; } .message { padding: 0.75rem; border-radius: 0.5rem; background: #eef7ee; color: #1f5b2f; } .message.error { background: #fce9e9; color: #a12727; }`]
 })
 export class SettingsPageComponent implements OnInit {
   protected readonly locale = inject(LocalizationService);
@@ -82,10 +85,47 @@ export class SettingsPageComponent implements OnInit {
     this.language.set((await this.authService.loadProviderSetting('zkong.language')) || 'en');
   }
 
+  protected async saveCredentials(): Promise<void> {
+    this.isSubmitting.set(true);
+    this.message.set('');
+    this.isError.set(false);
+
+    const saved = await this.authService.saveProviderSettings([
+      { name: 'zkong.account', value: this.account() },
+      { name: 'zkong.password', value: this.password() },
+      { name: 'zkong.baseUrl', value: this.baseUrl() || 'https://esl-eu.zkong.com' },
+      { name: 'zkong.language', value: this.language() || 'en' }
+    ]);
+
+    this.isSubmitting.set(false);
+
+    if (!saved) {
+      this.isError.set(true);
+      this.message.set('No se pudieron guardar las credenciales de ZKONG.');
+      return;
+    }
+
+    this.message.set('Credenciales de ZKONG guardadas correctamente.');
+  }
+
   protected async testConnection(): Promise<void> {
     this.isSubmitting.set(true);
     this.message.set('');
     this.isError.set(false);
+
+    const saved = await this.authService.saveProviderSettings([
+      { name: 'zkong.account', value: this.account() },
+      { name: 'zkong.password', value: this.password() },
+      { name: 'zkong.baseUrl', value: this.baseUrl() || 'https://esl-eu.zkong.com' },
+      { name: 'zkong.language', value: this.language() || 'en' }
+    ]);
+
+    if (!saved) {
+      this.isSubmitting.set(false);
+      this.isError.set(true);
+      this.message.set('No se pudieron guardar las credenciales de ZKONG.');
+      return;
+    }
 
     const response = await this.authService.authenticateZkong({
       account: this.account(),
@@ -97,10 +137,6 @@ export class SettingsPageComponent implements OnInit {
     this.isSubmitting.set(false);
 
     if (response.success && response.data) {
-      await this.authService.saveProviderSetting('zkong.account', this.account());
-      await this.authService.saveProviderSetting('zkong.password', this.password());
-      await this.authService.saveProviderSetting('zkong.baseUrl', this.baseUrl());
-      await this.authService.saveProviderSetting('zkong.language', this.language());
       this.message.set('Conexión con ZKONG correcta y configuración guardada.');
       return;
     }

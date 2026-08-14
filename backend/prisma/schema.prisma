@@ -90,3 +90,13 @@ model Usuario {
   @@index([esAdministrador], map: "idx_usuarios_es_administrador")
   @@map("usuarios")
 }
+
+model ProviderSetting {
+  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nombre            String   @unique @db.VarChar(100)
+  valor             String?  @db.Text
+  fechaCreacion     DateTime @default(now()) @map("fecha_creacion") @db.Timestamptz(6)
+  fechaActualizacion DateTime @default(now()) @map("fecha_actualizacion") @db.Timestamptz(6)
+
+  @@map("provider_setting")
+}

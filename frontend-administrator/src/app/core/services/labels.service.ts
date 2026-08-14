@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom, timeout } from 'rxjs';
 
 import { AuthService } from './auth.service';
@@ -244,7 +244,7 @@ export class LabelsService {
       ]);
 
       const response = await firstValueFrom(
-        this.http.post<{ success: boolean; data?: { warnings?: string[]; batchImport?: { message?: string; code?: number } }; error?: { message?: string } }>(`${API_BASE_URL}/providers/zkong/sync-label`, {
+        this.http.post<{ success: boolean; data?: { warnings?: string[]; batchImport?: { message?: string; code?: number } }; error?: { message?: string; details?: unknown }; message?: string; details?: unknown }>(`${API_BASE_URL}/providers/zkong/sync-label`, {
           label,
           credentials: {
             account: account ?? '',
@@ -258,7 +258,8 @@ export class LabelsService {
       );
 
       if (!response.success) {
-        return { success: false, message: response.error?.message || 'Unable to sync label' };
+        const detailed = this.extractSyncMessage(response);
+        return { success: false, message: detailed || 'Unable to sync label' };
       }
 
       const warningMessage = response.data?.warnings?.length
@@ -271,11 +272,62 @@ export class LabelsService {
         return { success: false, message: 'La sincronización excedió el tiempo máximo. Reintenta en unos segundos.' };
       }
 
-      const errorMessage = error && typeof error === 'object' && 'error' in error && error.error && typeof error.error === 'object' && 'message' in error.error
-        ? String((error as { error?: { message?: string } }).error?.message)
-        : 'Unable to sync label';
+      const errorMessage = this.extractSyncMessage(error) || 'Unable to sync label';
 
       return { success: false, message: errorMessage };
     }
+  }
+
+  private extractSyncMessage(errorLike: unknown): string | undefined {
+    if (!errorLike) {
+      return undefined;
+    }
+
+    if (typeof errorLike === 'string') {
+      const trimmed = errorLike.trim();
+      return trimmed || undefined;
+    }
+
+    if (errorLike instanceof HttpErrorResponse) {
+      const fromBody = this.extractSyncMessage(errorLike.error);
+      if (fromBody) {
+        return fromBody;
+      }
+
+      return errorLike.status
+        ? `Error HTTP ${errorLike.status}${errorLike.statusText ? `: ${errorLike.statusText}` : ''}`
+        : errorLike.message;
+    }
+
+    if (typeof errorLike !== 'object') {
+      return undefined;
+    }
+
+    const candidate = errorLike as {
+      message?: unknown;
+      error?: unknown;
+      details?: unknown;
+      data?: unknown;
+      batchImport?: unknown;
+      code?: unknown;
+    };
+
+    if (typeof candidate.message === 'string' && candidate.message.trim()) {
+      return candidate.message.trim();
+    }
+
+    const nestedSources = [candidate.error, candidate.details, candidate.data, candidate.batchImport];
+    for (const source of nestedSources) {
+      const nested = this.extractSyncMessage(source);
+      if (nested) {
+        return nested;
+      }
+    }
+
+    if (typeof candidate.code === 'number') {
+      return `Error código ${candidate.code}`;
+    }
+
+    return undefined;
   }
 }

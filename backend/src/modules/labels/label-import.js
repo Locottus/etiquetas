@@ -22,6 +22,30 @@ function firstValue(row = {}, keys = []) {
   return null;
 }
 
+const EXCEL_ALIASES = {
+  codigo: ['codigo', 'code', 'etiqueta'],
+  codigoZkong: ['codigoZkong', 'zkongCode'],
+  nombre: ['nombre', 'name'],
+  descripcion: ['descripcion', 'description'],
+  estado: ['estado', 'status'],
+  itemBarcode: ['itemBarcode', 'sku', 'barcode', 'item_barcode', 'barCode'],
+  empresa: ['empresa', 'company', 'empresanombre'],
+  tienda: ['tienda', 'store', 'tiendaNombre', 'storeName'],
+  precio: ['precio', 'price', 'originalPrice'],
+  zkongStoreId: ['zkongStoreId', 'storeIdZkong', 'storeId'],
+  priceTagBarCode: ['priceTagBarCode', 'eslBarcode', 'priceTagCode'],
+  unitName: ['unitName', 'unit'],
+  attrCategory: ['attrCategory'],
+  attrName: ['attrName'],
+  custFeature1: ['custFeature1'],
+  custFeature2: ['custFeature2'],
+  itemTitle: ['itemTitle'],
+  productCode: ['productCode'],
+  productSku: ['productSku'],
+  promotionText: ['promotionText'],
+  barCode: ['barCode']
+};
+
 function toNumberOrNull(value) {
   if (value === null || value === undefined || value === '') {
     return null;
@@ -35,22 +59,27 @@ function normalizeImportedLabelRows(rows = [], companies = [], fallbackCompanyId
   const companyLookup = new Map((companies || []).map((company) => [String(company.nombre || '').trim().toLowerCase(), company.id]));
 
   return (rows || []).map((row) => {
-    const codigo = asTextOrNull(firstValue(row, ['codigo', 'code', 'etiqueta'])) || '';
-    const codigoZkong = asTextOrNull(firstValue(row, ['codigoZkong', 'zkongCode', 'productCode']));
-    const nombre = asTextOrNull(firstValue(row, ['nombre', 'name', 'itemTitle']));
-    const descripcion = asTextOrNull(firstValue(row, ['descripcion', 'description', 'promotionText']));
-    const estado = asTextOrNull(firstValue(row, ['estado', 'status']))?.toLowerCase() || 'pendiente';
-    const itemBarcode = asTextOrNull(firstValue(row, ['sku', 'itemBarcode', 'barcode', 'item_barcode', 'barCode']));
-    const empresaName = asTextOrNull(firstValue(row, ['empresa', 'company', 'empresanombre'])) || '';
-    const tiendaName = asTextOrNull(firstValue(row, ['tienda', 'store', 'tiendaNombre', 'storeName'])) || '';
-    const precio = asTextOrNull(firstValue(row, ['precio', 'price', 'originalPrice']));
-    const zkongStoreId = asTextOrNull(firstValue(row, ['zkongStoreId', 'storeIdZkong', 'storeId']));
-    const priceTagBarCode = asTextOrNull(firstValue(row, ['priceTagBarCode', 'eslBarcode', 'priceTagCode']));
-    const unitName = toNumberOrNull(firstValue(row, ['unitName', 'unit']));
-    const attrCategory = asTextOrNull(firstValue(row, ['attrCategory']));
-    const attrName = asTextOrNull(firstValue(row, ['attrName']));
-    const custFeature1 = asTextOrNull(firstValue(row, ['custFeature1']));
-    const custFeature2 = asTextOrNull(firstValue(row, ['custFeature2']));
+    const codigo = asTextOrNull(firstValue(row, EXCEL_ALIASES.codigo)) || '';
+    const productCode = asTextOrNull(firstValue(row, EXCEL_ALIASES.productCode));
+    const codigoZkong = asTextOrNull(firstValue(row, EXCEL_ALIASES.codigoZkong)) || productCode;
+    const itemTitle = asTextOrNull(firstValue(row, EXCEL_ALIASES.itemTitle));
+    const promotionText = asTextOrNull(firstValue(row, EXCEL_ALIASES.promotionText));
+    const nombre = asTextOrNull(firstValue(row, EXCEL_ALIASES.nombre)) || itemTitle;
+    const descripcion = asTextOrNull(firstValue(row, EXCEL_ALIASES.descripcion)) || promotionText;
+    const estado = asTextOrNull(firstValue(row, EXCEL_ALIASES.estado))?.toLowerCase() || 'pendiente';
+    const barCode = asTextOrNull(firstValue(row, EXCEL_ALIASES.barCode));
+    const itemBarcode = asTextOrNull(firstValue(row, EXCEL_ALIASES.itemBarcode)) || barCode;
+    const productSku = asTextOrNull(firstValue(row, EXCEL_ALIASES.productSku)) || itemBarcode;
+    const empresaName = asTextOrNull(firstValue(row, EXCEL_ALIASES.empresa)) || '';
+    const tiendaName = asTextOrNull(firstValue(row, EXCEL_ALIASES.tienda)) || '';
+    const precio = asTextOrNull(firstValue(row, EXCEL_ALIASES.precio));
+    const zkongStoreId = asTextOrNull(firstValue(row, EXCEL_ALIASES.zkongStoreId));
+    const priceTagBarCode = asTextOrNull(firstValue(row, EXCEL_ALIASES.priceTagBarCode));
+    const unitName = toNumberOrNull(firstValue(row, EXCEL_ALIASES.unitName));
+    const attrCategory = asTextOrNull(firstValue(row, EXCEL_ALIASES.attrCategory));
+    const attrName = asTextOrNull(firstValue(row, EXCEL_ALIASES.attrName));
+    const custFeature1 = asTextOrNull(firstValue(row, EXCEL_ALIASES.custFeature1));
+    const custFeature2 = asTextOrNull(firstValue(row, EXCEL_ALIASES.custFeature2));
 
     return {
       codigo,
@@ -75,9 +104,11 @@ function normalizeImportedLabelRows(rows = [], companies = [], fallbackCompanyId
         attrName,
         custFeature1,
         custFeature2,
-        itemTitle: nombre,
-        productCode: codigoZkong || codigo,
-        productSku: itemBarcode || codigo
+        itemTitle: itemTitle || nombre,
+        productCode: productCode || codigoZkong || codigo,
+        productSku,
+        promotionText: promotionText || descripcion,
+        barCode: barCode || itemBarcode
       }
     };
   }).filter((row) => row.codigo);

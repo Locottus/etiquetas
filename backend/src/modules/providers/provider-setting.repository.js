@@ -22,4 +22,14 @@ async function upsertProviderSetting(name, value) {
   return result.rows[0];
 }
 
-module.exports = { listProviderSettings, getProviderSetting, upsertProviderSetting };
+async function upsertManyProviderSettings(entries = []) {
+  const saved = [];
+
+  for (const entry of entries) {
+    saved.push(await upsertProviderSetting(entry.name, entry.value));
+  }
+
+  return saved;
+}
+
+module.exports = { listProviderSettings, getProviderSetting, upsertProviderSetting, upsertManyProviderSettings };

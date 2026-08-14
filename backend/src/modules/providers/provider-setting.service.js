@@ -1,4 +1,4 @@
-const { listProviderSettings, getProviderSetting, upsertProviderSetting } = require('./provider-setting.repository');
+const { listProviderSettings, getProviderSetting, upsertProviderSetting, upsertManyProviderSettings } = require('./provider-setting.repository');
 
 function mapProviderSetting(row) {
   return {
@@ -23,4 +23,9 @@ async function saveSetting(name, value) {
   return row ? mapProviderSetting(row) : null;
 }
 
-module.exports = { listSettings, getSetting, saveSetting };
+async function saveSettings(entries = []) {
+  const rows = await upsertManyProviderSettings(entries);
+  return rows.map(mapProviderSetting);
+}
+
+module.exports = { listSettings, getSetting, saveSetting, saveSettings };
