@@ -37,6 +37,10 @@ function isAllowedOrigin(origin, allowedOrigins) {
     return true;
   }
 
+  if (allowedOrigins.includes('*')) {
+    return true;
+  }
+
   let originUrl;
   try {
     originUrl = new URL(origin);
