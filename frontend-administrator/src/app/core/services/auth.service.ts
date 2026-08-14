@@ -91,7 +91,12 @@ export class AuthService {
   private readonly authTokenSignal = signal<string | null>(this.restoreTokenFromStorage());
 
   readonly currentUser = computed(() => this.currentUserSignal());
-  readonly isAuthenticated = computed(() => this.getToken() !== null && this.currentUserSignal() !== null);
+  readonly isAuthenticated = computed(() => {
+    const token = this.authTokenSignal();
+    const user = this.currentUserSignal();
+
+    return token !== null && user !== null && !isJwtExpired(token);
+  });
   readonly isAdministrator = computed(
     () => this.currentUserSignal()?.esAdministrador === true
   );
