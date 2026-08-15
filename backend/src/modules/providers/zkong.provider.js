@@ -1,4 +1,5 @@
 const path = require('node:path');
+const fs = require('node:fs');
 const { spawnSync } = require('node:child_process');
 
 class ZkongProvider {
@@ -41,12 +42,37 @@ class ZkongProvider {
     return result;
   }
 
+  buildScriptPathCandidates() {
+    const configured = (process.env.ZKONG_ENCRYPT_SCRIPT || '').trim();
+
+    const candidates = [
+      configured,
+      path.resolve(__dirname, '../../../encriptar/encrypt.py'),
+      path.resolve(__dirname, '../../../../encriptar/encrypt.py'),
+      path.resolve(process.cwd(), 'encriptar/encrypt.py'),
+      path.resolve(process.cwd(), '../encriptar/encrypt.py')
+    ];
+
+    return Array.from(new Set(candidates.filter(Boolean)));
+  }
+
+  resolveScriptPath() {
+    const candidates = this.buildScriptPathCandidates();
+    const found = candidates.find((candidate) => fs.existsSync(candidate));
+
+    if (!found) {
+      throw new Error(`ZKONG encrypt helper not found. Checked: ${candidates.join(' | ')}`);
+    }
+
+    return found;
+  }
+
   async authenticate() {
     if (!this.account || !this.password) {
       throw new Error('ZKONG account and password are required');
     }
 
-    const scriptPath = path.resolve(__dirname, '../../../../encriptar/encrypt.py');
+    const scriptPath = this.resolveScriptPath();
     const args = [scriptPath, '--account', this.account, '--password', this.password];
 
     if (this.baseUrl) {
