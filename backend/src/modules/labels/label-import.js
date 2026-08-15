@@ -55,8 +55,22 @@ function toNumberOrNull(value) {
   return Number.isFinite(numberValue) ? numberValue : null;
 }
 
-function normalizeImportedLabelRows(rows = [], companies = [], fallbackCompanyId = null) {
+function normalizeImportedLabelRows(rows = [], companies = [], stores = [], fallbackCompanyId = null) {
   const companyLookup = new Map((companies || []).map((company) => [String(company.nombre || '').trim().toLowerCase(), company.id]));
+  const storesByCompany = new Map();
+
+  for (const store of stores || []) {
+    const companyId = store?.empresaId || '__none__';
+    if (!storesByCompany.has(companyId)) {
+      storesByCompany.set(companyId, []);
+    }
+
+    storesByCompany.get(companyId).push({
+      id: store.id,
+      nombre: asTextOrNull(store.nombre),
+      codigo: asTextOrNull(store.codigo)
+    });
+  }
 
   return (rows || []).map((row) => {
     const codigo = asTextOrNull(firstValue(row, EXCEL_ALIASES.codigo)) || '';
@@ -81,6 +95,26 @@ function normalizeImportedLabelRows(rows = [], companies = [], fallbackCompanyId
     const custFeature1 = asTextOrNull(firstValue(row, EXCEL_ALIASES.custFeature1));
     const custFeature2 = asTextOrNull(firstValue(row, EXCEL_ALIASES.custFeature2));
 
+    const resolvedCompanyId = companyLookup.get(empresaName.toLowerCase()) || fallbackCompanyId || null;
+
+    let resolvedStoreId = null;
+    let resolvedStoreName = tiendaName || null;
+
+    if (tiendaName && resolvedCompanyId) {
+      const storeCandidates = storesByCompany.get(resolvedCompanyId) || [];
+      const normalizedStoreKey = tiendaName.toLowerCase();
+      const matchedStore = storeCandidates.find((store) => {
+        const nameMatch = (store.nombre || '').toLowerCase() === normalizedStoreKey;
+        const codeMatch = (store.codigo || '').toLowerCase() === normalizedStoreKey;
+        return nameMatch || codeMatch;
+      });
+
+      if (matchedStore) {
+        resolvedStoreId = matchedStore.id;
+        resolvedStoreName = matchedStore.nombre || tiendaName;
+      }
+    }
+
     return {
       codigo,
       codigoZkong,
@@ -89,9 +123,9 @@ function normalizeImportedLabelRows(rows = [], companies = [], fallbackCompanyId
       precio,
       estado,
       itemBarcode,
-      empresaId: companyLookup.get(empresaName.toLowerCase()) || fallbackCompanyId || null,
-      tiendaId: null,
-      storeId: tiendaName || null,
+      empresaId: resolvedCompanyId,
+      tiendaId: resolvedStoreId,
+      storeId: resolvedStoreName,
       metadata: {
         importedFrom: 'excel',
         sourceRow: codigo || null,
@@ -114,8 +148,8 @@ function normalizeImportedLabelRows(rows = [], companies = [], fallbackCompanyId
   }).filter((row) => row.codigo);
 }
 
-async function importLabelsFromRows(rows, companies, fallbackCompanyId, createLabelFn) {
-  const normalizedRows = normalizeImportedLabelRows(rows, companies, fallbackCompanyId);
+async function importLabelsFromRows(rows, companies, stores, fallbackCompanyId, createLabelFn) {
+  const normalizedRows = normalizeImportedLabelRows(rows, companies, stores, fallbackCompanyId);
   const results = [];
 
   for (const row of normalizedRows) {

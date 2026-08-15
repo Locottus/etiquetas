@@ -14,8 +14,8 @@ function mapTienda(row) {
   };
 }
 
-async function listTiendas() {
-  const rows = await findAllTiendas();
+async function listTiendas(empresaId = null) {
+  const rows = await findAllTiendas(empresaId);
   return rows.map(mapTienda);
 }
 

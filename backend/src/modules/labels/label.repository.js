@@ -246,11 +246,17 @@ async function updateLabelRecord(id, data) {
   return result.rows[0] ?? null;
 }
 
+async function deleteLabelRecord(id) {
+  const result = await query('DELETE FROM etiqueta WHERE id = $1 RETURNING id', [id]);
+  return result.rows[0] ?? null;
+}
+
 module.exports = {
   findAllLabels,
   findLabelsByIds,
   findLabelsByCodes,
   findLabelById,
   createLabelRecord,
-  updateLabelRecord
+  updateLabelRecord,
+  deleteLabelRecord
 };

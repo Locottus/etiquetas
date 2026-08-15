@@ -26,7 +26,7 @@ test('normalizeImportedLabelRows maps extended label fields from spreadsheet row
   ];
 
   const companies = [{ id: '11111111-1111-1111-1111-111111111111', nombre: 'Fast-Price.com' }];
-  const [normalized] = normalizeImportedLabelRows(rows, companies, null);
+  const [normalized] = normalizeImportedLabelRows(rows, companies, [], null);
 
   assert.equal(normalized.codigo, '816753723');
   assert.equal(normalized.codigoZkong, '816753723');
@@ -43,19 +43,16 @@ test('normalizeImportedLabelRows maps extended label fields from spreadsheet row
   assert.equal(normalized.metadata.attrName, 'default');
   assert.equal(normalized.metadata.custFeature1, 'Fast-Price.com');
   assert.equal(normalized.metadata.custFeature2, 'Aldana');
-});const test = require('node:test');
-const assert = require('node:assert/strict');
+});
 
-const { normalizeImportedLabelRows } = require('../src/modules/labels/label-import');
-
-test('normalizes imported label rows and maps them to companies and stores', () => {
+test('normalizes imported label rows using aliases and fallback company', () => {
   const companies = [{ id: 'company-1', nombre: 'Fast-Price.com' }];
   const rows = [
-    { codigo: 'FP-100', nombre: 'Etiqueta A', sku: 'SKU-100', estado: 'pendiente', empresa: 'Fast-Price.com', tienda: 'Tienda Norte' },
-    { codigo: 'FP-101', nombre: 'Etiqueta B', itemBarcode: 'SKU-101', estado: 'sincronizado', company: 'Fast-Price.com', store: 'Tienda Sur' }
+    { code: 'FP-100', name: 'Etiqueta A', sku: 'SKU-100', status: 'pendiente', company: 'Fast-Price.com', store: 'Tienda Norte' },
+    { etiqueta: 'FP-101', nombre: 'Etiqueta B', itemBarcode: 'SKU-101', estado: 'sincronizado', empresa: 'Fast-Price.com', tienda: 'Tienda Sur' }
   ];
 
-  const normalized = normalizeImportedLabelRows(rows, companies, 'company-default');
+  const normalized = normalizeImportedLabelRows(rows, companies, [], 'company-default');
 
   assert.equal(normalized.length, 2);
   assert.equal(normalized[0].codigo, 'FP-100');
@@ -63,5 +60,28 @@ test('normalizes imported label rows and maps them to companies and stores', () 
   assert.equal(normalized[0].storeId, 'Tienda Norte');
   assert.equal(normalized[0].itemBarcode, 'SKU-100');
   assert.equal(normalized[1].empresaId, 'company-1');
+  assert.equal(normalized[1].storeId, 'Tienda Sur');
+});
+
+test('maps imported store by company using store name or code', () => {
+  const companies = [{ id: 'company-1', nombre: 'Fast-Price.com' }];
+  const stores = [
+    { id: 'store-1', empresaId: 'company-1', nombre: 'Tienda Norte', codigo: 'NORTE' },
+    { id: 'store-2', empresaId: 'company-1', nombre: 'Tienda Sur', codigo: 'SUR' }
+  ];
+
+  const rows = [
+    { codigo: 'FP-200', empresa: 'Fast-Price.com', tienda: 'Tienda Norte' },
+    { codigo: 'FP-201', empresa: 'Fast-Price.com', tienda: 'SUR' }
+  ];
+
+  const normalized = normalizeImportedLabelRows(rows, companies, stores, null);
+
+  assert.equal(normalized[0].empresaId, 'company-1');
+  assert.equal(normalized[0].tiendaId, 'store-1');
+  assert.equal(normalized[0].storeId, 'Tienda Norte');
+
+  assert.equal(normalized[1].empresaId, 'company-1');
+  assert.equal(normalized[1].tiendaId, 'store-2');
   assert.equal(normalized[1].storeId, 'Tienda Sur');
 });

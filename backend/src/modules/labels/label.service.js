@@ -152,6 +152,11 @@ async function updateLabel(id, data) {
   return row ? mapLabelRow(row) : null;
 }
 
+async function deleteLabel(id) {
+  const row = await updateLabelRecord(id, { estado: 'desvinculada' });
+  return Boolean(row);
+}
+
 module.exports = {
   normalizeLabelInput,
   normalizeLabelPatchInput,
@@ -161,5 +166,6 @@ module.exports = {
   getLabelsByCodes,
   getLabel,
   createLabel,
-  updateLabel
+  updateLabel,
+  deleteLabel
 };

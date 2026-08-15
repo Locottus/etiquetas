@@ -107,11 +107,38 @@ export class LabelsService {
     return response.data;
   }
 
-  async importFromExcel(rows: Array<Record<string, unknown>>, companies: Array<{ id: string; nombre: string }>, fallbackCompanyId?: string | null): Promise<LabelRecord[]> {
+  async update(id: string, payload: Partial<LabelRecord>): Promise<LabelRecord> {
     const token = this.authService.getToken();
 
     const response = await firstValueFrom(
-      this.http.post<{ success: boolean; data: LabelRecord[] }>(`${API_BASE_URL}/labels/import`, { rows, companies, fallbackCompanyId }, {
+      this.http.patch<{ success: boolean; data: LabelRecord }>(`${API_BASE_URL}/labels/${id}`, payload, {
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined
+      })
+    );
+
+    return response.data;
+  }
+
+  async remove(id: string): Promise<void> {
+    const token = this.authService.getToken();
+
+    await firstValueFrom(
+      this.http.delete<{ success: boolean }>(`${API_BASE_URL}/labels/${id}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined
+      })
+    );
+  }
+
+  async importFromExcel(
+    rows: Array<Record<string, unknown>>,
+    companies: Array<{ id: string; nombre: string }>,
+    fallbackCompanyId?: string | null,
+    stores: Array<{ id: string; empresaId: string | null; nombre: string; codigo?: string | null }> = []
+  ): Promise<LabelRecord[]> {
+    const token = this.authService.getToken();
+
+    const response = await firstValueFrom(
+      this.http.post<{ success: boolean; data: LabelRecord[] }>(`${API_BASE_URL}/labels/import`, { rows, companies, fallbackCompanyId, stores }, {
         headers: token ? { Authorization: `Bearer ${token}` } : undefined
       })
     );

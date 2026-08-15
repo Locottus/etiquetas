@@ -2,7 +2,7 @@ const express = require('express');
 const z = require('zod');
 const { authenticateJwt } = require('../../middlewares/auth.middleware');
 const { requireAdmin } = require('../../middlewares/authorization.middleware');
-const { listLabels, getLabel, createLabel, updateLabel, getLabelsByCodes } = require('./label.service');
+const { listLabels, getLabel, createLabel, updateLabel, deleteLabel, getLabelsByCodes } = require('./label.service');
 const { importLabelsFromRows } = require('./label-import');
 
 const labelRouter = express.Router();
@@ -58,9 +58,10 @@ labelRouter.post('/import', authenticateJwt, requireAdmin, async (req, res, next
   try {
     const rows = Array.isArray(req.body?.rows) ? req.body.rows : [];
     const companies = Array.isArray(req.body?.companies) ? req.body.companies : [];
+    const stores = Array.isArray(req.body?.stores) ? req.body.stores : [];
     const fallbackCompanyId = typeof req.body?.fallbackCompanyId === 'string' ? req.body.fallbackCompanyId : null;
 
-    const normalizedRows = await importLabelsFromRows(rows, companies, fallbackCompanyId, async (row) => row);
+    const normalizedRows = await importLabelsFromRows(rows, companies, stores, fallbackCompanyId, async (row) => row);
     const existingLabels = await getLabelsByCodes(normalizedRows.map((row) => row.codigo));
     const existingByCode = new Map(existingLabels.map((label) => [label.codigo, label]));
     const imported = [];
@@ -114,6 +115,18 @@ labelRouter.patch('/:id', authenticateJwt, requireAdmin, async (req, res, next) 
       return res.status(404).json({ success: false, error: { code: 'LABEL_NOT_FOUND', message: 'Label not found' }, requestId: req.requestId });
     }
     return res.json({ success: true, data, requestId: req.requestId });
+  } catch (error) {
+    next(error);
+  }
+});
+
+labelRouter.delete('/:id', authenticateJwt, requireAdmin, async (req, res, next) => {
+  try {
+    const deleted = await deleteLabel(req.params.id);
+    if (!deleted) {
+      return res.status(404).json({ success: false, error: { code: 'LABEL_NOT_FOUND', message: 'Label not found' }, requestId: req.requestId });
+    }
+    return res.json({ success: true, requestId: req.requestId });
   } catch (error) {
     next(error);
   }

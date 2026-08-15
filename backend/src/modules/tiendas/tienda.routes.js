@@ -16,7 +16,8 @@ const tiendaSchema = z.object({
 
 tiendaRouter.get('/', authenticateJwt, async (req, res, next) => {
   try {
-    return res.json({ success: true, data: await listTiendas(), requestId: req.requestId });
+    const empresaId = typeof req.query.empresaId === 'string' ? req.query.empresaId : null;
+    return res.json({ success: true, data: await listTiendas(empresaId), requestId: req.requestId });
   } catch (error) { next(error); }
 });
 

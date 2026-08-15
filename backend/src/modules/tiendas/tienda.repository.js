@@ -1,13 +1,22 @@
 const { query } = require('../../config/database');
 const { randomUUID } = require('crypto');
 
-async function findAllTiendas() {
+async function findAllTiendas(empresaId = null) {
+  const params = [];
+  let whereClause = '';
+
+  if (empresaId) {
+    params.push(empresaId);
+    whereClause = 'WHERE t.empresa_id = $1';
+  }
+
   const result = await query(`
     SELECT t.id, t.empresa_id, e.nombre AS empresa_nombre, t.nombre, t.codigo, t.direccion, t.activo, t.fecha_creacion, t.fecha_actualizacion
     FROM tienda t
     LEFT JOIN empresa e ON e.id = t.empresa_id
+    ${whereClause}
     ORDER BY t.nombre ASC
-  `);
+  `, params);
   return result.rows;
 }
 
