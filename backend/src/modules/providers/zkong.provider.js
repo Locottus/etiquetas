@@ -11,6 +11,36 @@ class ZkongProvider {
     this.password = config.password || process.env.ZKONG_PASSWORD || '';
   }
 
+  buildPythonCandidates() {
+    const configured = (process.env.PYTHON_BIN || '').trim();
+    const defaults = [
+      'python',
+      'python3',
+      'py',
+      'C:/Users/herli/AppData/Local/Python/pythoncore-3.14-64/python.exe'
+    ];
+
+    const merged = configured ? [configured, ...defaults] : defaults;
+    return Array.from(new Set(merged.filter(Boolean)));
+  }
+
+  runAuthenticationScript(command, args) {
+    const result = this.runner(command, args);
+
+    if (result?.error) {
+      const error = new Error(result.error.message || 'Unable to execute Python runtime');
+      error.code = result.error.code || 'PYTHON_EXECUTION_ERROR';
+      throw error;
+    }
+
+    if (result?.status !== 0) {
+      const stderr = String(result?.stderr || '').trim();
+      throw new Error(stderr || 'Unable to authenticate with ZKONG');
+    }
+
+    return result;
+  }
+
   async authenticate() {
     if (!this.account || !this.password) {
       throw new Error('ZKONG account and password are required');
@@ -27,10 +57,21 @@ class ZkongProvider {
       args.push('--language', this.language);
     }
 
-    const result = this.runner(process.env.PYTHON_BIN || 'C:/Users/herli/AppData/Local/Python/pythoncore-3.14-64/python.exe', args);
+    const candidates = this.buildPythonCandidates();
+    const failures = [];
+    let result = null;
 
-    if (result.status !== 0) {
-      throw new Error(result.stderr || 'Unable to authenticate with ZKONG');
+    for (const command of candidates) {
+      try {
+        result = this.runAuthenticationScript(command, args);
+        break;
+      } catch (error) {
+        failures.push(`${command}: ${error.message}`);
+      }
+    }
+
+    if (!result) {
+      throw new Error(`Unable to authenticate with ZKONG. Python execution failed (${failures.join(' | ')})`);
     }
 
     try {
