@@ -183,12 +183,26 @@ providerRouter.post('/zkong/auth', authenticateJwt, requireAdmin, async (req, re
       'ZKONG auth operation'
     );
     const tenant = resolveZkongTenant(payload, req.body || {});
-    const syncPayload = buildZkongSyncPayload(req.body?.label || {}, tenant);
+
+    // Keep auth endpoint resilient: sync payload is optional and should not block login.
+    let syncPayload = null;
+    let syncPayloadWarning = null;
+    const hasLabel = Boolean(req.body?.label && typeof req.body.label === 'object');
+
+    if (hasLabel) {
+      try {
+        syncPayload = buildZkongSyncPayload(req.body.label, tenant);
+      } catch (error) {
+        syncPayloadWarning = error?.message || 'Unable to build sync payload';
+      }
+    }
+
     return res.json({
       success: true,
       data: {
         ...payload,
-        syncPayload
+        syncPayload,
+        syncPayloadWarning
       },
       requestId: req.requestId
     });
