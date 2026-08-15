@@ -80,7 +80,8 @@ function validateZkongSuccess(responsePayload, operationName) {
       providerCode: responsePayload.code ?? null,
       providerMessage: responsePayload.message ?? null,
       providerOriginalMessage: responsePayload.originalMessage ?? null,
-      providerSuccess: responsePayload.success ?? null
+      providerSuccess: responsePayload.success ?? null,
+      providerData: responsePayload.data ?? null
     };
     throw error;
   }
@@ -97,10 +98,50 @@ function validateZkongSuccess(responsePayload, operationName) {
       providerCode: responsePayload.code ?? null,
       providerMessage: responsePayload.message ?? null,
       providerOriginalMessage: responsePayload.originalMessage ?? null,
-      providerSuccess: responsePayload.success ?? null
+      providerSuccess: responsePayload.success ?? null,
+      providerData: responsePayload.data ?? null
     };
     throw error;
   }
+}
+
+function normalizePriceForZkong(value, fallbackValue = '1') {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) {
+    return fallbackValue;
+  }
+
+  return String(Math.max(1, Math.round(numeric)));
+}
+
+function buildFallbackBatchImportPayload(payload = {}, errorDetails = {}) {
+  const itemList = Array.isArray(payload.itemList) ? payload.itemList : [];
+  if (itemList.length === 0) {
+    return null;
+  }
+
+  const item = { ...itemList[0] };
+  const fallbackItem = {
+    ...item,
+    attrCategory: 'default',
+    attrName: 'default',
+    productSku: asStringOrNull(item.productSku) || asStringOrNull(item.barCode) || asStringOrNull(item.productCode) || '1',
+    originalPrice: normalizePriceForZkong(item.originalPrice, normalizePriceForZkong(item.price, '1')),
+    price: normalizePriceForZkong(item.price, normalizePriceForZkong(item.originalPrice, '1'))
+  };
+
+  const providerData = errorDetails?.providerData && typeof errorDetails.providerData === 'object'
+    ? errorDetails.providerData
+    : null;
+  if (providerData && Object.prototype.hasOwnProperty.call(providerData, 'temp_attr_none')) {
+    fallbackItem.attrCategory = 'default';
+    fallbackItem.attrName = 'default';
+  }
+
+  return {
+    ...payload,
+    itemList: [fallbackItem]
+  };
 }
 
 async function executeZkongRequest(url, token, language, body, fetcher = null) {
@@ -268,10 +309,27 @@ async function syncLabelToZkong(label = {}, credentials = {}, fetcher = null, au
   const payload = buildZkongSyncPayload(label, tenant, { storeId: storeResolution.storeId });
 
   let batchImport;
+  let attempt = 'primary';
   try {
     batchImport = await executeZkongRequest(`${baseUrl}/zk/item/batchImportItem`, token, language, payload, fetcher);
     validateZkongSuccess(batchImport, 'ZKONG batch import');
   } catch (error) {
+    const providerCode = error?.details?.providerCode;
+    const fallbackPayload = providerCode === 17051
+      ? buildFallbackBatchImportPayload(payload, error?.details || {})
+      : null;
+
+    if (fallbackPayload) {
+      try {
+        batchImport = await executeZkongRequest(`${baseUrl}/zk/item/batchImportItem`, token, language, fallbackPayload, fetcher);
+        validateZkongSuccess(batchImport, 'ZKONG batch import fallback');
+        attempt = 'fallback';
+      } catch (fallbackError) {
+        error = fallbackError;
+      }
+    }
+
+    if (attempt !== 'fallback') {
     const safeItem = Array.isArray(payload?.itemList) && payload.itemList.length > 0 ? payload.itemList[0] : null;
 
     error.details = {
@@ -300,17 +358,22 @@ async function syncLabelToZkong(label = {}, credentials = {}, fetcher = null, au
     };
 
     throw error;
+    }
   }
 
   const result = {
     tenant,
     storeResolution,
-    payload,
+    payload: attempt === 'fallback' ? buildFallbackBatchImportPayload(payload, {}) : payload,
     batchImport,
     bind: null,
     refresh: null,
     warnings: []
   };
+
+  if (attempt === 'fallback') {
+    result.warnings.push('ZKONG accepted fallback payload (default attrs + normalized prices).');
+  }
 
   const optionalBinding = buildOptionalBindingPayload(label, payload.storeId);
   if (!optionalBinding) {

@@ -128,6 +128,72 @@ test('syncLabelToZkong posts the batch import payload to ZKONG', async () => {
   assert.ok(Array.isArray(result.warnings));
 });
 
+test('syncLabelToZkong retries with fallback payload when provider returns 17051', async () => {
+  const requests = [];
+  let callCount = 0;
+
+  const result = await syncLabelToZkong({
+    codigo: 'FP-103',
+    nombre: 'Etiqueta D',
+    descripcion: 'Promo test',
+    precio: '188.75',
+    itemBarcode: '816753723',
+    metadata: {
+      empresaNombre: 'Fast-Price.com',
+      zkongStoreId: '1630484444737',
+      attrCategory: 'DUMMY_CAT',
+      attrName: 'DUMMY_ATTR',
+      productSku: 'DUMMY-SKU-1'
+    }
+  }, {
+    account: 'demo',
+    password: 'secret',
+    baseUrl: 'https://zkong.test',
+    language: 'en'
+  }, async (url, options) => {
+    requests.push({ url, options });
+    callCount += 1;
+
+    if (callCount === 1) {
+      return {
+        ok: true,
+        json: async () => ({
+          success: false,
+          code: 17051,
+          data: { temp_attr_none: ['816753723'] },
+          message: null
+        })
+      };
+    }
+
+    return {
+      ok: true,
+      json: async () => ({ success: true, code: 10000 })
+    };
+  }, async () => ({
+    success: true,
+    data: {
+      token: 'abc',
+      currentUser: {
+        agencyId: 1558577702698,
+        merchantId: 1757990632420
+      }
+    }
+  }));
+
+  assert.equal(requests.length, 2);
+  const firstBody = JSON.parse(requests[0].options.body);
+  const secondBody = JSON.parse(requests[1].options.body);
+
+  assert.equal(firstBody.itemList[0].attrCategory, 'DUMMY_CAT');
+  assert.equal(secondBody.itemList[0].attrCategory, 'default');
+  assert.equal(secondBody.itemList[0].attrName, 'default');
+  assert.equal(secondBody.itemList[0].originalPrice, '189');
+  assert.equal(secondBody.itemList[0].price, '189');
+  assert.equal(result.batchImport.code, 10000);
+  assert.ok(result.warnings.some((warning) => warning.includes('fallback payload')));
+});
+
 test('buildZkongSyncDiagnostics reports configured vs login mismatch', async () => {
   const diagnostics = await buildZkongSyncDiagnostics({ codigo: '816753723', metadata: { zkongStoreId: '1760015968050' } }, {
     account: 'demo',
