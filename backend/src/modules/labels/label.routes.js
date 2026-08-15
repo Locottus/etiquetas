@@ -10,15 +10,21 @@ const labelRouter = express.Router();
 const labelSchema = z.object({
   empresaId: z.string().uuid().nullable().optional(),
   tiendaId: z.string().uuid().nullable().optional(),
-  codigo: z.string().min(1).optional(),
-  codigoZkong: z.string().nullable().optional(),
-  nombre: z.string().nullable().optional(),
-  descripcion: z.string().nullable().optional(),
-  precio: z.string().nullable().optional(),
-  estado: z.enum(['pendiente', 'sincronizado', 'error', 'desvinculada']).optional(),
-  itemBarcode: z.string().nullable().optional(),
-  storeId: z.string().nullable().optional(),
-  metadata: z.record(z.any()).optional()
+  syncStatus: z.enum(['pendiente', 'sincronizado', 'error', 'desvinculada']).nullable().optional(),
+  productCode: z.string().nullable().optional(),
+  productSku: z.string().nullable().optional(),
+  itemTitle: z.string().nullable().optional(),
+  promotionText: z.string().nullable().optional(),
+  barCode: z.string().nullable().optional(),
+  originalPrice: z.string().nullable().optional(),
+  price: z.string().nullable().optional(),
+  unitName: z.union([z.number(), z.string()]).nullable().optional(),
+  attrCategory: z.string().nullable().optional(),
+  attrName: z.string().nullable().optional(),
+  custFeature1: z.string().nullable().optional(),
+  custFeature2: z.string().nullable().optional(),
+  zkongStoreId: z.string().nullable().optional(),
+  priceTagBarCode: z.string().nullable().optional()
 });
 
 labelRouter.get('/', authenticateJwt, async (req, res, next) => {
@@ -62,38 +68,38 @@ labelRouter.post('/import', authenticateJwt, requireAdmin, async (req, res, next
     const fallbackCompanyId = typeof req.body?.fallbackCompanyId === 'string' ? req.body.fallbackCompanyId : null;
 
     const normalizedRows = await importLabelsFromRows(rows, companies, stores, fallbackCompanyId, async (row) => row);
-    const existingLabels = await getLabelsByCodes(normalizedRows.map((row) => row.codigo));
-    const existingByCode = new Map(existingLabels.map((label) => [label.codigo, label]));
+    const existingLabels = await getLabelsByCodes(normalizedRows.map((row) => row.productCode));
+    const existingByCode = new Map(existingLabels.map((label) => [label.productCode, label]));
     const imported = [];
 
     for (const row of normalizedRows) {
-      const existingLabel = existingByCode.get(row.codigo);
+      const existingLabel = existingByCode.get(row.productCode);
 
       if (existingLabel) {
-        const mergedMetadata = {
-          ...(existingLabel.metadata || {}),
-          ...(row.metadata || {})
-        };
-
         imported.push(await updateLabel(existingLabel.id, {
           empresaId: row.empresaId ?? existingLabel.empresaId ?? fallbackCompanyId ?? null,
           tiendaId: row.tiendaId ?? existingLabel.tiendaId ?? null,
-          codigo: row.codigo,
-          codigoZkong: row.codigoZkong ?? existingLabel.codigoZkong ?? null,
-          nombre: row.nombre ?? existingLabel.nombre ?? null,
-          descripcion: row.descripcion ?? existingLabel.descripcion ?? null,
-          precio: row.precio ?? existingLabel.precio ?? null,
-          estado: row.estado ?? existingLabel.estado,
-          itemBarcode: row.itemBarcode ?? existingLabel.itemBarcode ?? null,
-          storeId: row.storeId ?? existingLabel.storeId ?? null,
-          metadata: mergedMetadata
+          syncStatus: row.syncStatus ?? existingLabel.syncStatus ?? 'pendiente',
+          productCode: row.productCode,
+          productSku: row.productSku ?? existingLabel.productSku ?? null,
+          itemTitle: row.itemTitle ?? existingLabel.itemTitle ?? null,
+          promotionText: row.promotionText ?? existingLabel.promotionText ?? null,
+          barCode: row.barCode ?? existingLabel.barCode ?? null,
+          originalPrice: row.originalPrice ?? existingLabel.originalPrice ?? null,
+          price: row.price ?? existingLabel.price ?? null,
+          unitName: row.unitName ?? existingLabel.unitName ?? null,
+          attrCategory: row.attrCategory ?? existingLabel.attrCategory ?? null,
+          attrName: row.attrName ?? existingLabel.attrName ?? null,
+          custFeature1: row.custFeature1 ?? existingLabel.custFeature1 ?? null,
+          custFeature2: row.custFeature2 ?? existingLabel.custFeature2 ?? null,
+          zkongStoreId: row.zkongStoreId ?? existingLabel.zkongStoreId ?? null,
+          priceTagBarCode: row.priceTagBarCode ?? existingLabel.priceTagBarCode ?? null
         }));
       } else {
         imported.push(await createLabel({
           ...row,
           empresaId: row.empresaId ?? fallbackCompanyId ?? null,
-          tiendaId: row.tiendaId ?? null,
-          storeId: row.storeId ?? null
+          tiendaId: row.tiendaId ?? null
         }));
       }
     }

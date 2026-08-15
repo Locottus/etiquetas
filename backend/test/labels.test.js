@@ -7,16 +7,16 @@ test('normalizeLabelInput applies company-scoped defaults and preserves store re
   const normalized = normalizeLabelInput({
     empresaId: '11111111-1111-1111-1111-111111111111',
     tiendaId: '22222222-2222-2222-2222-222222222222',
-    codigo: 'ESL-1001',
-    storeId: 'Tienda Norte'
+    productCode: 'ESL-1001',
+    productSku: 'SKU-1001',
+    syncStatus: 'pendiente'
   });
 
   assert.equal(normalized.empresaId, '11111111-1111-1111-1111-111111111111');
   assert.equal(normalized.tiendaId, '22222222-2222-2222-2222-222222222222');
-  assert.equal(normalized.codigo, 'ESL-1001');
-  assert.equal(normalized.storeId, 'Tienda Norte');
-  assert.equal(normalized.estado, 'pendiente');
-  assert.deepEqual(normalized.metadata, {});
+  assert.equal(normalized.productCode, 'ESL-1001');
+  assert.equal(normalized.productSku, 'SKU-1001');
+  assert.equal(normalized.syncStatus, 'pendiente');
 });
 
 test('mapLabelRow exposes the company and store relations and sync metadata', () => {
@@ -27,14 +27,21 @@ test('mapLabelRow exposes the company and store relations and sync metadata', ()
     tienda_id: '22222222-2222-2222-2222-222222222222',
     tienda_nombre: 'Tienda Norte',
     tienda_codigo: 'TN-01',
-    codigo: 'ESL-1002',
-    codigo_zkong: 'ZK-1002',
-    estado: 'sincronizado',
-    nombre: 'Etiqueta 1002',
-    descripcion: 'Piso 2',
-    item_barcode: 'ITEM-1002',
-    store_id: 'Tienda Norte',
-    metadata: { source: 'zkong' },
+    sync_status: 'sincronizado',
+    product_code: 'ZK-1002',
+    product_sku: 'ITEM-1002',
+    item_title: 'Etiqueta 1002',
+    promotion_text: 'Piso 2',
+    bar_code: 'ITEM-1002',
+    original_price: '150.00',
+    price: '149.90',
+    unit_name: 1,
+    attr_category: 'default',
+    attr_name: 'default',
+    cust_feature1: 'Fast-Price.com',
+    cust_feature2: 'Tienda Norte',
+    zkong_store_id: '1760015968050',
+    price_tag_bar_code: '816753723',
     fecha_creacion: '2026-08-11T00:00:00.000Z',
     fecha_actualizacion: '2026-08-11T00:05:00.000Z',
     fecha_sincronizacion: '2026-08-11T00:05:00.000Z'
@@ -45,33 +52,28 @@ test('mapLabelRow exposes the company and store relations and sync metadata', ()
   assert.equal(mapped.tiendaId, '22222222-2222-2222-2222-222222222222');
   assert.equal(mapped.tiendaNombre, 'Tienda Norte');
   assert.equal(mapped.tiendaCodigo, 'TN-01');
-  assert.equal(mapped.estado, 'sincronizado');
-  assert.equal(mapped.metadata.source, 'zkong');
+  assert.equal(mapped.syncStatus, 'sincronizado');
+  assert.equal(mapped.productCode, 'ZK-1002');
+  assert.equal(mapped.productSku, 'ITEM-1002');
+  assert.equal(mapped.price, '149.90');
 });
 
 test('normalizeLabelPatchInput updates only provided fields for partial updates', () => {
-  const normalized = normalizeLabelPatchInput({ precio: '149.90' });
+  const normalized = normalizeLabelPatchInput({ price: '149.90', productCode: '816753723', syncStatus: 'sincronizado' });
 
-  assert.deepEqual(normalized, {
-    metadata: {
-      precio: '149.90'
-    }
-  });
+  assert.equal(normalized.price, '149.90');
+  assert.equal(normalized.productCode, '816753723');
+  assert.equal(normalized.syncStatus, 'sincronizado');
 });
 
-test('normalizeLabelPatchInput preserves explicit label identifiers when provided', () => {
+test('normalizeLabelPatchInput preserves explicit canonical fields when provided', () => {
   const normalized = normalizeLabelPatchInput({
-    codigo: '816753723',
-    codigoZkong: '816753723',
-    itemBarcode: '816753723',
-    storeId: 'general',
-    descripcion: 'Texto'
+    productSku: '816753723',
+    barCode: '816753723',
+    promotionText: 'Texto'
   });
 
-  assert.equal(normalized.codigo, '816753723');
-  assert.equal(normalized.codigoZkong, '816753723');
-  assert.equal(normalized.itemBarcode, '816753723');
-  assert.equal(normalized.storeId, 'general');
-  assert.equal(normalized.descripcion, 'Texto');
-  assert.equal(normalized.metadata.descripcion, 'Texto');
+  assert.equal(normalized.productSku, '816753723');
+  assert.equal(normalized.barCode, '816753723');
+  assert.equal(normalized.promotionText, 'Texto');
 });

@@ -21,9 +21,9 @@ describe('LabelsService', () => {
 
   it('should create a label via POST', async () => {
     const payload = {
-      codigo: 'FP-202',
-      nombre: 'Nueva etiqueta',
-      estado: 'pendiente' as const
+      productCode: 'FP-202',
+      itemTitle: 'Nueva etiqueta',
+      syncStatus: 'pendiente' as const
     };
 
     const response = {
@@ -32,14 +32,24 @@ describe('LabelsService', () => {
         id: '1',
         empresaId: null,
         empresaNombre: null,
-        codigo: 'FP-202',
-        codigoZkong: null,
-        nombre: 'Nueva etiqueta',
-        descripcion: null,
-        estado: 'pendiente',
-        itemBarcode: null,
-        storeId: null,
-        metadata: {},
+        tiendaId: null,
+        tiendaNombre: null,
+        tiendaCodigo: null,
+        syncStatus: 'pendiente',
+        productCode: 'FP-202',
+        productSku: null,
+        itemTitle: 'Nueva etiqueta',
+        promotionText: null,
+        barCode: null,
+        originalPrice: null,
+        price: null,
+        unitName: null,
+        attrCategory: null,
+        attrName: null,
+        custFeature1: null,
+        custFeature2: null,
+        zkongStoreId: null,
+        priceTagBarCode: null,
         fechaCreacion: '2024-01-01',
         fechaActualizacion: '2024-01-01',
         fechaSincronizacion: null

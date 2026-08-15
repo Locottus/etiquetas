@@ -114,6 +114,15 @@ function normalizePriceForZkong(value, fallbackValue = '1') {
   return String(Math.max(1, Math.round(numeric)));
 }
 
+function isAlreadyBoundError(error) {
+  const message = String(error?.message || '').toLowerCase();
+  const providerMessage = String(error?.details?.providerMessage || '').toLowerCase();
+  const originalMessage = String(error?.details?.providerOriginalMessage || '').toLowerCase();
+  const combined = `${message} ${providerMessage} ${originalMessage}`;
+
+  return combined.includes('already exists') || combined.includes('already bound');
+}
+
 function buildFallbackBatchImportPayload(payload = {}, errorDetails = {}) {
   const itemList = Array.isArray(payload.itemList) ? payload.itemList : [];
   if (itemList.length === 0) {
@@ -233,13 +242,10 @@ async function listZkongStoresBySession(baseUrl, token, language, fetcher = null
 }
 
 async function resolvePayloadStoreId(label = {}, credentials = {}, providerPayload = {}, session = {}, fetcher = null) {
-  const metadata = label?.metadata || {};
   const loginStoreId = providerPayload?.data?.currentUser?.storeId ?? providerPayload?.currentUser?.storeId ?? null;
   const candidateValues = [
     credentials.storeId,
-    metadata.zkongStoreId,
-    metadata.storeIdNumeric,
-    label?.storeId,
+    label?.zkongStoreId,
     loginStoreId,
     process.env.ZKONG_STORE_ID
   ];
@@ -264,16 +270,15 @@ async function resolvePayloadStoreId(label = {}, credentials = {}, providerPaylo
     };
   }
 
-  throw new Error('Unable to resolve a numeric ZKONG storeId. Configure metadata.zkongStoreId or credentials.storeId.');
+  throw new Error('Unable to resolve a numeric ZKONG storeId. Configure label.zkongStoreId or credentials.storeId.');
 }
 
 function buildOptionalBindingPayload(label = {}, defaultStoreId = null) {
-  const metadata = label?.metadata || {};
   const priceTagCode = asStringOrNull(
-    metadata.priceTagBarCode || metadata.eslBarcode || label?.priceTagBarCode || label?.eslBarcode || null
+    label?.priceTagBarCode || null
   );
-  const itemBarCode = asStringOrNull(label?.itemBarcode || label?.codigo || null);
-  const storeIdValue = metadata.zkongStoreId || metadata.storeIdNumeric || metadata.storeId || defaultStoreId;
+  const itemBarCode = asStringOrNull(label?.barCode || label?.productSku || label?.productCode || null);
+  const storeIdValue = label?.zkongStoreId || defaultStoreId;
   const numericStoreId = toNumericStringOrNull(storeIdValue);
 
   if (!priceTagCode || !itemBarCode || !numericStoreId) {
@@ -393,7 +398,14 @@ async function syncLabelToZkong(label = {}, credentials = {}, fetcher = null, au
     validateZkongSuccess(bindResponse, 'ZKONG bind item and price tag');
     result.bind = bindResponse;
   } catch (error) {
-    result.warnings.push(`Bind step failed: ${error.message}`);
+    if (isAlreadyBoundError(error)) {
+      result.bind = {
+        success: true,
+        message: 'Bind already exists'
+      };
+    } else {
+      result.warnings.push(`Bind step failed: ${error.message}`);
+    }
   }
 
   try {
@@ -415,30 +427,30 @@ async function syncLabelToZkong(label = {}, credentials = {}, fetcher = null, au
 }
 
 function buildZkongSyncPayload(label = {}, tenant = {}, options = {}) {
-  const empresaNombre = label?.metadata?.empresaNombre || label?.empresaNombre || 'Fast-Price.com';
-  const tiendaNombre = label?.storeId || label?.metadata?.storeName || 'general';
+  const empresaNombre = label?.empresaNombre || label?.custFeature1 || 'Fast-Price.com';
+  const tiendaNombre = label?.tiendaNombre || label?.custFeature2 || 'general';
   const explicitStoreId = options.storeId || null;
-  const numericStoreId = toNumericStringOrNull(explicitStoreId) || toNumericStringOrNull(label?.metadata?.zkongStoreId) || toNumericStringOrNull(label?.storeId);
-  const priceValue = label?.metadata?.precio ?? label?.precio ?? label?.price ?? '0';
-  const descriptionValue = label?.descripcion ?? label?.metadata?.descripcion ?? label?.metadata?.description ?? label?.metadata?.promotionText ?? label?.nombre ?? 'Etiqueta ESL';
-  const itemBarcode = asStringOrNull(label?.itemBarcode || label?.metadata?.barCode || label?.codigo || '') || '';
-  const productCode = asStringOrNull(label?.codigoZkong || label?.metadata?.productCode || label?.codigo || label?.itemBarcode || '') || '';
-  const productSku = asStringOrNull(label?.metadata?.productSku || label?.itemBarcode || label?.codigo || '') || '';
-  const itemTitle = asStringOrNull(label?.metadata?.itemTitle || label?.nombre || label?.codigo || 'Etiqueta ESL') || 'Etiqueta ESL';
-  const attrCategory = asStringOrNull(label?.metadata?.attrCategory || 'default') || 'default';
-  const attrName = asStringOrNull(label?.metadata?.attrName || 'default') || 'default';
-  const custFeature1 = asStringOrNull(label?.metadata?.custFeature1 || empresaNombre) || empresaNombre;
-  const custFeature2 = asStringOrNull(label?.metadata?.custFeature2 || tiendaNombre) || tiendaNombre;
+  const numericStoreId = toNumericStringOrNull(explicitStoreId) || toNumericStringOrNull(label?.zkongStoreId);
+  const priceValue = label?.price ?? label?.originalPrice ?? '0';
+  const descriptionValue = label?.promotionText ?? label?.itemTitle ?? 'Etiqueta ESL';
+  const itemBarcode = asStringOrNull(label?.barCode || label?.productSku || label?.productCode || '') || '';
+  const productCode = asStringOrNull(label?.productCode || label?.productSku || '') || '';
+  const productSku = asStringOrNull(label?.productSku || label?.barCode || label?.productCode || '') || '';
+  const itemTitle = asStringOrNull(label?.itemTitle || label?.productCode || 'Etiqueta ESL') || 'Etiqueta ESL';
+  const attrCategory = asStringOrNull(label?.attrCategory || 'default') || 'default';
+  const attrName = asStringOrNull(label?.attrName || 'default') || 'default';
+  const custFeature1 = asStringOrNull(label?.custFeature1 || empresaNombre) || empresaNombre;
+  const custFeature2 = asStringOrNull(label?.custFeature2 || tiendaNombre) || tiendaNombre;
 
   if (!numericStoreId) {
-    throw new Error('ZKONG storeId must be numeric. Configure metadata.zkongStoreId or credentials.storeId.');
+    throw new Error('ZKONG storeId must be numeric. Configure label.zkongStoreId or credentials.storeId.');
   }
 
   return {
     agencyId: tenant.agencyId || process.env.ZKONG_AGENCY_ID || 'default',
     merchantId: tenant.merchantId || process.env.ZKONG_MERCHANT_ID || 'default',
     storeId: Number(numericStoreId),
-    unitName: Number(label?.metadata?.unitName ?? 1),
+    unitName: Number(label?.unitName ?? 1),
     itemList: [
       {
         attrCategory,

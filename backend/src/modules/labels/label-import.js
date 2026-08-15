@@ -23,27 +23,23 @@ function firstValue(row = {}, keys = []) {
 }
 
 const EXCEL_ALIASES = {
-  codigo: ['codigo', 'code', 'etiqueta'],
-  codigoZkong: ['codigoZkong', 'zkongCode'],
-  nombre: ['nombre', 'name'],
-  descripcion: ['descripcion', 'description'],
-  estado: ['estado', 'status'],
-  itemBarcode: ['itemBarcode', 'sku', 'barcode', 'item_barcode', 'barCode'],
+  productCode: ['productCode', 'code', 'etiqueta'],
+  productSku: ['productSku', 'sku', 'barCode'],
+  itemTitle: ['itemTitle', 'name'],
+  promotionText: ['promotionText', 'description'],
+  syncStatus: ['syncStatus', 'status'],
+  barCode: ['barCode', 'barcode'],
   empresa: ['empresa', 'company', 'empresanombre'],
   tienda: ['tienda', 'store', 'tiendaNombre', 'storeName'],
-  precio: ['precio', 'price', 'originalPrice'],
+  price: ['price', 'originalPrice'],
+  originalPrice: ['originalPrice', 'price'],
   zkongStoreId: ['zkongStoreId', 'storeIdZkong', 'storeId'],
   priceTagBarCode: ['priceTagBarCode', 'eslBarcode', 'priceTagCode'],
   unitName: ['unitName', 'unit'],
   attrCategory: ['attrCategory'],
   attrName: ['attrName'],
   custFeature1: ['custFeature1'],
-  custFeature2: ['custFeature2'],
-  itemTitle: ['itemTitle'],
-  productCode: ['productCode'],
-  productSku: ['productSku'],
-  promotionText: ['promotionText'],
-  barCode: ['barCode']
+  custFeature2: ['custFeature2']
 };
 
 function toNumberOrNull(value) {
@@ -73,20 +69,16 @@ function normalizeImportedLabelRows(rows = [], companies = [], stores = [], fall
   }
 
   return (rows || []).map((row) => {
-    const codigo = asTextOrNull(firstValue(row, EXCEL_ALIASES.codigo)) || '';
-    const productCode = asTextOrNull(firstValue(row, EXCEL_ALIASES.productCode));
-    const codigoZkong = asTextOrNull(firstValue(row, EXCEL_ALIASES.codigoZkong)) || productCode;
+    const productCode = asTextOrNull(firstValue(row, EXCEL_ALIASES.productCode)) || '';
     const itemTitle = asTextOrNull(firstValue(row, EXCEL_ALIASES.itemTitle));
     const promotionText = asTextOrNull(firstValue(row, EXCEL_ALIASES.promotionText));
-    const nombre = asTextOrNull(firstValue(row, EXCEL_ALIASES.nombre)) || itemTitle;
-    const descripcion = asTextOrNull(firstValue(row, EXCEL_ALIASES.descripcion)) || promotionText;
-    const estado = asTextOrNull(firstValue(row, EXCEL_ALIASES.estado))?.toLowerCase() || 'pendiente';
+    const syncStatus = asTextOrNull(firstValue(row, EXCEL_ALIASES.syncStatus))?.toLowerCase() || 'pendiente';
     const barCode = asTextOrNull(firstValue(row, EXCEL_ALIASES.barCode));
-    const itemBarcode = asTextOrNull(firstValue(row, EXCEL_ALIASES.itemBarcode)) || barCode;
-    const productSku = asTextOrNull(firstValue(row, EXCEL_ALIASES.productSku)) || itemBarcode;
+    const productSku = asTextOrNull(firstValue(row, EXCEL_ALIASES.productSku)) || barCode;
     const empresaName = asTextOrNull(firstValue(row, EXCEL_ALIASES.empresa)) || '';
     const tiendaName = asTextOrNull(firstValue(row, EXCEL_ALIASES.tienda)) || '';
-    const precio = asTextOrNull(firstValue(row, EXCEL_ALIASES.precio));
+    const originalPrice = asTextOrNull(firstValue(row, EXCEL_ALIASES.originalPrice));
+    const price = asTextOrNull(firstValue(row, EXCEL_ALIASES.price)) || originalPrice;
     const zkongStoreId = asTextOrNull(firstValue(row, EXCEL_ALIASES.zkongStoreId));
     const priceTagBarCode = asTextOrNull(firstValue(row, EXCEL_ALIASES.priceTagBarCode));
     const unitName = toNumberOrNull(firstValue(row, EXCEL_ALIASES.unitName));
@@ -98,7 +90,6 @@ function normalizeImportedLabelRows(rows = [], companies = [], stores = [], fall
     const resolvedCompanyId = companyLookup.get(empresaName.toLowerCase()) || fallbackCompanyId || null;
 
     let resolvedStoreId = null;
-    let resolvedStoreName = tiendaName || null;
 
     if (tiendaName && resolvedCompanyId) {
       const storeCandidates = storesByCompany.get(resolvedCompanyId) || [];
@@ -111,41 +102,29 @@ function normalizeImportedLabelRows(rows = [], companies = [], stores = [], fall
 
       if (matchedStore) {
         resolvedStoreId = matchedStore.id;
-        resolvedStoreName = matchedStore.nombre || tiendaName;
       }
     }
 
     return {
-      codigo,
-      codigoZkong,
-      nombre,
-      descripcion,
-      precio,
-      estado,
-      itemBarcode,
       empresaId: resolvedCompanyId,
       tiendaId: resolvedStoreId,
-      storeId: resolvedStoreName,
-      metadata: {
-        importedFrom: 'excel',
-        sourceRow: codigo || null,
-        precio,
-        descripcion,
-        zkongStoreId,
-        priceTagBarCode,
-        unitName,
-        attrCategory,
-        attrName,
-        custFeature1,
-        custFeature2,
-        itemTitle: itemTitle || nombre,
-        productCode: productCode || codigoZkong || codigo,
-        productSku,
-        promotionText: promotionText || descripcion,
-        barCode: barCode || itemBarcode
-      }
+      syncStatus,
+      productCode,
+      productSku,
+      itemTitle,
+      promotionText,
+      barCode,
+      originalPrice,
+      price,
+      unitName,
+      attrCategory,
+      attrName,
+      custFeature1,
+      custFeature2,
+      zkongStoreId,
+      priceTagBarCode
     };
-  }).filter((row) => row.codigo);
+  }).filter((row) => row.productCode);
 }
 
 async function importLabelsFromRows(rows, companies, stores, fallbackCompanyId, createLabelFn) {

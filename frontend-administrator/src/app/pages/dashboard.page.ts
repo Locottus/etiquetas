@@ -90,22 +90,22 @@ export class DashboardPageComponent implements OnInit {
   async ngOnInit(): Promise<void> {
     const labels = await this.labelsService.list();
     this.totalLabels.set(labels.length);
-    this.synchronizedLabels.set(labels.filter((label) => label.estado === 'sincronizado').length);
-    this.pendingLabels.set(labels.filter((label) => label.estado === 'pendiente').length);
+    this.synchronizedLabels.set(labels.filter((label) => label.syncStatus === 'sincronizado').length);
+    this.pendingLabels.set(labels.filter((label) => label.syncStatus === 'pendiente').length);
 
-    const storeSet = new Set(labels.map((label) => label.storeId || 'Sin tienda').filter(Boolean));
+    const storeSet = new Set(labels.map((label) => label.tiendaNombre || 'Sin tienda').filter(Boolean));
     this.storesCount.set(storeSet.size);
 
     const summary = new Map<string, { company: string; store: string; status: string; count: number }>();
     labels.forEach((label) => {
       const company = label.empresaNombre || 'Sin empresa';
-      const store = label.storeId || 'Sin tienda';
-      const key = `${company}::${store}::${label.estado}`;
+      const store = label.tiendaNombre || 'Sin tienda';
+      const key = `${company}::${store}::${label.syncStatus}`;
       const current = summary.get(key);
       if (current) {
         current.count += 1;
       } else {
-        summary.set(key, { company, store, status: label.estado, count: 1 });
+        summary.set(key, { company, store, status: label.syncStatus, count: 1 });
       }
     });
 

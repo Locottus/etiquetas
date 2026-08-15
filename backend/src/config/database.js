@@ -115,6 +115,132 @@ async function initializeDatabase() {
     `);
 
     await query(`
+      ALTER TABLE etiqueta
+      ADD COLUMN IF NOT EXISTS sync_status VARCHAR(50)
+    `);
+
+    await query(`
+      ALTER TABLE etiqueta
+      ADD COLUMN IF NOT EXISTS product_code VARCHAR(120)
+    `);
+
+    await query(`
+      ALTER TABLE etiqueta
+      ADD COLUMN IF NOT EXISTS product_sku VARCHAR(120)
+    `);
+
+    await query(`
+      ALTER TABLE etiqueta
+      ADD COLUMN IF NOT EXISTS item_title VARCHAR(255)
+    `);
+
+    await query(`
+      ALTER TABLE etiqueta
+      ADD COLUMN IF NOT EXISTS promotion_text TEXT
+    `);
+
+    await query(`
+      ALTER TABLE etiqueta
+      ADD COLUMN IF NOT EXISTS bar_code VARCHAR(120)
+    `);
+
+    await query(`
+      ALTER TABLE etiqueta
+      ADD COLUMN IF NOT EXISTS original_price VARCHAR(60)
+    `);
+
+    await query(`
+      ALTER TABLE etiqueta
+      ADD COLUMN IF NOT EXISTS price VARCHAR(60)
+    `);
+
+    await query(`
+      ALTER TABLE etiqueta
+      ADD COLUMN IF NOT EXISTS unit_name INTEGER
+    `);
+
+    await query(`
+      ALTER TABLE etiqueta
+      ADD COLUMN IF NOT EXISTS attr_category VARCHAR(120)
+    `);
+
+    await query(`
+      ALTER TABLE etiqueta
+      ADD COLUMN IF NOT EXISTS attr_name VARCHAR(120)
+    `);
+
+    await query(`
+      ALTER TABLE etiqueta
+      ADD COLUMN IF NOT EXISTS cust_feature1 VARCHAR(255)
+    `);
+
+    await query(`
+      ALTER TABLE etiqueta
+      ADD COLUMN IF NOT EXISTS cust_feature2 VARCHAR(255)
+    `);
+
+    await query(`
+      ALTER TABLE etiqueta
+      ADD COLUMN IF NOT EXISTS zkong_store_id VARCHAR(120)
+    `);
+
+    await query(`
+      ALTER TABLE etiqueta
+      ADD COLUMN IF NOT EXISTS price_tag_bar_code VARCHAR(120)
+    `);
+
+    await query(`
+      DO $$
+      BEGIN
+        IF EXISTS (
+          SELECT 1
+          FROM information_schema.columns
+          WHERE table_name = 'etiqueta' AND column_name = 'codigo'
+        ) THEN
+          UPDATE etiqueta
+          SET
+            sync_status = COALESCE(sync_status, estado, 'pendiente'),
+            product_code = COALESCE(product_code, codigo_zkong, codigo),
+            product_sku = COALESCE(product_sku, item_barcode, metadata->>'productSku'),
+            item_title = COALESCE(item_title, nombre, metadata->>'itemTitle'),
+            promotion_text = COALESCE(promotion_text, descripcion, metadata->>'promotionText'),
+            bar_code = COALESCE(bar_code, metadata->>'barCode', item_barcode),
+            original_price = COALESCE(original_price, price, metadata->>'precio'),
+            price = COALESCE(price, original_price, metadata->>'precio'),
+            unit_name = COALESCE(
+              unit_name,
+              CASE
+                WHEN COALESCE(metadata->>'unitName', '') ~ '^\\d+$' THEN (metadata->>'unitName')::INTEGER
+                ELSE NULL
+              END
+            ),
+            attr_category = COALESCE(attr_category, metadata->>'attrCategory'),
+            attr_name = COALESCE(attr_name, metadata->>'attrName'),
+            cust_feature1 = COALESCE(cust_feature1, metadata->>'custFeature1'),
+            cust_feature2 = COALESCE(cust_feature2, metadata->>'custFeature2'),
+            zkong_store_id = COALESCE(zkong_store_id, metadata->>'zkongStoreId'),
+            price_tag_bar_code = COALESCE(price_tag_bar_code, metadata->>'priceTagBarCode')
+          WHERE
+            sync_status IS NULL OR
+            product_code IS NULL OR
+            product_sku IS NULL OR
+            item_title IS NULL OR
+            promotion_text IS NULL OR
+            bar_code IS NULL OR
+            original_price IS NULL OR
+            price IS NULL OR
+            unit_name IS NULL OR
+            attr_category IS NULL OR
+            attr_name IS NULL OR
+            cust_feature1 IS NULL OR
+            cust_feature2 IS NULL OR
+            zkong_store_id IS NULL OR
+            price_tag_bar_code IS NULL;
+        END IF;
+      END $$;
+    `);
+
+    await query(`
       DO $$
       BEGIN
         IF NOT EXISTS (
@@ -158,7 +284,11 @@ async function initializeDatabase() {
     `);
 
     await query(`
-      CREATE UNIQUE INDEX IF NOT EXISTS idx_etiqueta_empresa_codigo ON etiqueta(empresa_id, codigo)
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_etiqueta_empresa_product_code ON etiqueta(empresa_id, product_code)
+    `);
+
+    await query(`
+      DROP INDEX IF EXISTS idx_etiqueta_empresa_codigo
     `);
 
     await query(`
@@ -171,6 +301,18 @@ async function initializeDatabase() {
 
     await query(`
       CREATE INDEX IF NOT EXISTS idx_departamento_empresa_id ON departamento(empresa_id)
+    `);
+
+    await query(`
+      ALTER TABLE etiqueta
+      DROP COLUMN IF EXISTS codigo,
+      DROP COLUMN IF EXISTS codigo_zkong,
+      DROP COLUMN IF EXISTS nombre,
+      DROP COLUMN IF EXISTS descripcion,
+      DROP COLUMN IF EXISTS estado,
+      DROP COLUMN IF EXISTS item_barcode,
+      DROP COLUMN IF EXISTS store_id,
+      DROP COLUMN IF EXISTS metadata
     `);
   } catch (error) {
     if (process.env.AUTH_LOCAL_FALLBACK === 'true') {

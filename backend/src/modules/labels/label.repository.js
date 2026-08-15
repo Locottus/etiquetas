@@ -18,14 +18,21 @@ async function findAllLabels(empresaId = null) {
       l.tienda_id,
       t.nombre AS tienda_nombre,
       t.codigo AS tienda_codigo,
-      l.codigo,
-      l.codigo_zkong,
-      l.nombre,
-      l.descripcion,
-      l.estado,
-      l.item_barcode,
-      l.store_id,
-      l.metadata,
+      l.sync_status,
+      l.product_code,
+      l.product_sku,
+      l.item_title,
+      l.promotion_text,
+      l.bar_code,
+      l.original_price,
+      l.price,
+      l.unit_name,
+      l.attr_category,
+      l.attr_name,
+      l.cust_feature1,
+      l.cust_feature2,
+      l.zkong_store_id,
+      l.price_tag_bar_code,
       l.fecha_creacion,
       l.fecha_actualizacion,
       l.fecha_sincronizacion
@@ -52,14 +59,21 @@ async function findLabelsByIds(ids = []) {
       l.tienda_id,
       t.nombre AS tienda_nombre,
       t.codigo AS tienda_codigo,
-      l.codigo,
-      l.codigo_zkong,
-      l.nombre,
-      l.descripcion,
-      l.estado,
-      l.item_barcode,
-      l.store_id,
-      l.metadata,
+      l.sync_status,
+      l.product_code,
+      l.product_sku,
+      l.item_title,
+      l.promotion_text,
+      l.bar_code,
+      l.original_price,
+      l.price,
+      l.unit_name,
+      l.attr_category,
+      l.attr_name,
+      l.cust_feature1,
+      l.cust_feature2,
+      l.zkong_store_id,
+      l.price_tag_bar_code,
       l.fecha_creacion,
       l.fecha_actualizacion,
       l.fecha_sincronizacion
@@ -86,21 +100,28 @@ async function findLabelsByCodes(codes = []) {
       l.tienda_id,
       t.nombre AS tienda_nombre,
       t.codigo AS tienda_codigo,
-      l.codigo,
-      l.codigo_zkong,
-      l.nombre,
-      l.descripcion,
-      l.estado,
-      l.item_barcode,
-      l.store_id,
-      l.metadata,
+      l.sync_status,
+      l.product_code,
+      l.product_sku,
+      l.item_title,
+      l.promotion_text,
+      l.bar_code,
+      l.original_price,
+      l.price,
+      l.unit_name,
+      l.attr_category,
+      l.attr_name,
+      l.cust_feature1,
+      l.cust_feature2,
+      l.zkong_store_id,
+      l.price_tag_bar_code,
       l.fecha_creacion,
       l.fecha_actualizacion,
       l.fecha_sincronizacion
     FROM etiqueta l
     LEFT JOIN empresa e ON e.id = l.empresa_id
     LEFT JOIN tienda t ON t.id = l.tienda_id
-    WHERE l.codigo = ANY($1::text[])
+    WHERE l.product_code = ANY($1::text[])
     ORDER BY l.fecha_creacion DESC
   `, [codes]);
 
@@ -116,14 +137,21 @@ async function findLabelById(id) {
       l.tienda_id,
       t.nombre AS tienda_nombre,
       t.codigo AS tienda_codigo,
-      l.codigo,
-      l.codigo_zkong,
-      l.nombre,
-      l.descripcion,
-      l.estado,
-      l.item_barcode,
-      l.store_id,
-      l.metadata,
+      l.sync_status,
+      l.product_code,
+      l.product_sku,
+      l.item_title,
+      l.promotion_text,
+      l.bar_code,
+      l.original_price,
+      l.price,
+      l.unit_name,
+      l.attr_category,
+      l.attr_name,
+      l.cust_feature1,
+      l.cust_feature2,
+      l.zkong_store_id,
+      l.price_tag_bar_code,
       l.fecha_creacion,
       l.fecha_actualizacion,
       l.fecha_sincronizacion
@@ -144,31 +172,45 @@ async function createLabelRecord(data) {
       id,
       empresa_id,
       tienda_id,
-      codigo,
-      codigo_zkong,
-      nombre,
-      descripcion,
-      estado,
-      item_barcode,
-      store_id,
-      metadata,
+      sync_status,
+      product_code,
+      product_sku,
+      item_title,
+      promotion_text,
+      bar_code,
+      original_price,
+      price,
+      unit_name,
+      attr_category,
+      attr_name,
+      cust_feature1,
+      cust_feature2,
+      zkong_store_id,
+      price_tag_bar_code,
       fecha_creacion,
       fecha_actualizacion
     )
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW(), NOW())
-    RETURNING id, empresa_id, tienda_id, codigo, codigo_zkong, nombre, descripcion, estado, item_barcode, store_id, metadata, fecha_creacion, fecha_actualizacion, fecha_sincronizacion
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, NOW(), NOW())
+    RETURNING id, empresa_id, tienda_id, sync_status, product_code, product_sku, item_title, promotion_text, bar_code, original_price, price, unit_name, attr_category, attr_name, cust_feature1, cust_feature2, zkong_store_id, price_tag_bar_code, fecha_creacion, fecha_actualizacion, fecha_sincronizacion
   `, [
     id,
     data.empresaId,
     data.tiendaId ?? null,
-    data.codigo,
-    data.codigoZkong ?? null,
-    data.nombre ?? null,
-    data.descripcion ?? null,
-    data.estado ?? 'pendiente',
-    data.itemBarcode ?? null,
-    data.storeId ?? null,
-    JSON.stringify(data.metadata ?? {})
+    data.syncStatus ?? 'pendiente',
+    data.productCode,
+    data.productSku ?? null,
+    data.itemTitle ?? null,
+    data.promotionText ?? null,
+    data.barCode ?? null,
+    data.originalPrice ?? null,
+    data.price ?? data.originalPrice ?? null,
+    data.unitName ?? null,
+    data.attrCategory ?? null,
+    data.attrName ?? null,
+    data.custFeature1 ?? null,
+    data.custFeature2 ?? null,
+    data.zkongStoreId ?? null,
+    data.priceTagBarCode ?? null
   ]);
 
   return result.rows[0];
@@ -189,44 +231,79 @@ async function updateLabelRecord(id, data) {
     values.push(data.tiendaId ?? null);
   }
 
-  if (data.codigo !== undefined) {
-    fields.push(`codigo = $${index++}`);
-    values.push(data.codigo);
+  if (data.syncStatus !== undefined) {
+    fields.push(`sync_status = $${index++}`);
+    values.push(data.syncStatus ?? null);
   }
 
-  if (data.codigoZkong !== undefined) {
-    fields.push(`codigo_zkong = $${index++}`);
-    values.push(data.codigoZkong ?? null);
+  if (data.productCode !== undefined) {
+    fields.push(`product_code = $${index++}`);
+    values.push(data.productCode ?? null);
   }
 
-  if (data.nombre !== undefined) {
-    fields.push(`nombre = $${index++}`);
-    values.push(data.nombre ?? null);
+  if (data.productSku !== undefined) {
+    fields.push(`product_sku = $${index++}`);
+    values.push(data.productSku ?? null);
   }
 
-  if (data.descripcion !== undefined) {
-    fields.push(`descripcion = $${index++}`);
-    values.push(data.descripcion ?? null);
+  if (data.itemTitle !== undefined) {
+    fields.push(`item_title = $${index++}`);
+    values.push(data.itemTitle ?? null);
   }
 
-  if (data.estado !== undefined) {
-    fields.push(`estado = $${index++}`);
-    values.push(data.estado);
+  if (data.promotionText !== undefined) {
+    fields.push(`promotion_text = $${index++}`);
+    values.push(data.promotionText ?? null);
   }
 
-  if (data.itemBarcode !== undefined) {
-    fields.push(`item_barcode = $${index++}`);
-    values.push(data.itemBarcode ?? null);
+  if (data.barCode !== undefined) {
+    fields.push(`bar_code = $${index++}`);
+    values.push(data.barCode ?? null);
   }
 
-  if (data.storeId !== undefined) {
-    fields.push(`store_id = $${index++}`);
-    values.push(data.storeId ?? null);
+  if (data.originalPrice !== undefined) {
+    fields.push(`original_price = $${index++}`);
+    values.push(data.originalPrice ?? null);
   }
 
-  if (data.metadata !== undefined) {
-    fields.push(`metadata = $${index++}`);
-    values.push(JSON.stringify(data.metadata));
+  if (data.price !== undefined) {
+    fields.push(`price = $${index++}`);
+    values.push(data.price ?? null);
+  }
+
+  if (data.unitName !== undefined) {
+    fields.push(`unit_name = $${index++}`);
+    values.push(data.unitName ?? null);
+  }
+
+  if (data.attrCategory !== undefined) {
+    fields.push(`attr_category = $${index++}`);
+    values.push(data.attrCategory ?? null);
+  }
+
+  if (data.attrName !== undefined) {
+    fields.push(`attr_name = $${index++}`);
+    values.push(data.attrName ?? null);
+  }
+
+  if (data.custFeature1 !== undefined) {
+    fields.push(`cust_feature1 = $${index++}`);
+    values.push(data.custFeature1 ?? null);
+  }
+
+  if (data.custFeature2 !== undefined) {
+    fields.push(`cust_feature2 = $${index++}`);
+    values.push(data.custFeature2 ?? null);
+  }
+
+  if (data.zkongStoreId !== undefined) {
+    fields.push(`zkong_store_id = $${index++}`);
+    values.push(data.zkongStoreId ?? null);
+  }
+
+  if (data.priceTagBarCode !== undefined) {
+    fields.push(`price_tag_bar_code = $${index++}`);
+    values.push(data.priceTagBarCode ?? null);
   }
 
   fields.push(`fecha_actualizacion = NOW()`);
@@ -240,7 +317,7 @@ async function updateLabelRecord(id, data) {
     UPDATE etiqueta
     SET ${fields.join(', ')}
     WHERE id = $${index}
-    RETURNING id, empresa_id, tienda_id, codigo, codigo_zkong, nombre, descripcion, estado, item_barcode, store_id, metadata, fecha_creacion, fecha_actualizacion, fecha_sincronizacion
+    RETURNING id, empresa_id, tienda_id, sync_status, product_code, product_sku, item_title, promotion_text, bar_code, original_price, price, unit_name, attr_category, attr_name, cust_feature1, cust_feature2, zkong_store_id, price_tag_bar_code, fecha_creacion, fecha_actualizacion, fecha_sincronizacion
   `, values);
 
   return result.rows[0] ?? null;
