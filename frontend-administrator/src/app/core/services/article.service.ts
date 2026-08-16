@@ -21,6 +21,12 @@ export interface ArticleRecord {
   attrName: string | null;
   custFeature1: string | null;
   custFeature2: string | null;
+  syncStatus: 'pendiente' | 'sincronizado' | 'error' | 'desvinculada';
+  zkongStoreId: string | null;
+  priceTagBarCode: string | null;
+  source: 'local' | 'zkong';
+  fechaSincronizacion: string | null;
+  isLocal?: boolean;
   activo: boolean;
   fechaCreacion: string;
   fechaActualizacion: string;
@@ -42,6 +48,50 @@ export class ArticleService {
     }));
 
     return response.data ?? [];
+  }
+
+  async listLiveFromZkong(empresaId: string, tiendaId?: string | null): Promise<ArticleRecord[]> {
+    const token = this.authService.getToken();
+    const params: Record<string, string> = { empresaId };
+    if (tiendaId) {
+      params['tiendaId'] = tiendaId;
+    }
+
+    const response = await firstValueFrom(this.http.get<{ success: boolean; data: ArticleRecord[] }>(`${API_BASE_URL}/articles/zkong/live`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      params
+    }));
+
+    return response.data ?? [];
+  }
+
+  async syncLocalFromZkong(empresaId: string, tiendaId?: string | null): Promise<{ processed: number; createdOrUpdated: number; skipped: number }> {
+    const token = this.authService.getToken();
+    const response = await firstValueFrom(this.http.post<{ success: boolean; data: { processed: number; createdOrUpdated: number; skipped: number } }>(`${API_BASE_URL}/articles/zkong/sync-local`, {
+      empresaId,
+      tiendaId: tiendaId ?? null
+    }, {
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined
+    }));
+
+    return response.data;
+  }
+
+  async importFromExcel(
+    empresaId: string,
+    rows: Array<Record<string, unknown>>,
+    syncToZkong = true
+  ): Promise<{ processed: number; imported: number; synced: number; failed: number; skipped: number }> {
+    const token = this.authService.getToken();
+    const response = await firstValueFrom(this.http.post<{ success: boolean; data: { processed: number; imported: number; synced: number; failed: number; skipped: number } }>(`${API_BASE_URL}/articles/import`, {
+      empresaId,
+      rows,
+      syncToZkong
+    }, {
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined
+    }));
+
+    return response.data;
   }
 
   async create(payload: ArticlePayload): Promise<ArticleRecord> {

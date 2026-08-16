@@ -3,12 +3,17 @@ const { z } = require('zod');
 
 const { authenticateJwt } = require('../../middlewares/auth.middleware');
 const { requireAdmin } = require('../../middlewares/authorization.middleware');
+const { getSetting } = require('../providers/provider-setting.service');
+const { authenticateZkongProvider, syncLabelToZkong } = require('../providers/provider.service');
 const {
   listArticulos,
   getArticulo,
   createArticulo,
   updateArticulo,
-  deactivateArticulo
+  deactivateArticulo,
+  listArticulosFromZkong,
+  syncArticulosFromZkongToLocal,
+  importArticulosFromRows
 } = require('./articulo.service');
 
 const articuloRouter = express.Router();
@@ -27,8 +32,90 @@ const articuloSchema = z.object({
   attrName: z.string().nullable().optional(),
   custFeature1: z.string().nullable().optional(),
   custFeature2: z.string().nullable().optional(),
+  syncStatus: z.enum(['pendiente', 'sincronizado', 'error', 'desvinculada']).nullable().optional(),
+  zkongStoreId: z.string().nullable().optional(),
+  priceTagBarCode: z.string().nullable().optional(),
+  source: z.string().nullable().optional(),
+  fechaSincronizacion: z.string().datetime({ offset: true }).nullable().optional(),
   activo: z.boolean().optional()
 });
+
+const zkongSyncSchema = z.object({
+  empresaId: z.string().uuid(),
+  tiendaId: z.string().uuid().nullable().optional(),
+  credentials: z.object({
+    account: z.string().optional(),
+    password: z.string().optional(),
+    baseUrl: z.string().optional(),
+    language: z.string().optional(),
+    storeId: z.string().optional(),
+    agencyId: z.string().optional(),
+    merchantId: z.string().optional()
+  }).partial().optional(),
+  size: z.number().int().min(1).max(500).optional(),
+  maxPages: z.number().int().min(1).max(100).optional()
+});
+
+const importSchema = z.object({
+  empresaId: z.string().uuid(),
+  rows: z.array(z.record(z.any())).min(1),
+  syncToZkong: z.boolean().optional(),
+  credentials: z.object({
+    account: z.string().optional(),
+    password: z.string().optional(),
+    baseUrl: z.string().optional(),
+    language: z.string().optional(),
+    storeId: z.string().optional(),
+    agencyId: z.string().optional(),
+    merchantId: z.string().optional()
+  }).partial().optional()
+});
+
+function sanitizeSettingValue(value) {
+  if (value === null || value === undefined) {
+    return null;
+  }
+
+  const text = String(value).trim();
+  return text.length > 0 ? text : null;
+}
+
+async function getStoredProviderCredentials() {
+  const [account, password, baseUrl, language] = await Promise.all([
+    getSetting('zkong.account'),
+    getSetting('zkong.password'),
+    getSetting('zkong.baseUrl'),
+    getSetting('zkong.language')
+  ]);
+
+  return {
+    account: sanitizeSettingValue(account?.value),
+    password: sanitizeSettingValue(password?.value),
+    baseUrl: sanitizeSettingValue(baseUrl?.value),
+    language: sanitizeSettingValue(language?.value)
+  };
+}
+
+async function resolveZkongCredentials(overrides = {}) {
+  const stored = await getStoredProviderCredentials();
+  const merged = {
+    account: sanitizeSettingValue(overrides?.account) || stored.account || null,
+    password: sanitizeSettingValue(overrides?.password) || stored.password || null,
+    baseUrl: sanitizeSettingValue(overrides?.baseUrl) || stored.baseUrl || null,
+    language: sanitizeSettingValue(overrides?.language) || stored.language || null,
+    agencyId: sanitizeSettingValue(overrides?.agencyId) || null,
+    merchantId: sanitizeSettingValue(overrides?.merchantId) || null,
+    storeId: sanitizeSettingValue(overrides?.storeId) || null
+  };
+
+  if (!merged.account || !merged.password) {
+    const error = new Error('ZKONG credentials are not configured. Save account/password in Settings first.');
+    error.code = 'ZKONG_CREDENTIALS_MISSING';
+    throw error;
+  }
+
+  return merged;
+}
 
 articuloRouter.get('/', authenticateJwt, async (req, res, next) => {
   try {
@@ -37,6 +124,119 @@ articuloRouter.get('/', authenticateJwt, async (req, res, next) => {
     return res.json({ success: true, data, requestId: req.requestId });
   } catch (error) {
     return next(error);
+  }
+});
+
+articuloRouter.get('/zkong/live', authenticateJwt, async (req, res) => {
+  try {
+    const empresaId = typeof req.query.empresaId === 'string' ? req.query.empresaId : null;
+    const tiendaId = typeof req.query.tiendaId === 'string' ? req.query.tiendaId : null;
+    const size = req.query.size !== undefined ? Number(req.query.size) : undefined;
+    const maxPages = req.query.maxPages !== undefined ? Number(req.query.maxPages) : undefined;
+
+    if (!empresaId) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'VALIDATION_ERROR', message: 'empresaId is required' },
+        requestId: req.requestId
+      });
+    }
+
+    const credentials = await resolveZkongCredentials({});
+    const data = await listArticulosFromZkong({
+      empresaId,
+      tiendaId,
+      credentials,
+      size,
+      maxPages,
+      authFn: async (innerCredentials) => authenticateZkongProvider(innerCredentials)
+    });
+
+    return res.json({ success: true, data, requestId: req.requestId });
+  } catch (error) {
+    const statusCode = error?.code === 'ZKONG_CREDENTIALS_MISSING' ? 400 : 502;
+    return res.status(statusCode).json({
+      success: false,
+      error: {
+        code: error?.code || 'ARTICLES_ZKONG_LIVE_FAILED',
+        message: error?.message || 'Unable to load live items from ZKONG'
+      },
+      requestId: req.requestId
+    });
+  }
+});
+
+articuloRouter.post('/zkong/sync-local', authenticateJwt, requireAdmin, async (req, res) => {
+  const parsed = zkongSyncSchema.safeParse(req.body || {});
+  if (!parsed.success) {
+    return res.status(400).json({
+      success: false,
+      error: { code: 'VALIDATION_ERROR', message: parsed.error.message },
+      requestId: req.requestId
+    });
+  }
+
+  try {
+    const credentials = await resolveZkongCredentials(parsed.data.credentials || {});
+    const result = await syncArticulosFromZkongToLocal({
+      empresaId: parsed.data.empresaId,
+      tiendaId: parsed.data.tiendaId || null,
+      credentials,
+      size: parsed.data.size,
+      maxPages: parsed.data.maxPages,
+      authFn: async (innerCredentials) => authenticateZkongProvider(innerCredentials)
+    });
+
+    return res.json({ success: true, data: result, requestId: req.requestId });
+  } catch (error) {
+    const statusCode = error?.code === 'ZKONG_CREDENTIALS_MISSING' ? 400 : 502;
+    return res.status(statusCode).json({
+      success: false,
+      error: {
+        code: error?.code || 'ARTICLES_ZKONG_SYNC_LOCAL_FAILED',
+        message: error?.message || 'Unable to sync local items from ZKONG'
+      },
+      requestId: req.requestId
+    });
+  }
+});
+
+articuloRouter.post('/import', authenticateJwt, requireAdmin, async (req, res) => {
+  const parsed = importSchema.safeParse(req.body || {});
+  if (!parsed.success) {
+    return res.status(400).json({
+      success: false,
+      error: { code: 'VALIDATION_ERROR', message: parsed.error.message },
+      requestId: req.requestId
+    });
+  }
+
+  try {
+    const shouldSync = Boolean(parsed.data.syncToZkong);
+    const credentials = shouldSync
+      ? await resolveZkongCredentials(parsed.data.credentials || {})
+      : {};
+
+    const result = await importArticulosFromRows({
+      empresaId: parsed.data.empresaId,
+      rows: parsed.data.rows,
+      syncToZkong: shouldSync,
+      credentials,
+      syncFn: async (item, innerCredentials, fetcher, innerAuthFn) => syncLabelToZkong(item, innerCredentials, fetcher, innerAuthFn),
+      authFn: async (innerCredentials) => authenticateZkongProvider(innerCredentials)
+    });
+
+    return res.status(201).json({ success: true, data: result, requestId: req.requestId });
+  } catch (error) {
+    const statusCode = error?.code === 'ZKONG_CREDENTIALS_MISSING' ? 400 : 502;
+    return res.status(statusCode).json({
+      success: false,
+      error: {
+        code: error?.code || 'ARTICLE_IMPORT_FAILED',
+        message: error?.message || 'Unable to import items'
+      },
+      requestId: req.requestId
+    });
   }
 });
 

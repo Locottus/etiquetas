@@ -380,10 +380,24 @@ async function initializeDatabase() {
         attr_name VARCHAR(120),
         cust_feature1 VARCHAR(255),
         cust_feature2 VARCHAR(255),
+        sync_status VARCHAR(50) NOT NULL DEFAULT 'pendiente',
+        zkong_store_id VARCHAR(120),
+        price_tag_bar_code VARCHAR(120),
+        source VARCHAR(40) NOT NULL DEFAULT 'local',
+        fecha_sincronizacion TIMESTAMPTZ,
         activo BOOLEAN NOT NULL DEFAULT TRUE,
         fecha_creacion TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         fecha_actualizacion TIMESTAMPTZ NOT NULL DEFAULT NOW()
       )
+    `);
+
+    await query(`
+      ALTER TABLE articulo
+      ADD COLUMN IF NOT EXISTS sync_status VARCHAR(50) NOT NULL DEFAULT 'pendiente',
+      ADD COLUMN IF NOT EXISTS zkong_store_id VARCHAR(120),
+      ADD COLUMN IF NOT EXISTS price_tag_bar_code VARCHAR(120),
+      ADD COLUMN IF NOT EXISTS source VARCHAR(40) NOT NULL DEFAULT 'local',
+      ADD COLUMN IF NOT EXISTS fecha_sincronizacion TIMESTAMPTZ
     `);
 
     await query(`

@@ -31,9 +31,10 @@ test('normalizeImportedLabelRows maps extended label fields from spreadsheet row
   assert.equal(normalized.productSku, '816753723');
   assert.equal(normalized.itemTitle, 'ZKONG 2.9 ESL-BWRY');
   assert.equal(normalized.promotionText, 'Etiqueta fisica ZKONG modelo ZKC29V');
+  assert.equal(normalized.originalPrice, '157.90');
   assert.equal(normalized.price, '157.90');
   assert.equal(normalized.syncStatus, 'pendiente');
-  assert.equal(normalized.barCode, '816753723');
+  assert.equal(normalized.barCode, null);
   assert.equal(normalized.empresaId, '11111111-1111-1111-1111-111111111111');
   assert.equal(normalized.tiendaId, null);
   assert.equal(normalized.zkongStoreId, '1760015968050');

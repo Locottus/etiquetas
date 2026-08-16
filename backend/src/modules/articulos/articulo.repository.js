@@ -27,6 +27,11 @@ async function findAllArticulos(empresaId = null) {
       a.attr_name,
       a.cust_feature1,
       a.cust_feature2,
+      a.sync_status,
+      a.zkong_store_id,
+      a.price_tag_bar_code,
+      a.source,
+      a.fecha_sincronizacion,
       a.activo,
       a.fecha_creacion,
       a.fecha_actualizacion
@@ -57,6 +62,11 @@ async function findArticuloById(id) {
       a.attr_name,
       a.cust_feature1,
       a.cust_feature2,
+      a.sync_status,
+      a.zkong_store_id,
+      a.price_tag_bar_code,
+      a.source,
+      a.fecha_sincronizacion,
       a.activo,
       a.fecha_creacion,
       a.fecha_actualizacion
@@ -99,12 +109,17 @@ async function createArticuloRecord(data) {
       attr_name,
       cust_feature1,
       cust_feature2,
+      sync_status,
+      zkong_store_id,
+      price_tag_bar_code,
+      source,
+      fecha_sincronizacion,
       activo,
       fecha_creacion,
       fecha_actualizacion
     )
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, NOW(), NOW())
-    RETURNING id, empresa_id, product_code, product_sku, item_title, promotion_text, bar_code, original_price, price, unit_name, attr_category, attr_name, cust_feature1, cust_feature2, activo, fecha_creacion, fecha_actualizacion
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, NOW(), NOW())
+    RETURNING id, empresa_id, product_code, product_sku, item_title, promotion_text, bar_code, original_price, price, unit_name, attr_category, attr_name, cust_feature1, cust_feature2, sync_status, zkong_store_id, price_tag_bar_code, source, fecha_sincronizacion, activo, fecha_creacion, fecha_actualizacion
   `, [
     id,
     data.empresaId,
@@ -120,6 +135,11 @@ async function createArticuloRecord(data) {
     data.attrName ?? null,
     data.custFeature1 ?? null,
     data.custFeature2 ?? null,
+    data.syncStatus ?? 'pendiente',
+    data.zkongStoreId ?? null,
+    data.priceTagBarCode ?? null,
+    data.source ?? 'local',
+    data.fechaSincronizacion ?? null,
     data.activo ?? true
   ]);
 
@@ -144,6 +164,11 @@ async function updateArticuloRecord(id, fields) {
   if (fields.attrName !== undefined) { cols.push(`attr_name = $${i++}`); vals.push(fields.attrName ?? null); }
   if (fields.custFeature1 !== undefined) { cols.push(`cust_feature1 = $${i++}`); vals.push(fields.custFeature1 ?? null); }
   if (fields.custFeature2 !== undefined) { cols.push(`cust_feature2 = $${i++}`); vals.push(fields.custFeature2 ?? null); }
+  if (fields.syncStatus !== undefined) { cols.push(`sync_status = $${i++}`); vals.push(fields.syncStatus ?? null); }
+  if (fields.zkongStoreId !== undefined) { cols.push(`zkong_store_id = $${i++}`); vals.push(fields.zkongStoreId ?? null); }
+  if (fields.priceTagBarCode !== undefined) { cols.push(`price_tag_bar_code = $${i++}`); vals.push(fields.priceTagBarCode ?? null); }
+  if (fields.source !== undefined) { cols.push(`source = $${i++}`); vals.push(fields.source ?? null); }
+  if (fields.fechaSincronizacion !== undefined) { cols.push(`fecha_sincronizacion = $${i++}`); vals.push(fields.fechaSincronizacion ?? null); }
   if (fields.activo !== undefined) { cols.push(`activo = $${i++}`); vals.push(fields.activo); }
 
   if (cols.length === 0) {
@@ -157,7 +182,7 @@ async function updateArticuloRecord(id, fields) {
     UPDATE articulo
     SET ${cols.join(', ')}
     WHERE id = $${i}
-    RETURNING id, empresa_id, product_code, product_sku, item_title, promotion_text, bar_code, original_price, price, unit_name, attr_category, attr_name, cust_feature1, cust_feature2, activo, fecha_creacion, fecha_actualizacion
+    RETURNING id, empresa_id, product_code, product_sku, item_title, promotion_text, bar_code, original_price, price, unit_name, attr_category, attr_name, cust_feature1, cust_feature2, sync_status, zkong_store_id, price_tag_bar_code, source, fecha_sincronizacion, activo, fecha_creacion, fecha_actualizacion
   `, vals);
 
   return result.rows[0] ?? null;

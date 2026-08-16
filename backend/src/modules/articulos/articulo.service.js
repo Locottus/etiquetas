@@ -6,6 +6,9 @@ const {
   upsertArticuloByEmpresaAndProductCode,
   deactivateArticuloRecord
 } = require('./articulo.repository');
+const { getEmpresa } = require('../empresas/empresa.service');
+const { listTiendas } = require('../tiendas/tienda.service');
+const { listZkongItems } = require('../providers/provider.service');
 
 function toNullableString(value) {
   if (value === null || value === undefined) {
@@ -31,8 +34,39 @@ function normalizeArticuloInput(data = {}) {
     attrName: toNullableString(data.attrName),
     custFeature1: toNullableString(data.custFeature1),
     custFeature2: toNullableString(data.custFeature2),
+    syncStatus: toNullableString(data.syncStatus) || 'pendiente',
+    zkongStoreId: toNullableString(data.zkongStoreId),
+    priceTagBarCode: toNullableString(data.priceTagBarCode),
+    source: toNullableString(data.source) || 'local',
+    fechaSincronizacion: data.fechaSincronizacion ?? null,
     activo: data.activo ?? true
   };
+}
+
+function normalizeArticuloPatchInput(data = {}) {
+  const normalized = {};
+
+  if (Object.prototype.hasOwnProperty.call(data, 'empresaId')) normalized.empresaId = data.empresaId ?? null;
+  if (Object.prototype.hasOwnProperty.call(data, 'productCode')) normalized.productCode = toNullableString(data.productCode);
+  if (Object.prototype.hasOwnProperty.call(data, 'productSku')) normalized.productSku = toNullableString(data.productSku);
+  if (Object.prototype.hasOwnProperty.call(data, 'itemTitle')) normalized.itemTitle = toNullableString(data.itemTitle);
+  if (Object.prototype.hasOwnProperty.call(data, 'promotionText')) normalized.promotionText = toNullableString(data.promotionText);
+  if (Object.prototype.hasOwnProperty.call(data, 'barCode')) normalized.barCode = toNullableString(data.barCode);
+  if (Object.prototype.hasOwnProperty.call(data, 'originalPrice')) normalized.originalPrice = data.originalPrice !== null && data.originalPrice !== undefined && data.originalPrice !== '' ? String(data.originalPrice) : null;
+  if (Object.prototype.hasOwnProperty.call(data, 'price')) normalized.price = data.price !== null && data.price !== undefined && data.price !== '' ? String(data.price) : null;
+  if (Object.prototype.hasOwnProperty.call(data, 'unitName')) normalized.unitName = data.unitName !== null && data.unitName !== undefined && data.unitName !== '' ? Number(data.unitName) : null;
+  if (Object.prototype.hasOwnProperty.call(data, 'attrCategory')) normalized.attrCategory = toNullableString(data.attrCategory);
+  if (Object.prototype.hasOwnProperty.call(data, 'attrName')) normalized.attrName = toNullableString(data.attrName);
+  if (Object.prototype.hasOwnProperty.call(data, 'custFeature1')) normalized.custFeature1 = toNullableString(data.custFeature1);
+  if (Object.prototype.hasOwnProperty.call(data, 'custFeature2')) normalized.custFeature2 = toNullableString(data.custFeature2);
+  if (Object.prototype.hasOwnProperty.call(data, 'syncStatus')) normalized.syncStatus = toNullableString(data.syncStatus);
+  if (Object.prototype.hasOwnProperty.call(data, 'zkongStoreId')) normalized.zkongStoreId = toNullableString(data.zkongStoreId);
+  if (Object.prototype.hasOwnProperty.call(data, 'priceTagBarCode')) normalized.priceTagBarCode = toNullableString(data.priceTagBarCode);
+  if (Object.prototype.hasOwnProperty.call(data, 'source')) normalized.source = toNullableString(data.source);
+  if (Object.prototype.hasOwnProperty.call(data, 'fechaSincronizacion')) normalized.fechaSincronizacion = data.fechaSincronizacion ?? null;
+  if (Object.prototype.hasOwnProperty.call(data, 'activo')) normalized.activo = Boolean(data.activo);
+
+  return normalized;
 }
 
 function mapArticulo(row) {
@@ -52,6 +86,11 @@ function mapArticulo(row) {
     attrName: row.attr_name ?? null,
     custFeature1: row.cust_feature1 ?? null,
     custFeature2: row.cust_feature2 ?? null,
+    syncStatus: row.sync_status ?? 'pendiente',
+    zkongStoreId: row.zkong_store_id ?? null,
+    priceTagBarCode: row.price_tag_bar_code ?? null,
+    source: row.source ?? 'local',
+    fechaSincronizacion: row.fecha_sincronizacion ?? null,
     activo: row.activo,
     fechaCreacion: row.fecha_creacion,
     fechaActualizacion: row.fecha_actualizacion
@@ -83,7 +122,7 @@ async function createArticulo(data) {
 }
 
 async function updateArticulo(id, data) {
-  const normalized = normalizeArticuloInput(data);
+  const normalized = normalizeArticuloPatchInput(data);
   const row = await updateArticuloRecord(id, normalized);
   return row ? mapArticulo(row) : null;
 }
@@ -103,13 +142,304 @@ async function upsertArticuloFromLabel(data) {
   return row ? mapArticulo(row) : null;
 }
 
+function toNumericText(value) {
+  const text = toNullableString(value);
+  return text && /^\d+$/.test(text) ? text : null;
+}
+
+function buildItemFromZkong(item = {}, context = {}) {
+  const productCode = toNullableString(item.productCode || item.barCode || item.productSku);
+  if (!productCode) {
+    return null;
+  }
+
+  return {
+    empresaId: context.empresaId,
+    productCode,
+    productSku: toNullableString(item.productSku || item.barCode || productCode),
+    itemTitle: toNullableString(item.itemTitle || productCode),
+    promotionText: toNullableString(item.promotionText),
+    barCode: toNullableString(item.barCode || item.productSku || productCode),
+    originalPrice: item.originalPrice !== null && item.originalPrice !== undefined ? String(item.originalPrice) : null,
+    price: item.price !== null && item.price !== undefined ? String(item.price) : null,
+    unitName: item.unitName !== null && item.unitName !== undefined && item.unitName !== '' ? Number(item.unitName) : null,
+    attrCategory: toNullableString(item.attrCategory),
+    attrName: toNullableString(item.attrName),
+    custFeature1: toNullableString(item.custFeature1 || context.empresaNombre),
+    custFeature2: toNullableString(item.custFeature2 || context.tiendaNombre),
+    syncStatus: 'sincronizado',
+    zkongStoreId: toNullableString(context.zkongStoreId),
+    priceTagBarCode: toNullableString(item.priceTagBarCode || item.priceTagCode),
+    source: 'zkong',
+    fechaSincronizacion: new Date().toISOString(),
+    activo: true
+  };
+}
+
+async function resolveZkongStoresByEmpresa(empresaId, tiendaId = null) {
+  const stores = await listTiendas(empresaId);
+  const scopedStores = tiendaId ? stores.filter((store) => store.id === tiendaId) : stores;
+  const zkongStores = scopedStores.filter((store) => Boolean(toNumericText(store.zkongStoreId)));
+
+  if (zkongStores.length === 0) {
+    throw new Error('No local stores with numeric zkongStoreId were found for this company context.');
+  }
+
+  return zkongStores;
+}
+
+async function listArticulosFromZkong(options = {}) {
+  const empresaId = options?.empresaId || null;
+  const tiendaId = options?.tiendaId || null;
+
+  if (!empresaId) {
+    throw new Error('empresaId is required');
+  }
+
+  const empresa = await getEmpresa(empresaId);
+  if (!empresa) {
+    throw new Error('Store(company) not found');
+  }
+
+  const stores = await resolveZkongStoresByEmpresa(empresaId, tiendaId);
+  const merged = new Map();
+
+  for (const store of stores) {
+    const remoteItems = await listZkongItems(options?.credentials || {}, {
+      storeId: String(store.zkongStoreId),
+      size: options?.size,
+      maxPages: options?.maxPages
+    }, null, options?.authFn || null);
+
+    for (const item of remoteItems) {
+      const normalized = buildItemFromZkong(item, {
+        empresaId,
+        empresaNombre: empresa.nombre,
+        tiendaNombre: store.nombre,
+        zkongStoreId: store.zkongStoreId
+      });
+
+      if (!normalized) {
+        continue;
+      }
+
+      merged.set(normalized.productCode, {
+        id: `zkong:${empresaId}:${normalized.productCode}`,
+        empresaId,
+        empresaNombre: empresa.nombre,
+        ...normalized,
+        isLocal: false
+      });
+    }
+  }
+
+  return Array.from(merged.values());
+}
+
+async function syncArticulosFromZkongToLocal(options = {}) {
+  const empresaId = options?.empresaId || null;
+  const tiendaId = options?.tiendaId || null;
+
+  if (!empresaId) {
+    throw new Error('empresaId is required');
+  }
+
+  const empresa = await getEmpresa(empresaId);
+  if (!empresa) {
+    throw new Error('Store(company) not found');
+  }
+
+  const stores = await resolveZkongStoresByEmpresa(empresaId, tiendaId);
+  const synced = [];
+  let skipped = 0;
+
+  for (const store of stores) {
+    const remoteItems = await listZkongItems(options?.credentials || {}, {
+      storeId: String(store.zkongStoreId),
+      size: options?.size,
+      maxPages: options?.maxPages
+    }, null, options?.authFn || null);
+
+    for (const item of remoteItems) {
+      const normalized = buildItemFromZkong(item, {
+        empresaId,
+        empresaNombre: empresa.nombre,
+        tiendaNombre: store.nombre,
+        zkongStoreId: store.zkongStoreId
+      });
+
+      if (!normalized) {
+        skipped += 1;
+        continue;
+      }
+
+      const saved = await upsertArticuloByEmpresaAndProductCode(normalized);
+      if (!saved) {
+        skipped += 1;
+        continue;
+      }
+
+      synced.push(mapArticulo(saved));
+    }
+  }
+
+  return {
+    empresaId,
+    tiendaId,
+    storesProcessed: stores.length,
+    processed: synced.length + skipped,
+    createdOrUpdated: synced.length,
+    skipped,
+    items: synced
+  };
+}
+
+function readRowValue(row = {}, aliases = []) {
+  for (const key of aliases) {
+    if (!Object.prototype.hasOwnProperty.call(row, key)) {
+      continue;
+    }
+
+    const value = row[key];
+    if (value === null || value === undefined) {
+      continue;
+    }
+
+    const text = String(value).trim();
+    if (text.length > 0) {
+      return text;
+    }
+  }
+
+  return null;
+}
+
+function normalizeImportRow(row = {}, empresaId) {
+  const productCode = readRowValue(row, ['productCode', 'code', 'product_code']);
+  if (!productCode) {
+    return null;
+  }
+
+  const payload = normalizeArticuloInput({
+    empresaId,
+    productCode,
+    productSku: readRowValue(row, ['productSku', 'sku', 'product_sku']),
+    itemTitle: readRowValue(row, ['itemTitle', 'name', 'item_title']),
+    promotionText: readRowValue(row, ['promotionText', 'description', 'promotion_text']),
+    barCode: readRowValue(row, ['barCode', 'barcode', 'bar_code']),
+    originalPrice: readRowValue(row, ['originalPrice', 'original_price']),
+    price: readRowValue(row, ['price']),
+    unitName: readRowValue(row, ['unitName', 'unit', 'unit_name']),
+    attrCategory: readRowValue(row, ['attrCategory', 'attr_category']),
+    attrName: readRowValue(row, ['attrName', 'attr_name']),
+    custFeature1: readRowValue(row, ['custFeature1', 'cust_feature1']),
+    custFeature2: readRowValue(row, ['custFeature2', 'cust_feature2']),
+    zkongStoreId: readRowValue(row, ['zkongStoreId', 'storeIdZkong', 'storeId', 'zkong_store_id']),
+    priceTagBarCode: readRowValue(row, ['priceTagBarCode', 'eslBarcode', 'priceTagCode', 'price_tag_bar_code']),
+    syncStatus: readRowValue(row, ['syncStatus', 'sync_status']) || 'pendiente',
+    source: 'local',
+    activo: true
+  });
+
+  if (!payload.price && payload.originalPrice) {
+    payload.price = payload.originalPrice;
+  }
+
+  if (!payload.originalPrice && payload.price) {
+    payload.originalPrice = payload.price;
+  }
+
+  return payload;
+}
+
+async function importArticulosFromRows(options = {}) {
+  const empresaId = options?.empresaId || null;
+  const rows = Array.isArray(options?.rows) ? options.rows : [];
+  const syncToZkong = Boolean(options?.syncToZkong);
+  const syncFn = options?.syncFn || null;
+  const authFn = options?.authFn || null;
+  const credentials = options?.credentials || {};
+
+  if (!empresaId) {
+    throw new Error('empresaId is required');
+  }
+
+  if (rows.length === 0) {
+    return {
+      empresaId,
+      processed: 0,
+      imported: 0,
+      synced: 0,
+      failed: 0,
+      skipped: 0,
+      items: []
+    };
+  }
+
+  const importedItems = [];
+  let synced = 0;
+  let failed = 0;
+  let skipped = 0;
+
+  for (const row of rows) {
+    const normalized = normalizeImportRow(row, empresaId);
+    if (!normalized) {
+      skipped += 1;
+      continue;
+    }
+
+    let saved = await upsertArticuloByEmpresaAndProductCode(normalized);
+    if (!saved) {
+      failed += 1;
+      continue;
+    }
+
+    let mapped = mapArticulo(saved);
+
+    if (syncToZkong && syncFn) {
+      try {
+        await syncFn(mapped, credentials, null, authFn);
+        saved = await updateArticuloRecord(mapped.id, {
+          syncStatus: 'sincronizado',
+          fechaSincronizacion: new Date().toISOString()
+        });
+        mapped = saved ? mapArticulo(saved) : mapped;
+        synced += 1;
+      } catch {
+        saved = await updateArticuloRecord(mapped.id, {
+          syncStatus: 'error',
+          fechaSincronizacion: null
+        });
+        mapped = saved ? mapArticulo(saved) : mapped;
+        failed += 1;
+      }
+    }
+
+    importedItems.push(mapped);
+  }
+
+  return {
+    empresaId,
+    processed: rows.length,
+    imported: importedItems.length,
+    synced,
+    failed,
+    skipped,
+    items: importedItems
+  };
+}
+
 module.exports = {
   normalizeArticuloInput,
+  normalizeArticuloPatchInput,
   mapArticulo,
   listArticulos,
   getArticulo,
   createArticulo,
   updateArticulo,
   deactivateArticulo,
-  upsertArticuloFromLabel
+  upsertArticuloFromLabel,
+  listArticulosFromZkong,
+  syncArticulosFromZkongToLocal,
+  importArticulosFromRows
 };

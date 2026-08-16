@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-test('deleteLabel performs logical delete setting estado=desvinculada', async () => {
+test('deleteLabel performs logical delete setting syncStatus=desvinculada', async () => {
   const servicePath = require.resolve('../src/modules/labels/label.service');
   const repositoryPath = require.resolve('../src/modules/labels/label.repository');
 
@@ -43,7 +43,7 @@ test('deleteLabel performs logical delete setting estado=desvinculada', async ()
 
     assert.equal(result, true);
     assert.equal(capturedId, 'label-1');
-    assert.deepEqual(capturedPatch, { estado: 'desvinculada' });
+    assert.deepEqual(capturedPatch, { syncStatus: 'desvinculada' });
   } finally {
     repository.updateLabelRecord = originalUpdateLabelRecord;
     delete require.cache[servicePath];

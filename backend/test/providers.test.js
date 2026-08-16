@@ -6,12 +6,13 @@ const { buildZkongSyncPayload, resolveZkongTenant, buildZkongSyncDiagnostics, sy
 
 test('buildZkongSyncPayload preserves company and store context for labels', () => {
   const payload = buildZkongSyncPayload({
-    codigo: 'FP-100',
-    nombre: 'Etiqueta A',
-    itemBarcode: 'SKU-100',
-    empresaId: 'company-1',
-    storeId: 'Tienda Norte',
-    metadata: { empresaNombre: 'Fast-Price.com', zkongStoreId: '1760015968050' }
+    productCode: 'FP-100',
+    productSku: 'SKU-100',
+    itemTitle: 'Etiqueta A',
+    barCode: 'SKU-100',
+    custFeature1: 'Fast-Price.com',
+    custFeature2: 'Tienda Norte',
+    zkongStoreId: '1760015968050'
   });
 
   assert.equal(payload.itemList[0].productCode, 'FP-100');
@@ -23,11 +24,12 @@ test('buildZkongSyncPayload preserves company and store context for labels', () 
 
 test('buildZkongSyncPayload maps the label description and price into the sync payload', () => {
   const payload = buildZkongSyncPayload({
-    codigo: 'FP-101',
-    nombre: 'Etiqueta B',
-    descripcion: 'Oferta limitada',
-    itemBarcode: 'SKU-101',
-    metadata: { empresaNombre: 'Fast-Price.com', precio: '19.99', zkongStoreId: '1760015968050' }
+    productCode: 'FP-101',
+    itemTitle: 'Etiqueta B',
+    promotionText: 'Oferta limitada',
+    barCode: 'SKU-101',
+    price: '19.99',
+    zkongStoreId: '1760015968050'
   });
 
   assert.equal(payload.itemList[0].itemTitle, 'Etiqueta B');
@@ -86,15 +88,13 @@ test('syncLabelToZkong posts the batch import payload to ZKONG', async () => {
   const requests = [];
 
   const result = await syncLabelToZkong({
-    codigo: 'FP-102',
-    nombre: 'Etiqueta C',
-    descripcion: 'Oferta especial',
-    precio: '12.50',
-    itemBarcode: 'SKU-102',
-    metadata: {
-      empresaNombre: 'Fast-Price.com',
-      zkongStoreId: '1630484444737'
-    }
+    productCode: 'FP-102',
+    itemTitle: 'Etiqueta C',
+    promotionText: 'Oferta especial',
+    price: '12.50',
+    barCode: 'SKU-102',
+    zkongStoreId: '1630484444737',
+    custFeature1: 'Fast-Price.com'
   }, {
     account: 'demo',
     password: 'secret',
@@ -133,18 +133,16 @@ test('syncLabelToZkong retries with fallback payload when provider returns 17051
   let callCount = 0;
 
   const result = await syncLabelToZkong({
-    codigo: 'FP-103',
-    nombre: 'Etiqueta D',
-    descripcion: 'Promo test',
-    precio: '188.75',
-    itemBarcode: '816753723',
-    metadata: {
-      empresaNombre: 'Fast-Price.com',
-      zkongStoreId: '1630484444737',
-      attrCategory: 'DUMMY_CAT',
-      attrName: 'DUMMY_ATTR',
-      productSku: 'DUMMY-SKU-1'
-    }
+    productCode: 'FP-103',
+    itemTitle: 'Etiqueta D',
+    promotionText: 'Promo test',
+    price: '188.75',
+    barCode: '816753723',
+    zkongStoreId: '1630484444737',
+    custFeature1: 'Fast-Price.com',
+    attrCategory: 'DUMMY_CAT',
+    attrName: 'DUMMY_ATTR',
+    productSku: 'DUMMY-SKU-1'
   }, {
     account: 'demo',
     password: 'secret',
@@ -195,9 +193,10 @@ test('syncLabelToZkong retries with fallback payload when provider returns 17051
 });
 
 test('buildZkongSyncDiagnostics reports configured vs login mismatch', async () => {
-  const diagnostics = await buildZkongSyncDiagnostics({ codigo: '816753723', metadata: { zkongStoreId: '1760015968050' } }, {
+  const diagnostics = await buildZkongSyncDiagnostics({ productCode: '816753723', zkongStoreId: '1760015968050' }, {
     account: 'demo',
     password: 'secret',
+    storeId: '1760015968050',
     agencyId: '1760015968050',
     merchantId: '1757990632420'
   }, async () => ({
