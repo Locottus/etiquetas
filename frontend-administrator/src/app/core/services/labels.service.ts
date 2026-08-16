@@ -102,6 +102,21 @@ export type LocalSyncFromZkongResult = {
   skipped: number;
 };
 
+export type BindLabelPayload = {
+  labelId: string;
+  storeId?: string | null;
+  itemBarCode?: string | null;
+  priceTagCode?: string | null;
+  shelfNum?: string | null;
+  apMac?: string | null;
+};
+
+export type UnbindLabelPayload = {
+  labelId: string;
+  storeId?: string | null;
+  priceTagCodes?: string[];
+};
+
 @Injectable({ providedIn: 'root' })
 export class LabelsService {
   private static readonly PROVIDER_TIMEOUT_MS = 85000;
@@ -369,6 +384,84 @@ export class LabelsService {
       const errorMessage = this.extractSyncMessage(error) || 'Unable to sync label';
 
       return { success: false, message: errorMessage };
+    }
+  }
+
+  async bindLabel(payload: BindLabelPayload): Promise<{ success: boolean; message?: string }> {
+    const token = this.authService.getToken();
+    if (!token) {
+      return { success: false, message: 'Missing auth token' };
+    }
+
+    try {
+      const [account, password, baseUrl, language] = await Promise.all([
+        this.authService.loadProviderSetting('zkong.account'),
+        this.authService.loadProviderSetting('zkong.password'),
+        this.authService.loadProviderSetting('zkong.baseUrl'),
+        this.authService.loadProviderSetting('zkong.language')
+      ]);
+
+      const response = await firstValueFrom(
+        this.http.post<{ success: boolean; data?: { response?: { message?: string } }; error?: { message?: string }; message?: string }>(`${API_BASE_URL}/providers/zkong/bind-label`, {
+          ...payload,
+          credentials: {
+            account: account ?? '',
+            password: password ?? '',
+            baseUrl: baseUrl ?? '',
+            language: language ?? ''
+          }
+        }, {
+          headers: { Authorization: `Bearer ${token}` }
+        }).pipe(timeout(LabelsService.PROVIDER_TIMEOUT_MS))
+      );
+
+      if (!response.success) {
+        return { success: false, message: this.extractSyncMessage(response) || 'No se pudo vincular la etiqueta' };
+      }
+
+      const providerMessage = response.data?.response?.message;
+      return { success: true, message: providerMessage || 'Vinculacion enviada a ZKONG' };
+    } catch (error) {
+      return { success: false, message: this.extractSyncMessage(error) || 'No se pudo vincular la etiqueta' };
+    }
+  }
+
+  async unbindLabel(payload: UnbindLabelPayload): Promise<{ success: boolean; message?: string }> {
+    const token = this.authService.getToken();
+    if (!token) {
+      return { success: false, message: 'Missing auth token' };
+    }
+
+    try {
+      const [account, password, baseUrl, language] = await Promise.all([
+        this.authService.loadProviderSetting('zkong.account'),
+        this.authService.loadProviderSetting('zkong.password'),
+        this.authService.loadProviderSetting('zkong.baseUrl'),
+        this.authService.loadProviderSetting('zkong.language')
+      ]);
+
+      const response = await firstValueFrom(
+        this.http.post<{ success: boolean; data?: { response?: { message?: string } }; error?: { message?: string }; message?: string }>(`${API_BASE_URL}/providers/zkong/unbind-label`, {
+          ...payload,
+          credentials: {
+            account: account ?? '',
+            password: password ?? '',
+            baseUrl: baseUrl ?? '',
+            language: language ?? ''
+          }
+        }, {
+          headers: { Authorization: `Bearer ${token}` }
+        }).pipe(timeout(LabelsService.PROVIDER_TIMEOUT_MS))
+      );
+
+      if (!response.success) {
+        return { success: false, message: this.extractSyncMessage(response) || 'No se pudo desvincular la etiqueta' };
+      }
+
+      const providerMessage = response.data?.response?.message;
+      return { success: true, message: providerMessage || 'Desvinculacion enviada a ZKONG' };
+    } catch (error) {
+      return { success: false, message: this.extractSyncMessage(error) || 'No se pudo desvincular la etiqueta' };
     }
   }
 

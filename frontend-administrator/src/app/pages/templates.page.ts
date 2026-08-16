@@ -111,7 +111,7 @@ import { TemplateService, type TemplateRecord } from '../core/services/template.
           </div>
 
           <div class="panel">
-            <h2>Paso 4: Bind multi-producto</h2>
+            <h2>Paso 4: Relacionar template con etiqueta</h2>
             <form (ngSubmit)="bindTemplate()">
               <label>
                 Etiqueta
@@ -144,7 +144,7 @@ import { TemplateService, type TemplateRecord } from '../core/services/template.
 
               <div class="rules">{{ bindingRulesMessage() }}</div>
 
-              <button type="submit" class="primary" [disabled]="binding() || !canSubmitBind()">{{ binding() ? 'Enviando...' : 'Ejecutar bind multi-product template' }}</button>
+              <button type="submit" class="primary" [disabled]="binding() || !canSubmitBind()">{{ binding() ? 'Enviando...' : 'Ejecutar bind template-etiqueta (ZKONG)' }}</button>
             </form>
           </div>
         </div>

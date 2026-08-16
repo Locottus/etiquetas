@@ -2,7 +2,14 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { ZkongProvider } = require('../src/modules/providers/zkong.provider');
-const { buildZkongSyncPayload, resolveZkongTenant, buildZkongSyncDiagnostics, syncLabelToZkong } = require('../src/modules/providers/provider.service');
+const {
+  buildZkongSyncPayload,
+  resolveZkongTenant,
+  buildZkongSyncDiagnostics,
+  syncLabelToZkong,
+  bindZkongLabel,
+  unbindZkongPriceTags
+} = require('../src/modules/providers/provider.service');
 
 test('buildZkongSyncPayload preserves company and store context for labels', () => {
   const payload = buildZkongSyncPayload({
@@ -214,4 +221,79 @@ test('buildZkongSyncDiagnostics reports configured vs login mismatch', async () 
   assert.equal(diagnostics.effective.merchantId, '1757990632420');
   assert.equal(diagnostics.mismatch.agencyId, true);
   assert.equal(diagnostics.mismatch.merchantId, false);
+});
+
+test('bindZkongLabel maps local label values to bindItemPriceTag endpoint', async () => {
+  const requests = [];
+
+  const result = await bindZkongLabel({
+    account: 'demo',
+    password: 'secret',
+    baseUrl: 'https://zkong.test',
+    language: 'en'
+  }, {
+    productCode: '816753723',
+    barCode: '816753723',
+    zkongStoreId: '1588041156676',
+    priceTagBarCode: 'A0A3B807F374'
+  }, {
+    shelfNum: 'A-01'
+  }, {}, async (url, options) => {
+    requests.push({ url, options });
+    return {
+      ok: true,
+      json: async () => ({ success: true, code: 10000, message: 'bind ok' })
+    };
+  }, async () => ({
+    success: true,
+    data: {
+      token: 'abc'
+    }
+  }));
+
+  assert.equal(requests.length, 1);
+  assert.ok(requests[0].url.includes('/zk/bind/bindItemPriceTag/1'));
+
+  const body = JSON.parse(requests[0].options.body);
+  assert.equal(body.storeId, 1588041156676);
+  assert.equal(body.itemBarCode, '816753723');
+  assert.equal(body.priceTagCode, 'A0A3B807F374');
+  assert.equal(body.shelfNum, 'A-01');
+  assert.equal(result.response.code, 10000);
+});
+
+test('unbindZkongPriceTags calls batchUnbind with unique esl barcodes', async () => {
+  const requests = [];
+
+  const result = await unbindZkongPriceTags({
+    account: 'demo',
+    password: 'secret',
+    baseUrl: 'https://zkong.test',
+    language: 'en'
+  }, {
+    storeId: '1588041156676',
+    priceTagCodes: ['100000886', '100000886', '100000998']
+  }, {}, async (url, options) => {
+    requests.push({ url, options });
+    return {
+      ok: true,
+      json: async () => ({ success: true, code: 10000, message: 'unbind ok' })
+    };
+  }, async () => ({
+    success: true,
+    data: {
+      token: 'abc'
+    }
+  }));
+
+  assert.equal(requests.length, 1);
+  assert.ok(requests[0].url.includes('/zk/bind/batchUnbind'));
+
+  const body = JSON.parse(requests[0].options.body);
+  assert.equal(body.storeId, 1588041156676);
+  assert.deepEqual(body.tagItemBinds, [
+    { eslBarcode: '100000886' },
+    { eslBarcode: '100000998' }
+  ]);
+  assert.deepEqual(result.priceTagCodes, ['100000886', '100000998']);
 });

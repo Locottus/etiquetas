@@ -1,14 +1,15 @@
 const {
   findAllTemplates,
   upsertTemplateByTiendaAndTemplateId,
-  findTemplateByTiendaAndTemplateId
+  findTemplateByTiendaAndTemplateId,
+  createTemplateLabelBindingRecord,
+  findTemplateLabelBindingsByLabelId
 } = require('./template.repository');
 const {
   listZkongTemplates,
   listZkongTemplateCategories,
   listZkongTemplateAttributes,
-  bindZkongMultiTemplate,
-  bindZkongItemPriceTag
+  bindZkongMultiTemplate
 } = require('../providers/provider.service');
 const { getEmpresa } = require('../empresas/empresa.service');
 const { listTiendas, getTienda } = require('../tiendas/tienda.service');
@@ -100,6 +101,33 @@ function mapTemplateFromZkong(template = {}, context = {}) {
     activo: true,
     fechaSincronizacion: new Date().toISOString(),
     source: 'zkong'
+  };
+}
+
+function mapTemplateBindingRow(row) {
+  return {
+    id: row.id,
+    labelId: row.etiqueta_id,
+    empresaId: row.empresa_id,
+    empresaNombre: row.empresa_nombre ?? null,
+    tiendaId: row.tienda_id,
+    tiendaNombre: row.tienda_nombre ?? null,
+    zkongStoreId: row.zkong_store_id !== null && row.zkong_store_id !== undefined ? String(row.zkong_store_id) : null,
+    templateId: row.template_id ?? null,
+    templateName: row.template_name ?? null,
+    sceneNumber: row.scene_number ?? null,
+    operation: row.operation,
+    status: row.status,
+    priceTagCode: row.price_tag_code ?? null,
+    itemBarCode: row.item_bar_code ?? null,
+    productCodes: Array.isArray(row.product_codes) ? row.product_codes : [],
+    providerCode: row.provider_code ?? null,
+    providerMessage: row.provider_message ?? null,
+    providerPayload: row.provider_payload ?? null,
+    errorCode: row.error_code ?? null,
+    errorMessage: row.error_message ?? null,
+    createdBy: row.created_by ?? null,
+    createdAt: row.fecha_creacion
   };
 }
 
@@ -277,6 +305,44 @@ async function getTemplateAttributesFromZkong(credentials = {}, authFn = null) {
   return listZkongTemplateAttributes(credentials, null, authFn || null);
 }
 
+async function createTemplateBindingHistoryEvent(data = {}) {
+  if (!data?.labelId) {
+    throw new Error('labelId is required for template binding history event');
+  }
+
+  const saved = await createTemplateLabelBindingRecord({
+    labelId: data.labelId,
+    empresaId: data.empresaId ?? null,
+    tiendaId: data.tiendaId ?? null,
+    zkongStoreId: data.zkongStoreId ?? null,
+    templateId: data.templateId ?? null,
+    templateName: data.templateName ?? null,
+    sceneNumber: data.sceneNumber ?? null,
+    operation: data.operation || 'bind_template',
+    status: data.status || 'success',
+    priceTagCode: data.priceTagCode ?? null,
+    itemBarCode: data.itemBarCode ?? null,
+    productCodes: Array.isArray(data.productCodes) ? data.productCodes : [],
+    providerCode: data.providerCode ?? null,
+    providerMessage: data.providerMessage ?? null,
+    providerPayload: data.providerPayload ?? null,
+    errorCode: data.errorCode ?? null,
+    errorMessage: data.errorMessage ?? null,
+    createdBy: data.createdBy ?? null
+  });
+
+  return saved ? mapTemplateBindingRow(saved) : null;
+}
+
+async function listTemplateBindingHistoryByLabel(labelId, limit = 30) {
+  if (!labelId) {
+    throw new Error('labelId is required');
+  }
+
+  const rows = await findTemplateLabelBindingsByLabelId(labelId, limit);
+  return rows.map(mapTemplateBindingRow);
+}
+
 async function bindTemplateToLabel(options = {}) {
   const labelId = options?.labelId || null;
   if (!labelId) {
@@ -341,53 +407,44 @@ async function bindTemplateToLabel(options = {}) {
     throw new Error('Single-product template binding requires exactly one product code.');
   }
 
-  let bindResponse = null;
-  if (sceneNumber === 4) {
-    const itemOrders = resolvedCodes.map((itemCode, index) => ({
-      itemCode,
-      order: index + 1
-    }));
+  // Template-link semantics in ZKONG depend on sending templateId explicitly.
+  // Use bindMulti for both scene 4 and scene 1 (single item) to guarantee relation.
+  const itemOrders = resolvedCodes.map((itemCode, index) => ({
+    itemCode,
+    order: index + 1
+  }));
 
-    bindResponse = await bindZkongMultiTemplate(options?.credentials || {}, {
-      storeId,
-      priceTagCode,
-      templateId,
-      shelfNum: asTextOrNull(options?.shelfNum) || '',
-      itemOrders
-    }, {}, null, options?.authFn || null);
-  } else {
-    try {
-      bindResponse = await bindZkongItemPriceTag(options?.credentials || {}, {
-        storeId,
-        priceTagCode,
-        itemBarCode: resolvedCodes[0],
-        shelfNum: asTextOrNull(options?.shelfNum) || ''
-      }, {}, null, options?.authFn || null);
-    } catch (singleBindError) {
-      const message = String(singleBindError?.message || '').toLowerCase();
-      const requiresMultiTemplateId = message.includes('multi')
-        || message.includes('模板id')
-        || message.includes('templateid');
-
-      if (!requiresMultiTemplateId) {
-        throw singleBindError;
-      }
-
-      const itemOrders = [{ itemCode: resolvedCodes[0], order: 1 }];
-      bindResponse = await bindZkongMultiTemplate(options?.credentials || {}, {
-        storeId,
-        priceTagCode,
-        templateId,
-        shelfNum: asTextOrNull(options?.shelfNum) || '',
-        itemOrders
-      }, {}, null, options?.authFn || null);
-    }
-  }
+  const bindResponse = await bindZkongMultiTemplate(options?.credentials || {}, {
+    storeId,
+    priceTagCode,
+    templateId,
+    shelfNum: asTextOrNull(options?.shelfNum) || '',
+    itemOrders
+  }, {}, null, options?.authFn || null);
 
   await updateLabel(label.id, {
     zkongTemplateId: templateId,
     zkongTemplateName: matchingTemplate?.templateName || asTextOrNull(options?.templateName) || null,
     syncStatus: 'sincronizado'
+  });
+
+  await createTemplateBindingHistoryEvent({
+    labelId: label.id,
+    empresaId: label.empresaId,
+    tiendaId: label.tiendaId,
+    zkongStoreId: storeId,
+    templateId,
+    templateName: matchingTemplate?.templateName || asTextOrNull(options?.templateName) || null,
+    sceneNumber,
+    operation: 'bind_template',
+    status: 'success',
+    priceTagCode,
+    itemBarCode: sceneNumber === 1 ? resolvedCodes[0] : null,
+    productCodes: resolvedCodes,
+    providerCode: bindResponse?.code ?? null,
+    providerMessage: bindResponse?.message ?? null,
+    providerPayload: bindResponse ?? null,
+    createdBy: options?.createdBy || null
   });
 
   if (fallbackProductCode) {
@@ -429,5 +486,7 @@ module.exports = {
   syncTemplatesFromZkongToLocal,
   getTemplateCategoriesFromZkong,
   getTemplateAttributesFromZkong,
-  bindTemplateToLabel
+  bindTemplateToLabel,
+  createTemplateBindingHistoryEvent,
+  listTemplateBindingHistoryByLabel
 };

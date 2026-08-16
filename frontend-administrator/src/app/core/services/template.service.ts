@@ -40,6 +40,31 @@ export type SyncTemplateResult = {
   skipped: number;
 };
 
+export type TemplateBindingRecord = {
+  id: string;
+  labelId: string;
+  empresaId: string | null;
+  empresaNombre: string | null;
+  tiendaId: string | null;
+  tiendaNombre: string | null;
+  zkongStoreId: string | null;
+  templateId: number | null;
+  templateName: string | null;
+  sceneNumber: number | null;
+  operation: string;
+  status: 'success' | 'failed' | string;
+  priceTagCode: string | null;
+  itemBarCode: string | null;
+  productCodes: string[];
+  providerCode: number | null;
+  providerMessage: string | null;
+  providerPayload: unknown;
+  errorCode: string | null;
+  errorMessage: string | null;
+  createdBy: string | null;
+  createdAt: string;
+};
+
 @Injectable({ providedIn: 'root' })
 export class TemplateService {
   private readonly http = inject(HttpClient);
@@ -135,5 +160,20 @@ export class TemplateService {
         headers: token ? { Authorization: `Bearer ${token}` } : undefined
       })
     );
+  }
+
+  async listBindingsByLabel(labelId: string, limit = 30): Promise<TemplateBindingRecord[]> {
+    const token = this.authService.getToken();
+    const response = await firstValueFrom(
+      this.http.get<{ success: boolean; data: TemplateBindingRecord[] }>(`${API_BASE_URL}/templates/bindings`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        params: {
+          labelId,
+          limit: String(limit)
+        }
+      })
+    );
+
+    return response.data ?? [];
   }
 }

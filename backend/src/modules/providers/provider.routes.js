@@ -15,9 +15,12 @@ const {
   createZkongStore,
   updateZkongStore,
   deactivateZkongStore,
-  syncLabelToZkong
+  syncLabelToZkong,
+  bindZkongLabel,
+  unbindZkongPriceTags
 } = require('./provider.service');
-const { getLabelsByIds } = require('../labels/label.service');
+const { getLabelsByIds, getLabel, updateLabel } = require('../labels/label.service');
+const { createTemplateBindingHistoryEvent } = require('../templates/template.service');
 
 const providerRouter = express.Router();
 const PROVIDER_ROUTE_TIMEOUT_MS = Number(process.env.PROVIDER_ROUTE_TIMEOUT_MS || 80000);
@@ -49,6 +52,39 @@ const zkongStoreUpdateSchema = z.object({
   mailbox: z.string().max(60).nullable().optional(),
   address: z.string().max(200).nullable().optional(),
   comment: z.string().max(200).nullable().optional()
+});
+
+const bindLabelSchema = z.object({
+  labelId: z.string().uuid(),
+  storeId: z.string().nullable().optional(),
+  itemBarCode: z.string().nullable().optional(),
+  priceTagCode: z.string().nullable().optional(),
+  shelfNum: z.string().nullable().optional(),
+  apMac: z.string().nullable().optional(),
+  credentials: z.object({
+    account: z.string().optional(),
+    password: z.string().optional(),
+    baseUrl: z.string().optional(),
+    language: z.string().optional(),
+    storeId: z.string().optional(),
+    agencyId: z.string().optional(),
+    merchantId: z.string().optional()
+  }).partial().optional()
+});
+
+const unbindLabelSchema = z.object({
+  labelId: z.string().uuid(),
+  storeId: z.string().nullable().optional(),
+  priceTagCodes: z.array(z.string().min(1)).min(1).max(50).optional(),
+  credentials: z.object({
+    account: z.string().optional(),
+    password: z.string().optional(),
+    baseUrl: z.string().optional(),
+    language: z.string().optional(),
+    storeId: z.string().optional(),
+    agencyId: z.string().optional(),
+    merchantId: z.string().optional()
+  }).partial().optional()
 });
 
 function normalizeTimeoutMs(value, fallbackMs) {
@@ -330,6 +366,214 @@ providerRouter.post('/zkong/sync-label', authenticateJwt, requireAdmin, async (r
       error: {
         code: error?.code === 'PROVIDER_TIMEOUT' ? 'PROVIDER_TIMEOUT' : error?.code === 'PROVIDER_QUEUE_FULL' ? 'PROVIDER_QUEUE_FULL' : 'PROVIDER_SYNC_FAILED',
         message: error.message || 'Unable to sync label with ZKONG',
+        details: error?.details || null
+      },
+      requestId: req.requestId
+    });
+  }
+});
+
+providerRouter.post('/zkong/bind-label', authenticateJwt, requireAdmin, async (req, res, next) => {
+  const parsed = bindLabelSchema.safeParse(req.body || {});
+  if (!parsed.success) {
+    return res.status(400).json({
+      success: false,
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Invalid payload',
+        details: mapValidationIssues(parsed.error.issues)
+      },
+      requestId: req.requestId
+    });
+  }
+
+  try {
+    const label = await getLabel(parsed.data.labelId);
+    if (!label) {
+      return res.status(404).json({
+        success: false,
+        error: {
+          code: 'LABEL_NOT_FOUND',
+          message: 'Label not found'
+        },
+        requestId: req.requestId
+      });
+    }
+
+    const credentials = await resolveZkongCredentials(parsed.data.credentials || {});
+    const bindResult = await withRouteTimeout(
+      () => runQueuedSyncTask(() => bindZkongLabel(
+        credentials,
+        label,
+        {
+          storeId: parsed.data.storeId,
+          itemBarCode: parsed.data.itemBarCode,
+          priceTagCode: parsed.data.priceTagCode,
+          shelfNum: parsed.data.shelfNum,
+          apMac: parsed.data.apMac
+        },
+        {},
+        null,
+        async (innerCredentials) => authenticateZkongProvider(innerCredentials)
+      )),
+      'ZKONG bind label operation'
+    );
+
+    await updateLabel(label.id, {
+      syncStatus: 'sincronizado',
+      priceTagBarCode: bindResult?.priceTagCode || label.priceTagBarCode || null
+    });
+
+    await createTemplateBindingHistoryEvent({
+      labelId: label.id,
+      empresaId: label.empresaId,
+      tiendaId: label.tiendaId,
+      zkongStoreId: bindResult?.storeId || label.zkongStoreId || null,
+      templateId: label.zkongTemplateId ?? null,
+      templateName: label.zkongTemplateName ?? null,
+      sceneNumber: null,
+      operation: 'bind_label',
+      status: 'success',
+      priceTagCode: bindResult?.priceTagCode || label.priceTagBarCode || null,
+      itemBarCode: bindResult?.itemBarCode || label.barCode || label.productSku || label.productCode || null,
+      productCodes: [label.productCode].filter(Boolean),
+      providerCode: bindResult?.response?.code ?? null,
+      providerMessage: bindResult?.response?.message ?? null,
+      providerPayload: bindResult?.response ?? null,
+      createdBy: req.user?.sub || req.user?.usuario || null
+    });
+
+    return res.json({ success: true, data: bindResult, requestId: req.requestId });
+  } catch (error) {
+    const statusCode = error?.code === 'PROVIDER_TIMEOUT'
+      ? 504
+      : error?.code === 'PROVIDER_QUEUE_FULL'
+        ? 429
+        : error?.code === 'ZKONG_CREDENTIALS_MISSING'
+          ? 400
+          : 502;
+
+    return res.status(statusCode).json({
+      success: false,
+      error: {
+        code: error?.code === 'PROVIDER_TIMEOUT'
+          ? 'PROVIDER_TIMEOUT'
+          : error?.code === 'PROVIDER_QUEUE_FULL'
+            ? 'PROVIDER_QUEUE_FULL'
+            : error?.code === 'ZKONG_CREDENTIALS_MISSING'
+              ? 'ZKONG_CREDENTIALS_MISSING'
+              : 'PROVIDER_BIND_FAILED',
+        message: error.message || 'Unable to bind label with ZKONG',
+        details: error?.details || null
+      },
+      requestId: req.requestId
+    });
+  }
+});
+
+providerRouter.post('/zkong/unbind-label', authenticateJwt, requireAdmin, async (req, res, next) => {
+  const parsed = unbindLabelSchema.safeParse(req.body || {});
+  if (!parsed.success) {
+    return res.status(400).json({
+      success: false,
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Invalid payload',
+        details: mapValidationIssues(parsed.error.issues)
+      },
+      requestId: req.requestId
+    });
+  }
+
+  try {
+    const label = await getLabel(parsed.data.labelId);
+    if (!label) {
+      return res.status(404).json({
+        success: false,
+        error: {
+          code: 'LABEL_NOT_FOUND',
+          message: 'Label not found'
+        },
+        requestId: req.requestId
+      });
+    }
+
+    const credentials = await resolveZkongCredentials(parsed.data.credentials || {});
+    const priceTagCodes = Array.isArray(parsed.data.priceTagCodes) && parsed.data.priceTagCodes.length > 0
+      ? parsed.data.priceTagCodes
+      : (label.priceTagBarCode ? [label.priceTagBarCode] : []);
+
+    if (priceTagCodes.length === 0) {
+      return res.status(400).json({
+        success: false,
+        error: {
+          code: 'PRICE_TAG_REQUIRED',
+          message: 'At least one priceTagCode is required for unbind'
+        },
+        requestId: req.requestId
+      });
+    }
+
+    const unbindResult = await withRouteTimeout(
+      () => runQueuedSyncTask(() => unbindZkongPriceTags(
+        credentials,
+        {
+          storeId: parsed.data.storeId || label.zkongStoreId || credentials.storeId,
+          priceTagCodes
+        },
+        {},
+        null,
+        async (innerCredentials) => authenticateZkongProvider(innerCredentials)
+      )),
+      'ZKONG unbind label operation'
+    );
+
+    await updateLabel(label.id, {
+      syncStatus: 'desvinculada'
+    });
+
+    await createTemplateBindingHistoryEvent({
+      labelId: label.id,
+      empresaId: label.empresaId,
+      tiendaId: label.tiendaId,
+      zkongStoreId: unbindResult?.storeId || label.zkongStoreId || null,
+      templateId: label.zkongTemplateId ?? null,
+      templateName: label.zkongTemplateName ?? null,
+      sceneNumber: null,
+      operation: 'unbind_label',
+      status: 'success',
+      priceTagCode: Array.isArray(unbindResult?.priceTagCodes) && unbindResult.priceTagCodes.length > 0
+        ? unbindResult.priceTagCodes[0]
+        : (label.priceTagBarCode || null),
+      itemBarCode: label.barCode || label.productSku || label.productCode || null,
+      productCodes: [label.productCode].filter(Boolean),
+      providerCode: unbindResult?.response?.code ?? null,
+      providerMessage: unbindResult?.response?.message ?? null,
+      providerPayload: unbindResult?.response ?? null,
+      createdBy: req.user?.sub || req.user?.usuario || null
+    });
+
+    return res.json({ success: true, data: unbindResult, requestId: req.requestId });
+  } catch (error) {
+    const statusCode = error?.code === 'PROVIDER_TIMEOUT'
+      ? 504
+      : error?.code === 'PROVIDER_QUEUE_FULL'
+        ? 429
+        : error?.code === 'ZKONG_CREDENTIALS_MISSING'
+          ? 400
+          : 502;
+
+    return res.status(statusCode).json({
+      success: false,
+      error: {
+        code: error?.code === 'PROVIDER_TIMEOUT'
+          ? 'PROVIDER_TIMEOUT'
+          : error?.code === 'PROVIDER_QUEUE_FULL'
+            ? 'PROVIDER_QUEUE_FULL'
+            : error?.code === 'ZKONG_CREDENTIALS_MISSING'
+              ? 'ZKONG_CREDENTIALS_MISSING'
+              : 'PROVIDER_UNBIND_FAILED',
+        message: error.message || 'Unable to unbind label in ZKONG',
         details: error?.details || null
       },
       requestId: req.requestId

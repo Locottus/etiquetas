@@ -912,6 +912,105 @@ async function bindZkongItemPriceTag(credentials = {}, payload = {}, options = {
   return response;
 }
 
+async function bindZkongLabel(credentials = {}, label = {}, payload = {}, options = {}, fetcher = null, authFn = null) {
+  const storeId = toNumericStringOrNull(payload?.storeId || label?.zkongStoreId || credentials?.storeId || null);
+  if (!storeId) {
+    throw new Error('storeId is required for ZKONG label bind');
+  }
+
+  const itemBarCode = asStringOrNull(
+    payload?.itemBarCode
+    || payload?.productCode
+    || label?.barCode
+    || label?.productSku
+    || label?.productCode
+    || null
+  );
+
+  if (!itemBarCode) {
+    throw new Error('itemBarCode is required for ZKONG label bind');
+  }
+
+  const priceTagCode = asStringOrNull(payload?.priceTagCode || label?.priceTagBarCode || null);
+  if (!priceTagCode) {
+    throw new Error('priceTagCode is required for ZKONG label bind');
+  }
+
+  const shelfNum = asStringOrNull(payload?.shelfNum) || '';
+  const apMac = normalizeApMac(payload?.apMac || label?.accessPointMac || null);
+
+  const bindPayload = {
+    storeId,
+    itemBarCode,
+    priceTagCode,
+    shelfNum,
+    ...(apMac ? { apMac } : {})
+  };
+
+  const response = await bindZkongItemPriceTag(credentials, bindPayload, options, fetcher, authFn);
+
+  return {
+    storeId,
+    itemBarCode,
+    priceTagCode,
+    shelfNum,
+    apMac,
+    response
+  };
+}
+
+async function unbindZkongPriceTags(credentials = {}, payload = {}, options = {}, fetcher = null, authFn = null) {
+  const provider = authFn ? await authFn(credentials) : await authenticateZkongProvider(credentials);
+  const token = provider?.data?.token || provider?.token || null;
+
+  if (!token) {
+    throw new Error('ZKONG token is not available');
+  }
+
+  const storeId = toNumericStringOrNull(payload?.storeId || credentials?.storeId || null);
+  if (!storeId) {
+    throw new Error('storeId is required for ZKONG unbind');
+  }
+
+  const priceTagCodes = [
+    ...(Array.isArray(payload?.priceTagCodes) ? payload.priceTagCodes : []),
+    payload?.priceTagCode
+  ]
+    .map((code) => asStringOrNull(code))
+    .filter(Boolean);
+
+  const uniqueCodes = Array.from(new Set(priceTagCodes));
+  if (uniqueCodes.length === 0) {
+    throw new Error('At least one priceTagCode is required for ZKONG unbind');
+  }
+
+  const baseUrl = getZkongBaseUrl(credentials);
+  const language = getZkongLanguage(credentials);
+  const requestUrl = new URL(`${baseUrl}/zk/bind/batchUnbind`);
+
+  if (options?.useExternalStoreId !== undefined && options?.useExternalStoreId !== null) {
+    requestUrl.searchParams.set('useExternalStoreId', String(options.useExternalStoreId));
+  }
+
+  if (options?.externalStoreId) {
+    requestUrl.searchParams.set('externalStoreId', String(options.externalStoreId));
+  }
+
+  const requestBody = {
+    storeId: Number(storeId),
+    tagItemBinds: uniqueCodes.map((eslBarcode) => ({ eslBarcode }))
+  };
+
+  const response = await executeZkongRequest(requestUrl.toString(), token, language, requestBody, fetcher, 'POST');
+  validateZkongSuccess(response, 'ZKONG batch unbind');
+
+  return {
+    storeId,
+    priceTagCodes: uniqueCodes,
+    response
+  };
+}
+
 function pickStoreUpdateValue(inputValue, currentValue) {
   const value = asStringOrNull(inputValue);
   return value === null ? asStringOrNull(currentValue) : value;
@@ -1078,6 +1177,8 @@ module.exports = {
   listZkongTemplates,
   bindZkongMultiTemplate,
   bindZkongItemPriceTag,
+  bindZkongLabel,
+  unbindZkongPriceTags,
   createZkongStore,
   updateZkongStore,
   deactivateZkongStore,

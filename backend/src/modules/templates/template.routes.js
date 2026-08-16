@@ -11,7 +11,8 @@ const {
   syncTemplatesFromZkongToLocal,
   getTemplateCategoriesFromZkong,
   getTemplateAttributesFromZkong,
-  bindTemplateToLabel
+  bindTemplateToLabel,
+  listTemplateBindingHistoryByLabel
 } = require('./template.service');
 
 const templateRouter = express.Router();
@@ -243,6 +244,7 @@ templateRouter.post('/zkong/bind-multi', authenticateJwt, requireAdmin, async (r
       priceTagCode: parsed.data.priceTagCode,
       shelfNum: parsed.data.shelfNum,
       productCodes: parsed.data.productCodes,
+      createdBy: req.user?.sub || req.user?.usuario || null,
       credentials,
       authFn: async (innerCredentials) => authenticateZkongProvider(innerCredentials)
     });
@@ -255,6 +257,37 @@ templateRouter.post('/zkong/bind-multi', authenticateJwt, requireAdmin, async (r
       error: {
         code: error?.code || 'TEMPLATES_ZKONG_BIND_MULTI_FAILED',
         message: error?.message || 'Unable to bind template to label in ZKONG'
+      },
+      requestId: req.requestId
+    });
+  }
+});
+
+templateRouter.get('/bindings', authenticateJwt, async (req, res) => {
+  const labelId = typeof req.query.labelId === 'string' ? req.query.labelId : null;
+  const limitRaw = typeof req.query.limit === 'string' ? Number(req.query.limit) : null;
+
+  if (!labelId) {
+    return res.status(400).json({
+      success: false,
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'labelId query parameter is required'
+      },
+      requestId: req.requestId
+    });
+  }
+
+  try {
+    const limit = Number.isFinite(limitRaw) ? Math.max(1, Math.min(100, Math.trunc(limitRaw))) : 30;
+    const data = await listTemplateBindingHistoryByLabel(labelId, limit);
+    return res.json({ success: true, data, requestId: req.requestId });
+  } catch (error) {
+    return res.status(502).json({
+      success: false,
+      error: {
+        code: error?.code || 'TEMPLATES_BINDING_HISTORY_FAILED',
+        message: error?.message || 'Unable to load template binding history'
       },
       requestId: req.requestId
     });

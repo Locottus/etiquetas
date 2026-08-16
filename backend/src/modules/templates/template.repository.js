@@ -219,8 +219,123 @@ async function upsertTemplateByTiendaAndTemplateId(data) {
   return createTemplateRecord(data);
 }
 
+async function createTemplateLabelBindingRecord(data = {}) {
+  const id = randomUUID();
+  const result = await query(`
+    INSERT INTO etiqueta_template_binding (
+      id,
+      etiqueta_id,
+      empresa_id,
+      tienda_id,
+      zkong_store_id,
+      template_id,
+      template_name,
+      scene_number,
+      operation,
+      status,
+      price_tag_code,
+      item_bar_code,
+      product_codes,
+      provider_code,
+      provider_message,
+      provider_payload,
+      error_code,
+      error_message,
+      created_by
+    )
+    VALUES (
+      $1, $2, $3, $4, $5,
+      $6, $7, $8, $9, $10,
+      $11, $12, $13::jsonb, $14, $15,
+      $16::jsonb, $17, $18, $19
+    )
+    RETURNING
+      id,
+      etiqueta_id,
+      empresa_id,
+      tienda_id,
+      zkong_store_id,
+      template_id,
+      template_name,
+      scene_number,
+      operation,
+      status,
+      price_tag_code,
+      item_bar_code,
+      product_codes,
+      provider_code,
+      provider_message,
+      provider_payload,
+      error_code,
+      error_message,
+      created_by,
+      fecha_creacion
+  `, [
+    id,
+    data.labelId,
+    data.empresaId ?? null,
+    data.tiendaId ?? null,
+    data.zkongStoreId ?? null,
+    data.templateId ?? null,
+    data.templateName ?? null,
+    data.sceneNumber ?? null,
+    data.operation || 'bind_template',
+    data.status || 'success',
+    data.priceTagCode ?? null,
+    data.itemBarCode ?? null,
+    JSON.stringify(Array.isArray(data.productCodes) ? data.productCodes : []),
+    data.providerCode ?? null,
+    data.providerMessage ?? null,
+    JSON.stringify(data.providerPayload ?? null),
+    data.errorCode ?? null,
+    data.errorMessage ?? null,
+    data.createdBy ?? null
+  ]);
+
+  return result.rows[0] ?? null;
+}
+
+async function findTemplateLabelBindingsByLabelId(labelId, limit = 30) {
+  const safeLimit = Number.isFinite(Number(limit)) ? Math.max(1, Math.min(100, Math.trunc(Number(limit)))) : 30;
+  const result = await query(`
+    SELECT
+      etb.id,
+      etb.etiqueta_id,
+      etb.empresa_id,
+      etb.tienda_id,
+      etb.zkong_store_id,
+      etb.template_id,
+      etb.template_name,
+      etb.scene_number,
+      etb.operation,
+      etb.status,
+      etb.price_tag_code,
+      etb.item_bar_code,
+      etb.product_codes,
+      etb.provider_code,
+      etb.provider_message,
+      etb.provider_payload,
+      etb.error_code,
+      etb.error_message,
+      etb.created_by,
+      etb.fecha_creacion,
+      e.nombre AS empresa_nombre,
+      t.nombre AS tienda_nombre
+    FROM etiqueta_template_binding etb
+    LEFT JOIN empresa e ON e.id = etb.empresa_id
+    LEFT JOIN tienda t ON t.id = etb.tienda_id
+    WHERE etb.etiqueta_id = $1
+    ORDER BY etb.fecha_creacion DESC
+    LIMIT ${safeLimit}
+  `, [labelId]);
+
+  return result.rows;
+}
+
 module.exports = {
   findAllTemplates,
   findTemplateByTiendaAndTemplateId,
-  upsertTemplateByTiendaAndTemplateId
+  upsertTemplateByTiendaAndTemplateId,
+  createTemplateLabelBindingRecord,
+  findTemplateLabelBindingsByLabelId
 };

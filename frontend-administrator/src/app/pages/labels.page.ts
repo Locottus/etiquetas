@@ -6,6 +6,7 @@ import { LabelsService, type BulkSyncStatusResult, type LabelRecord, type ZkongS
 import { EmpresaService, type Empresa } from '../core/services/empresa.service';
 import { StoreService, type StoreRecord } from '../core/services/store.service';
 import { AccessPointService, type AccessPointRecord } from '../core/services/access-point.service';
+import { TemplateService, type TemplateBindingRecord } from '../core/services/template.service';
 
 type ImportDraftRow = {
   productCode: string;
@@ -294,6 +295,102 @@ type ImportDraftRow = {
         </div>
 
         <div class="table-card">
+          <div class="binding-card">
+            <div class="section-header compact">
+              <div>
+                <strong>Vinculacion fisica ESL (ZKONG API 4.1 / 4.3)</strong>
+                <p class="helper">Bind usa <code>/zk/bind/bindItemPriceTag/1</code>. Unbind usa <code>/zk/bind/batchUnbind</code>. Selecciona etiqueta local y valida datos antes de ejecutar.</p>
+              </div>
+              <button type="button" class="secondary small" [disabled]="!bindingLabelId()" (click)="prefillBindingDraft()">Autocompletar desde etiqueta</button>
+            </div>
+
+            <div class="form-row">
+              <label>
+                Etiqueta local
+                <select [ngModel]="bindingLabelId()" (ngModelChange)="onBindingLabelChange($event)">
+                  <option [ngValue]="null">Selecciona etiqueta...</option>
+                  @for (label of localLabels(); track label.id) {
+                    <option [ngValue]="label.id">{{ label.productCode }} | {{ label.itemTitle || '-' }} | {{ label.priceTagBarCode || 'sin priceTag' }}</option>
+                  }
+                </select>
+              </label>
+              <label>
+                Store ID
+                <input [ngModel]="bindingDraft.storeId" (ngModelChange)="bindingDraft.storeId = $event || ''" placeholder="1588041156676" />
+              </label>
+              <label>
+                Item BarCode
+                <input [ngModel]="bindingDraft.itemBarCode" (ngModelChange)="bindingDraft.itemBarCode = $event || ''" placeholder="816753723" />
+              </label>
+              <label>
+                PriceTag Code
+                <input [ngModel]="bindingDraft.priceTagCode" (ngModelChange)="bindingDraft.priceTagCode = $event || ''" placeholder="A0A3B807F374" />
+              </label>
+            </div>
+
+            <div class="form-row">
+              <label>
+                Shelf Num (opcional)
+                <input [ngModel]="bindingDraft.shelfNum" (ngModelChange)="bindingDraft.shelfNum = $event || ''" placeholder="A-01" />
+              </label>
+              <label>
+                AP MAC (opcional)
+                <input [ngModel]="bindingDraft.apMac" (ngModelChange)="bindingDraft.apMac = $event || ''" placeholder="A0A3B962E350" />
+              </label>
+            </div>
+
+            <div class="actions">
+              <button type="button" class="primary" [disabled]="bindingRunning() || !canRunBind()" (click)="runBindForSelectedLabel()">
+                {{ bindingRunning() ? 'Vinculando...' : 'Vincular etiqueta (Bind 4.1)' }}
+              </button>
+              <button type="button" class="danger" [disabled]="bindingRunning() || !canRunUnbind()" (click)="runUnbindForSelectedLabel()">
+                {{ bindingRunning() ? 'Desvinculando...' : 'Desvincular etiqueta (Unbind 4.3)' }}
+              </button>
+            </div>
+
+            @if (bindingStatus()) {
+              <p class="helper row-message">{{ bindingStatus() }}</p>
+            }
+
+            <div class="binding-history">
+              <div class="section-header compact">
+                <strong>Historial de relacion template-etiqueta</strong>
+                @if (loadingBindingHistory()) {
+                  <span class="helper">Cargando...</span>
+                }
+              </div>
+
+              @if (bindingHistory().length === 0) {
+                <p class="helper">Sin eventos registrados para la etiqueta seleccionada.</p>
+              } @else {
+                <table class="binding-history-table">
+                  <thead>
+                    <tr>
+                      <th>Fecha</th>
+                      <th>Operacion</th>
+                      <th>Template</th>
+                      <th>PriceTag</th>
+                      <th>Estado</th>
+                      <th>Mensaje</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (evt of bindingHistory(); track evt.id) {
+                      <tr>
+                        <td>{{ evt.createdAt }}</td>
+                        <td>{{ evt.operation }}</td>
+                        <td>{{ evt.templateId || '-' }} {{ evt.templateName ? ('- ' + evt.templateName) : '' }}</td>
+                        <td>{{ evt.priceTagCode || '-' }}</td>
+                        <td>{{ evt.status }}</td>
+                        <td>{{ evt.providerMessage || evt.errorMessage || '-' }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              }
+            </div>
+          </div>
+
           @if (loading()) {
             <p class="helper">Cargando etiquetas...</p>
           } @else if (labels().length === 0) {
@@ -362,13 +459,14 @@ type ImportDraftRow = {
                       <td>{{ label.tiendaNombre ?? 'Sin tienda' }}</td>
                       <td>{{ label.accessPointName || label.accessPointMac || 'Sin AP' }}</td>
                       <td>
-                        <span class="sync-state" [class.success]="resolveActionMessage(label) === 'sincronizado'" [class.error]="resolveActionMessage(label) === 'error'">
+                        <span class="sync-state" [class.success]="resolveActionMessage(label) === 'sincronizado'" [class.error]="resolveActionMessage(label) === 'error'" [class.unlinked]="resolveActionMessage(label) === 'desvinculada'">
                           {{ resolveActionMessage(label) }}
                         </span>
                       </td>
                       <td>
                         <div class="row-actions">
                           <button type="button" class="secondary small" [disabled]="!isLocalLabel(label)" (click)="editLabel(label)">Editar</button>
+                          <button type="button" class="secondary small" [disabled]="!isLocalLabel(label)" (click)="prepareBindingFromRow(label)">Preparar bind</button>
                           <button type="button" class="secondary small" (click)="syncLabel(label)">Sincronizar</button>
                           <button type="button" class="secondary small" (click)="diagnoseLabel(label)">Diagnosticar</button>
                           <button type="button" class="danger small" [disabled]="!isLocalLabel(label) || deletingId() === label.id" (click)="deleteLabel(label)">
@@ -439,6 +537,11 @@ button:focus-visible {
 .preview-table, table { width: 100%; border-collapse: collapse; }
 .preview-table th, .preview-table td, th, td { padding: 0.65rem 0.45rem; border-bottom: 1px solid #e8edf2; text-align: left; }
 .filter-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.65rem; align-items: end; margin-bottom: 0.85rem; }
+.binding-card { margin-bottom: 1rem; padding: 0.85rem; border: 1px solid #dce7f1; border-radius: 10px; background: linear-gradient(180deg, #f8fbff, #ffffff); }
+.section-header.compact { margin-bottom: 0.4rem; }
+.binding-history { margin-top: 0.85rem; border-top: 1px solid #e5edf5; padding-top: 0.75rem; }
+.binding-history-table { width: 100%; border-collapse: collapse; }
+.binding-history-table th, .binding-history-table td { padding: 0.45rem 0.4rem; border-bottom: 1px solid #edf2f8; text-align: left; font-size: 0.9rem; }
 .checkbox-inline { display: flex; gap: 0.45rem; align-items: center; font-weight: 600; }
 .checkbox-inline input { width: 16px; height: 16px; }
 .empty-state { border: 1px dashed #cad8e1; border-radius: 10px; padding: 1rem; display: grid; gap: 0.25rem; background: #f9fbfd; }
@@ -447,6 +550,7 @@ button:focus-visible {
 .row-message { margin-top: 0.35rem; max-width: 44ch; }
 .sync-state.success { color: #0f7a38; font-weight: 700; }
 .sync-state.error { color: #b52e31; font-weight: 700; }
+.sync-state.unlinked { color: #785b00; font-weight: 700; }
 @media (max-width: 900px) {
   .hero { flex-direction: column; align-items: flex-start; }
 }`
@@ -457,6 +561,7 @@ export class LabelsPageComponent implements OnInit {
   private readonly empresaService = inject(EmpresaService);
   private readonly storeService = inject(StoreService);
   private readonly accessPointService = inject(AccessPointService);
+  private readonly templateService = inject(TemplateService);
 
   protected readonly labels = signal<LabelRecord[]>([]);
   protected readonly companies = signal<Empresa[]>([]);
@@ -485,6 +590,11 @@ export class LabelsPageComponent implements OnInit {
   protected readonly syncingLocalFromZkong = signal(false);
   protected readonly syncStatuses = signal<Record<string, string>>({});
   protected readonly syncDetails = signal<Record<string, string>>({});
+  protected readonly bindingLabelId = signal<string | null>(null);
+  protected readonly bindingRunning = signal(false);
+  protected readonly bindingStatus = signal('');
+  protected readonly loadingBindingHistory = signal(false);
+  protected readonly bindingHistory = signal<TemplateBindingRecord[]>([]);
 
   protected readonly filterText = signal('');
   protected readonly filterStatus = signal<'all' | LabelRecord['syncStatus']>('all');
@@ -525,6 +635,7 @@ export class LabelsPageComponent implements OnInit {
       return searchFields.some((field) => (field || '').toLowerCase().includes(search));
     });
   });
+  protected readonly localLabels = computed(() => this.labels().filter((label) => this.isLocalLabel(label)));
 
   protected readonly draggingFile = signal(false);
   protected readonly importing = signal(false);
@@ -561,6 +672,20 @@ export class LabelsPageComponent implements OnInit {
     tiendaId: string | null;
     accessPointId: string | null;
   } = this.buildEmptyForm();
+
+  protected bindingDraft: {
+    storeId: string;
+    itemBarCode: string;
+    priceTagCode: string;
+    shelfNum: string;
+    apMac: string;
+  } = {
+    storeId: '',
+    itemBarCode: '',
+    priceTagCode: '',
+    shelfNum: '',
+    apMac: ''
+  };
 
   async ngOnInit(): Promise<void> {
     await this.loadCompanies();
@@ -861,6 +986,135 @@ export class LabelsPageComponent implements OnInit {
     }
   }
 
+  protected prepareBindingFromRow(label: LabelRecord): void {
+    if (!this.isLocalLabel(label)) {
+      this.bindingStatus.set('Selecciona una etiqueta local para bind/unbind.');
+      return;
+    }
+
+    this.bindingLabelId.set(label.id);
+    this.prefillBindingDraft();
+    void this.loadBindingHistoryForSelectedLabel();
+    this.bindingStatus.set(`Etiqueta ${label.productCode} preparada para bind/unbind.`);
+  }
+
+  protected onBindingLabelChange(labelId: string | null): void {
+    this.bindingLabelId.set(this.normalizeNullable(labelId));
+    this.prefillBindingDraft();
+    void this.loadBindingHistoryForSelectedLabel();
+  }
+
+  protected prefillBindingDraft(): void {
+    const selected = this.getSelectedBindingLabel();
+    if (!selected) {
+      return;
+    }
+
+    this.bindingDraft = {
+      storeId: selected.zkongStoreId || '',
+      itemBarCode: selected.barCode || selected.productSku || selected.productCode || '',
+      priceTagCode: selected.priceTagBarCode || '',
+      shelfNum: '',
+      apMac: selected.accessPointMac || ''
+    };
+  }
+
+  protected canRunBind(): boolean {
+    const selected = this.getSelectedBindingLabel();
+    if (!selected) {
+      return false;
+    }
+
+    const storeId = this.bindingDraft.storeId.trim() || (selected.zkongStoreId || '').trim();
+    const itemBarCode = this.bindingDraft.itemBarCode.trim() || (selected.barCode || selected.productSku || selected.productCode || '').trim();
+    const priceTagCode = this.bindingDraft.priceTagCode.trim() || (selected.priceTagBarCode || '').trim();
+
+    return Boolean(storeId && itemBarCode && priceTagCode);
+  }
+
+  protected canRunUnbind(): boolean {
+    const selected = this.getSelectedBindingLabel();
+    if (!selected) {
+      return false;
+    }
+
+    const storeId = this.bindingDraft.storeId.trim() || (selected.zkongStoreId || '').trim();
+    const priceTagCode = this.bindingDraft.priceTagCode.trim() || (selected.priceTagBarCode || '').trim();
+
+    return Boolean(storeId && priceTagCode);
+  }
+
+  protected async runBindForSelectedLabel(): Promise<void> {
+    const selected = this.getSelectedBindingLabel();
+    if (!selected) {
+      this.bindingStatus.set('Selecciona una etiqueta local para vincular.');
+      return;
+    }
+
+    this.bindingRunning.set(true);
+    this.bindingStatus.set('Enviando bind a ZKONG...');
+
+    const result = await this.labelsService.bindLabel({
+      labelId: selected.id,
+      storeId: this.bindingDraft.storeId.trim() || null,
+      itemBarCode: this.bindingDraft.itemBarCode.trim() || null,
+      priceTagCode: this.bindingDraft.priceTagCode.trim() || null,
+      shelfNum: this.bindingDraft.shelfNum.trim() || null,
+      apMac: this.bindingDraft.apMac.trim() || null
+    });
+
+    this.syncStatuses.update((current) => ({ ...current, [selected.id]: result.success ? 'Sincronizado' : 'Error' }));
+    this.syncDetails.update((current) => ({ ...current, [selected.id]: result.message || '' }));
+    this.bindingStatus.set(result.success
+      ? `Bind OK para ${selected.productCode}. ${result.message || ''}`.trim()
+      : `Bind con error para ${selected.productCode}. ${result.message || ''}`.trim());
+
+    if (result.success && this.selectedCompanyId()) {
+      await this.loadLabels(this.selectedCompanyId());
+    }
+
+    await this.loadBindingHistoryForSelectedLabel();
+
+    this.bindingRunning.set(false);
+  }
+
+  protected async runUnbindForSelectedLabel(): Promise<void> {
+    const selected = this.getSelectedBindingLabel();
+    if (!selected) {
+      this.bindingStatus.set('Selecciona una etiqueta local para desvincular.');
+      return;
+    }
+
+    const accepted = window.confirm(`Se desvinculara la etiqueta ${selected.productCode} del priceTag indicado. Deseas continuar?`);
+    if (!accepted) {
+      return;
+    }
+
+    this.bindingRunning.set(true);
+    this.bindingStatus.set('Enviando unbind a ZKONG...');
+
+    const fallbackPriceTag = this.bindingDraft.priceTagCode.trim() || selected.priceTagBarCode || '';
+    const result = await this.labelsService.unbindLabel({
+      labelId: selected.id,
+      storeId: this.bindingDraft.storeId.trim() || null,
+      priceTagCodes: fallbackPriceTag ? [fallbackPriceTag] : undefined
+    });
+
+    this.syncStatuses.update((current) => ({ ...current, [selected.id]: result.success ? 'Desvinculada' : 'Error' }));
+    this.syncDetails.update((current) => ({ ...current, [selected.id]: result.message || '' }));
+    this.bindingStatus.set(result.success
+      ? `Unbind OK para ${selected.productCode}. ${result.message || ''}`.trim()
+      : `Unbind con error para ${selected.productCode}. ${result.message || ''}`.trim());
+
+    if (result.success && this.selectedCompanyId()) {
+      await this.loadLabels(this.selectedCompanyId());
+    }
+
+    await this.loadBindingHistoryForSelectedLabel();
+
+    this.bindingRunning.set(false);
+  }
+
   protected async diagnoseLabel(label: LabelRecord): Promise<void> {
     const diagnostics = await this.labelsService.runZkongDiagnostics(label);
     if (!diagnostics) {
@@ -915,9 +1169,13 @@ export class LabelsPageComponent implements OnInit {
     return !String(label.id || '').startsWith('zkong:');
   }
 
-  protected resolveActionMessage(label: LabelRecord): 'pendiente de sincronizar' | 'sincronizado' | 'error' {
+  protected resolveActionMessage(label: LabelRecord): 'pendiente de sincronizar' | 'sincronizado' | 'error' | 'desvinculada' {
     const syncStatus = this.syncStatuses()[label.id];
     const currentStatus = this.resolveStatus(label);
+
+    if (syncStatus === 'Desvinculada' || currentStatus === 'desvinculada') {
+      return 'desvinculada';
+    }
 
     if (syncStatus === 'Sincronizado' || currentStatus === 'sincronizado') {
       return 'sincronizado';
@@ -1288,6 +1546,33 @@ export class LabelsPageComponent implements OnInit {
 
   private isUuid(value: string): boolean {
     return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+  }
+
+  private getSelectedBindingLabel(): LabelRecord | null {
+    const selectedId = this.bindingLabelId();
+    if (!selectedId) {
+      return null;
+    }
+
+    return this.localLabels().find((label) => label.id === selectedId) || null;
+  }
+
+  private async loadBindingHistoryForSelectedLabel(): Promise<void> {
+    const selectedId = this.bindingLabelId();
+    if (!selectedId) {
+      this.bindingHistory.set([]);
+      return;
+    }
+
+    this.loadingBindingHistory.set(true);
+    try {
+      this.bindingHistory.set(await this.templateService.listBindingsByLabel(selectedId, 20));
+    } catch (error) {
+      console.error('Unable to load template binding history', error);
+      this.bindingHistory.set([]);
+    } finally {
+      this.loadingBindingHistory.set(false);
+    }
   }
 
   private async loadAccessPoints(empresaId: string, tiendaId: string): Promise<void> {
