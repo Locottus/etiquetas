@@ -57,6 +57,11 @@ export class ZkongStoreAdminService {
     return response.data ?? [];
   }
 
+  async syncLocalCompaniesFromZkong(): Promise<ZkongStore[]> {
+    // This endpoint also upserts local empresa/tienda records from ZKONG stores.
+    return this.list();
+  }
+
   async create(payload: ZkongStoreCreatePayload): Promise<ZkongStore> {
     const token = this.authService.getToken();
     const response = await firstValueFrom(this.http.post<{ success: boolean; data: ZkongStore }>(`${API_BASE_URL}/providers/zkong/stores/create`, payload, {

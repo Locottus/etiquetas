@@ -2,7 +2,9 @@ const express = require('express');
 const z = require('zod');
 const { authenticateJwt } = require('../../middlewares/auth.middleware');
 const { requireAdmin } = require('../../middlewares/authorization.middleware');
-const { listLabels, getLabel, createLabel, updateLabel, deleteLabel, getLabelsByCodes } = require('./label.service');
+const { getSetting } = require('../providers/provider-setting.service');
+const { authenticateZkongProvider } = require('../providers/provider.service');
+const { listLabels, getLabel, createLabel, updateLabel, deleteLabel, getLabelsByCodes, listLabelsFromZkong, syncLabelsFromZkongToLocal } = require('./label.service');
 const { importLabelsFromRows } = require('./label-import');
 
 const labelRouter = express.Router();
@@ -34,12 +36,148 @@ const labelCreateSchema = labelSchema.extend({
   productCode: z.string().min(1)
 });
 
+const zkongSyncSchema = z.object({
+  empresaId: z.string().uuid(),
+  tiendaId: z.string().uuid().nullable().optional(),
+  credentials: z.object({
+    account: z.string().optional(),
+    password: z.string().optional(),
+    baseUrl: z.string().optional(),
+    language: z.string().optional(),
+    storeId: z.string().optional(),
+    agencyId: z.string().optional(),
+    merchantId: z.string().optional()
+  }).partial().optional(),
+  size: z.number().int().min(1).max(500).optional(),
+  maxPages: z.number().int().min(1).max(100).optional()
+});
+
+function sanitizeSettingValue(value) {
+  if (value === null || value === undefined) {
+    return null;
+  }
+
+  const text = String(value).trim();
+  return text.length > 0 ? text : null;
+}
+
+async function getStoredProviderCredentials() {
+  const [account, password, baseUrl, language] = await Promise.all([
+    getSetting('zkong.account'),
+    getSetting('zkong.password'),
+    getSetting('zkong.baseUrl'),
+    getSetting('zkong.language')
+  ]);
+
+  return {
+    account: sanitizeSettingValue(account?.value),
+    password: sanitizeSettingValue(password?.value),
+    baseUrl: sanitizeSettingValue(baseUrl?.value),
+    language: sanitizeSettingValue(language?.value)
+  };
+}
+
+async function resolveZkongCredentials(overrides = {}) {
+  const stored = await getStoredProviderCredentials();
+  const merged = {
+    account: sanitizeSettingValue(overrides?.account) || stored.account || null,
+    password: sanitizeSettingValue(overrides?.password) || stored.password || null,
+    baseUrl: sanitizeSettingValue(overrides?.baseUrl) || stored.baseUrl || null,
+    language: sanitizeSettingValue(overrides?.language) || stored.language || null,
+    agencyId: sanitizeSettingValue(overrides?.agencyId) || null,
+    merchantId: sanitizeSettingValue(overrides?.merchantId) || null,
+    storeId: sanitizeSettingValue(overrides?.storeId) || null
+  };
+
+  if (!merged.account || !merged.password) {
+    const error = new Error('ZKONG credentials are not configured. Save account/password in Settings first.');
+    error.code = 'ZKONG_CREDENTIALS_MISSING';
+    throw error;
+  }
+
+  return merged;
+}
+
 labelRouter.get('/', authenticateJwt, async (req, res, next) => {
   try {
     const empresaId = typeof req.query.empresaId === 'string' ? req.query.empresaId : null;
     return res.json({ success: true, data: await listLabels(empresaId), requestId: req.requestId });
   } catch (error) {
     next(error);
+  }
+});
+
+labelRouter.get('/zkong/live', authenticateJwt, async (req, res) => {
+  try {
+    const empresaId = typeof req.query.empresaId === 'string' ? req.query.empresaId : null;
+    const tiendaId = typeof req.query.tiendaId === 'string' ? req.query.tiendaId : null;
+    const size = req.query.size !== undefined ? Number(req.query.size) : undefined;
+    const maxPages = req.query.maxPages !== undefined ? Number(req.query.maxPages) : undefined;
+
+    if (!empresaId) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'VALIDATION_ERROR', message: 'empresaId is required' },
+        requestId: req.requestId
+      });
+    }
+
+    const credentials = await resolveZkongCredentials({});
+    const data = await listLabelsFromZkong({
+      empresaId,
+      tiendaId,
+      credentials,
+      size,
+      maxPages,
+      authFn: async (innerCredentials) => authenticateZkongProvider(innerCredentials)
+    });
+
+    return res.json({ success: true, data, requestId: req.requestId });
+  } catch (error) {
+    const statusCode = error?.code === 'ZKONG_CREDENTIALS_MISSING' ? 400 : 502;
+    return res.status(statusCode).json({
+      success: false,
+      error: {
+        code: error?.code || 'LABELS_ZKONG_LIVE_FAILED',
+        message: error?.message || 'Unable to load live labels from ZKONG'
+      },
+      requestId: req.requestId
+    });
+  }
+});
+
+labelRouter.post('/zkong/sync-local', authenticateJwt, requireAdmin, async (req, res) => {
+  const parsed = zkongSyncSchema.safeParse(req.body || {});
+  if (!parsed.success) {
+    return res.status(400).json({
+      success: false,
+      error: { code: 'VALIDATION_ERROR', message: parsed.error.message },
+      requestId: req.requestId
+    });
+  }
+
+  try {
+    const credentials = await resolveZkongCredentials(parsed.data.credentials || {});
+    const result = await syncLabelsFromZkongToLocal({
+      empresaId: parsed.data.empresaId,
+      tiendaId: parsed.data.tiendaId || null,
+      credentials,
+      size: parsed.data.size,
+      maxPages: parsed.data.maxPages,
+      authFn: async (innerCredentials) => authenticateZkongProvider(innerCredentials)
+    });
+
+    return res.json({ success: true, data: result, requestId: req.requestId });
+  } catch (error) {
+    const statusCode = error?.code === 'ZKONG_CREDENTIALS_MISSING' ? 400 : 502;
+    return res.status(statusCode).json({
+      success: false,
+      error: {
+        code: error?.code || 'LABELS_ZKONG_SYNC_LOCAL_FAILED',
+        message: error?.message || 'Unable to sync local labels from ZKONG'
+      },
+      requestId: req.requestId
+    });
   }
 });
 

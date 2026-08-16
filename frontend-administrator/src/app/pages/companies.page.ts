@@ -23,7 +23,12 @@ import { DrawerComponent } from '../shared/drawer.component';
           <p class="eyebrow">ZKONG Store Registry</p>
           <h1>Stores sincronizadas con ZKONG</h1>
         </div>
-        <button class="btn-primary" (click)="openCreate()">+ Alta de store</button>
+        <div class="header-actions">
+          <button class="btn-ghost" [disabled]="syncingCompanies()" (click)="syncCompaniesFromZkong()">
+            {{ syncingCompanies() ? 'Sincronizando empresas...' : 'Sincronizar empresas desde ZKONG' }}
+          </button>
+          <button class="btn-primary" (click)="openCreate()">+ Alta de store</button>
+        </div>
       </header>
 
       <div class="kpis">
@@ -180,6 +185,7 @@ import { DrawerComponent } from '../shared/drawer.component';
     .eyebrow { margin: 0; text-transform: uppercase; letter-spacing: 0.12em; color: #0fb3c8; font-size: 0.78rem; }
     h1 { margin: 0.2rem 0 0; }
     .page-header { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 0.75rem; }
+    .header-actions { display: flex; gap: 0.6rem; flex-wrap: wrap; justify-content: flex-end; }
     .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.65rem; }
     .kpis article { border: 1px solid #cad8e1; border-radius: 12px; padding: 0.65rem 0.85rem; background: linear-gradient(120deg, #f4fbff, #ffffff); }
     .kpis span { display: block; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.08em; color: #526476; }
@@ -237,6 +243,7 @@ export class CompaniesPageComponent implements OnInit {
   protected readonly drawerMode = signal<'create' | 'edit'>('create');
   protected readonly editingId = signal<number | null>(null);
   protected readonly saving = signal(false);
+  protected readonly syncingCompanies = signal(false);
   protected readonly formError = signal('');
   protected readonly licenseDrawerOpen = signal(false);
   protected readonly licenseSaving = signal(false);
@@ -438,6 +445,21 @@ export class CompaniesPageComponent implements OnInit {
       this.stores.update((list) => list.map((item) => (item.id === updated.id ? updated : item)));
     } catch {
       this.error.set('No fue posible dar de baja la store.');
+    }
+  }
+
+  protected async syncCompaniesFromZkong(): Promise<void> {
+    this.syncingCompanies.set(true);
+    this.error.set('');
+
+    try {
+      const stores = await this.zkongStoreService.syncLocalCompaniesFromZkong();
+      this.stores.set(stores.sort((a, b) => a.storeName.localeCompare(b.storeName)));
+      this.companies.set(await this.empresaService.list());
+    } catch {
+      this.error.set('No fue posible sincronizar empresas desde ZKONG.');
+    } finally {
+      this.syncingCompanies.set(false);
     }
   }
 

@@ -93,6 +93,7 @@ describe('LabelsPageComponent provisioning flow', () => {
       }
       return labelsDb.filter((label) => label.empresaId === empresaId);
     }),
+    listLiveFromZkong: vi.fn(async (empresaId: string) => labelsDb.filter((label) => label.empresaId === empresaId)),
     create: vi.fn(async (payload: Partial<LabelRecord>) => createCanonicalLabel(payload as Partial<LabelRecord>)),
     update: vi.fn(async (_id: string, payload: Partial<LabelRecord>) => createCanonicalLabel(payload as Partial<LabelRecord>)),
     remove: vi.fn(async () => undefined),
@@ -137,6 +138,15 @@ describe('LabelsPageComponent provisioning flow', () => {
       successCount: 1,
       failCount: 0,
       results: []
+    })),
+    syncLocalFromZkong: vi.fn(async () => ({
+      empresaId: COMPANY.id,
+      tiendaId: null,
+      storesProcessed: 1,
+      processed: 0,
+      created: 0,
+      updated: 0,
+      skipped: 0
     })),
     syncToZkong: vi.fn(async () => ({ success: true, message: 'Aprovisionada en ZKONG (code 10000)' }))
   };

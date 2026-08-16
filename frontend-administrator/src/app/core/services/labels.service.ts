@@ -7,6 +7,8 @@ import { API_BASE_URL } from '../config/api.config';
 
 export type LabelRecord = {
   id: string;
+  isLocal?: boolean;
+  source?: 'local' | 'zkong';
   empresaId: string | null;
   empresaNombre: string | null;
   tiendaId: string | null;
@@ -88,6 +90,16 @@ export type BulkSyncStatusResult = {
   }>;
 };
 
+export type LocalSyncFromZkongResult = {
+  empresaId: string;
+  tiendaId: string | null;
+  storesProcessed: number;
+  processed: number;
+  created: number;
+  updated: number;
+  skipped: number;
+};
+
 @Injectable({ providedIn: 'root' })
 export class LabelsService {
   private static readonly PROVIDER_TIMEOUT_MS = 85000;
@@ -106,6 +118,46 @@ export class LabelsService {
     );
 
     return response.data ?? [];
+  }
+
+  async listLiveFromZkong(empresaId: string, tiendaId?: string | null): Promise<LabelRecord[]> {
+    const token = this.authService.getToken();
+
+    if (!token) {
+      return [];
+    }
+
+    const params: Record<string, string> = { empresaId };
+    if (tiendaId) {
+      params['tiendaId'] = tiendaId;
+    }
+
+    const response = await firstValueFrom(
+      this.http.get<{ success: boolean; data: LabelRecord[] }>(`${API_BASE_URL}/labels/zkong/live`, {
+        headers: { Authorization: `Bearer ${token}` },
+        params
+      }).pipe(timeout(LabelsService.PROVIDER_TIMEOUT_MS))
+    );
+
+    return response.data ?? [];
+  }
+
+  async syncLocalFromZkong(empresaId: string, tiendaId?: string | null): Promise<LocalSyncFromZkongResult> {
+    const token = this.authService.getToken();
+    if (!token) {
+      throw new Error('Missing auth token');
+    }
+
+    const response = await firstValueFrom(
+      this.http.post<{ success: boolean; data: LocalSyncFromZkongResult }>(`${API_BASE_URL}/labels/zkong/sync-local`, {
+        empresaId,
+        tiendaId: tiendaId || null
+      }, {
+        headers: { Authorization: `Bearer ${token}` }
+      }).pipe(timeout(LabelsService.PROVIDER_TIMEOUT_MS))
+    );
+
+    return response.data;
   }
 
   async create(payload: Partial<LabelRecord>): Promise<LabelRecord> {

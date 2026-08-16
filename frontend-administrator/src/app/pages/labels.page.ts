@@ -1,6 +1,5 @@
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import * as XLSX from 'xlsx';
 
 import { LocalizationService } from '../core/services/localization.service';
 import { LabelsService, type BulkSyncStatusResult, type LabelRecord, type ZkongStoreRecord } from '../core/services/labels.service';
@@ -46,6 +45,22 @@ type ImportDraftRow = {
           <button
             type="button"
             class="secondary"
+            [disabled]="!selectedCompanyId() || filteredLabels().length === 0"
+            (click)="exportLabelsToExcel()"
+          >
+            Descargar Excel etiquetas
+          </button>
+          <button
+            type="button"
+            class="secondary"
+            [disabled]="!selectedCompanyId() || syncingLocalFromZkong()"
+            (click)="syncLocalLabelsFromZkong()"
+          >
+            {{ syncingLocalFromZkong() ? 'Sincronizando local...' : 'Sincronizar local desde ZKONG' }}
+          </button>
+          <button
+            type="button"
+            class="secondary"
             [disabled]="!selectedCompanyId() || bulkSyncRunning() || filteredLabels().length === 0"
             (click)="syncAllVisibleLabels()"
           >
@@ -75,7 +90,14 @@ type ImportDraftRow = {
         </div>
       } @else {
         <div class="form-card">
-          <div class="section-title">{{ editingLabelId() ? 'Editar etiqueta' : 'Alta de etiqueta' }}</div>
+          <div class="section-header">
+            <div class="section-title">{{ editingLabelId() ? 'Editar etiqueta' : 'Alta de etiqueta' }}</div>
+            <button type="button" class="secondary small" (click)="toggleEditorCollapsed()">
+              {{ editorCollapsed() ? 'Desplegar todo' : 'Colapsar todo' }}
+            </button>
+          </div>
+
+          @if (!editorCollapsed()) {
           <form (ngSubmit)="submitLabel()">
             <div class="form-row">
               <label>
@@ -268,6 +290,7 @@ type ImportDraftRow = {
               </table>
             </div>
           }
+          }
         </div>
 
         <div class="table-card">
@@ -345,10 +368,10 @@ type ImportDraftRow = {
                       </td>
                       <td>
                         <div class="row-actions">
-                          <button type="button" class="secondary small" (click)="editLabel(label)">Editar</button>
+                          <button type="button" class="secondary small" [disabled]="!isLocalLabel(label)" (click)="editLabel(label)">Editar</button>
                           <button type="button" class="secondary small" (click)="syncLabel(label)">Sincronizar</button>
                           <button type="button" class="secondary small" (click)="diagnoseLabel(label)">Diagnosticar</button>
-                          <button type="button" class="danger small" [disabled]="deletingId() === label.id" (click)="deleteLabel(label)">
+                          <button type="button" class="danger small" [disabled]="!isLocalLabel(label) || deletingId() === label.id" (click)="deleteLabel(label)">
                             {{ deletingId() === label.id ? 'Eliminando...' : 'Baja' }}
                           </button>
                         </div>
@@ -371,6 +394,7 @@ type ImportDraftRow = {
 .context-card, .form-card, .table-card { padding: 1rem; border: 1px solid #cad8e1; border-radius: 12px; background: #ffffff; box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
 h1 { margin: 0 0 0.25rem; }
 p { margin: 0; color: #536273; }
+.section-header { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.75rem; flex-wrap: wrap; }
 .section-title { font-weight: 700; margin-bottom: 0.75rem; color: #23313f; }
 .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; margin-bottom: 0.75rem; }
 label { display: grid; gap: 0.35rem; font-weight: 600; color: #23313f; }
@@ -379,6 +403,23 @@ input, select { padding: 0.7rem 0.75rem; border: 1px solid #cad8e1; border-radiu
 .actions { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
 button { border: 0; border-radius: 999px; padding: 0.7rem 1rem; cursor: pointer; }
 button:disabled { opacity: 0.7; cursor: not-allowed; }
+button {
+  transition: transform 120ms ease, box-shadow 160ms ease, filter 160ms ease, background-color 160ms ease;
+}
+button:not(:disabled):hover {
+  transform: translateY(-1px);
+  filter: brightness(1.02);
+  box-shadow: 0 6px 14px rgba(15, 34, 56, 0.14);
+}
+button:not(:disabled):active {
+  transform: translateY(1px) scale(0.985);
+  filter: brightness(0.98);
+  box-shadow: 0 2px 6px rgba(15, 34, 56, 0.16);
+}
+button:focus-visible {
+  outline: 3px solid rgba(15, 111, 255, 0.35);
+  outline-offset: 2px;
+}
 .primary { background: #0f6fff; color: white; }
 .secondary { background: #eef3f8; color: #23313f; }
 .danger { background: #ffecec; color: #b52e31; }
@@ -437,9 +478,11 @@ export class LabelsPageComponent implements OnInit {
   protected readonly syncingAccessPoints = signal(false);
   protected readonly deletingId = signal<string | null>(null);
   protected readonly editingLabelId = signal<string | null>(null);
+  protected readonly editorCollapsed = signal(true);
 
   protected readonly bulkSyncRunning = signal(false);
   protected readonly bulkSyncStatus = signal('');
+  protected readonly syncingLocalFromZkong = signal(false);
   protected readonly syncStatuses = signal<Record<string, string>>({});
   protected readonly syncDetails = signal<Record<string, string>>({});
 
@@ -571,11 +614,18 @@ export class LabelsPageComponent implements OnInit {
   }
 
   protected startCreateLabel(): void {
+    this.editorCollapsed.set(false);
     this.editingLabelId.set(null);
     this.form = this.buildEmptyForm();
   }
 
   protected editLabel(label: LabelRecord): void {
+    if (!this.isLocalLabel(label)) {
+      this.importErrors.set(['La etiqueta aun no existe en la base local. Usa "Sincronizar local desde ZKONG" primero.']);
+      return;
+    }
+
+    this.editorCollapsed.set(false);
     this.editingLabelId.set(label.id);
 
     this.form = {
@@ -606,6 +656,10 @@ export class LabelsPageComponent implements OnInit {
   protected resetForm(): void {
     this.editingLabelId.set(null);
     this.form = this.buildEmptyForm();
+  }
+
+  protected toggleEditorCollapsed(): void {
+    this.editorCollapsed.update((current) => !current);
   }
 
   protected onFilterStatusChange(value: 'all' | LabelRecord['syncStatus']): void {
@@ -697,6 +751,11 @@ export class LabelsPageComponent implements OnInit {
   }
 
   protected async deleteLabel(label: LabelRecord): Promise<void> {
+    if (!this.isLocalLabel(label)) {
+      this.importErrors.set(['Solo se pueden dar de baja etiquetas ya sincronizadas en la base local.']);
+      return;
+    }
+
     const accepted = window.confirm(`Se dara de baja la etiqueta ${label.productCode}. La etiqueta quedara como desvinculada. Deseas continuar?`);
     if (!accepted) {
       return;
@@ -816,8 +875,12 @@ export class LabelsPageComponent implements OnInit {
   }
 
   protected async syncAllVisibleLabels(): Promise<void> {
-    const visibleLabelIds = this.filteredLabels().map((label) => label.id).filter(Boolean);
+    const visibleLabelIds = this.filteredLabels()
+      .filter((label) => this.isLocalLabel(label) && this.isUuid(label.id))
+      .map((label) => label.id);
+
     if (visibleLabelIds.length === 0) {
+      this.bulkSyncStatus.set('No hay etiquetas locales visibles para sincronizacion masiva.');
       return;
     }
 
@@ -842,6 +905,14 @@ export class LabelsPageComponent implements OnInit {
 
   protected resolveStatus(label: LabelRecord): LabelRecord['syncStatus'] {
     return (label.syncStatus || 'pendiente') as LabelRecord['syncStatus'];
+  }
+
+  protected isLocalLabel(label: LabelRecord): boolean {
+    if (label.isLocal === false) {
+      return false;
+    }
+
+    return !String(label.id || '').startsWith('zkong:');
   }
 
   protected resolveActionMessage(label: LabelRecord): 'pendiente de sincronizar' | 'sincronizado' | 'error' {
@@ -870,6 +941,7 @@ export class LabelsPageComponent implements OnInit {
     this.selectedImportFileName.set(file.name);
 
     try {
+      const XLSX = await import('xlsx');
       const buffer = await file.arrayBuffer();
       const workbook = XLSX.read(buffer, { type: 'array' });
       const sheet = workbook.Sheets[workbook.SheetNames[0]];
@@ -1080,6 +1152,11 @@ export class LabelsPageComponent implements OnInit {
     this.loading.set(true);
     try {
       this.labels.set(await this.labelsService.list(empresaId));
+      this.importErrors.set([]);
+    } catch (error) {
+      console.error('Unable to load labels', error);
+      this.importErrors.set(['No se pudieron cargar etiquetas para la empresa seleccionada.']);
+      this.labels.set([]);
     } finally {
       this.loading.set(false);
     }
@@ -1144,6 +1221,73 @@ export class LabelsPageComponent implements OnInit {
     } finally {
       this.syncingAccessPoints.set(false);
     }
+  }
+
+  protected async syncLocalLabelsFromZkong(): Promise<void> {
+    const empresaId = this.selectedCompanyId();
+    if (!empresaId) {
+      this.importErrors.set(['Selecciona empresa antes de sincronizar etiquetas localmente.']);
+      return;
+    }
+
+    this.syncingLocalFromZkong.set(true);
+    this.bulkSyncStatus.set('Sincronizando etiquetas desde ZKONG hacia base local...');
+
+    try {
+      const tiendaId = this.form.tiendaId || null;
+      const result = await this.labelsService.syncLocalFromZkong(empresaId, tiendaId);
+      this.bulkSyncStatus.set(`Sincronizacion local OK: procesadas ${result.processed}, creadas ${result.created}, actualizadas ${result.updated}, omitidas ${result.skipped}.`);
+      await this.loadLabels(empresaId);
+    } catch (error) {
+      console.error('Unable to sync local labels from ZKONG', error);
+      this.bulkSyncStatus.set('No se pudo sincronizar localmente desde ZKONG.');
+      this.importErrors.set(['Fallo la sincronizacion local desde ZKONG. Revisa configuracion del proveedor.']);
+    } finally {
+      this.syncingLocalFromZkong.set(false);
+    }
+  }
+
+  protected async exportLabelsToExcel(): Promise<void> {
+    const rows = this.filteredLabels().map((label) => ({
+      productCode: label.productCode || '',
+      productSku: label.productSku || '',
+      itemTitle: label.itemTitle || '',
+      promotionText: label.promotionText || '',
+      originalPrice: label.originalPrice || '',
+      price: label.price || '',
+      barCode: label.barCode || '',
+      syncStatus: label.syncStatus || 'pendiente',
+      empresa: label.empresaNombre || this.resolveSelectedCompanyName(),
+      tienda: label.tiendaNombre || '',
+      zkongStoreId: label.zkongStoreId || '',
+      priceTagBarCode: label.priceTagBarCode || '',
+      unitName: label.unitName !== null && label.unitName !== undefined ? String(label.unitName) : '',
+      attrCategory: label.attrCategory || '',
+      attrName: label.attrName || '',
+      custFeature1: label.custFeature1 || '',
+      custFeature2: label.custFeature2 || ''
+    }));
+
+    if (rows.length === 0) {
+      this.importErrors.set(['No hay etiquetas para exportar con los filtros actuales.']);
+      return;
+    }
+
+    const XLSX = await import('xlsx');
+
+    const worksheet = XLSX.utils.json_to_sheet(rows);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Etiquetas');
+
+    const companyName = (this.resolveSelectedCompanyName() || 'empresa').replace(/[^a-zA-Z0-9_-]+/g, '_');
+    const stamp = new Date().toISOString().slice(0, 10);
+    const fileName = `etiquetas_${companyName}_${stamp}.xlsx`;
+
+    XLSX.writeFile(workbook, fileName);
+  }
+
+  private isUuid(value: string): boolean {
+    return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
   }
 
   private async loadAccessPoints(empresaId: string, tiendaId: string): Promise<void> {

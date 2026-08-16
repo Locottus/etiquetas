@@ -594,6 +594,101 @@ async function listZkongAccessPoints(credentials = {}, query = {}, fetcher = nul
   return Array.isArray(payload?.data?.list) ? payload.data.list : [];
 }
 
+async function listZkongItems(credentials = {}, query = {}, fetcher = null, authFn = null) {
+  const provider = authFn ? await authFn(credentials) : await authenticateZkongProvider(credentials);
+  const token = provider?.data?.token || provider?.token || null;
+
+  if (!token) {
+    throw new Error('ZKONG token is not available');
+  }
+
+  const storeId = toNumericStringOrNull(query?.storeId || credentials?.storeId || null);
+  if (!storeId) {
+    throw new Error('storeId is required to query ZKONG items');
+  }
+
+  const baseUrl = getZkongBaseUrl(credentials);
+  const language = getZkongLanguage(credentials);
+  const size = Math.max(1, Math.min(500, Number(query?.size) || 200));
+  const maxPages = Math.max(1, Math.min(100, Number(query?.maxPages) || 20));
+  let currentPage = Math.max(1, Number(query?.page) || 1);
+  let completed = false;
+  const items = [];
+  const requestedExternalStoreId = asStringOrNull(query?.externalStoreId || null);
+
+  const itemMatchesRequestedStore = (item = {}) => {
+    const itemStoreId = toNumericStringOrNull(item?.storeId ?? item?.sourceStoreId ?? item?.store_id ?? null);
+    const itemExternalStoreId = asStringOrNull(item?.externalStoreId ?? item?.extStoreId ?? item?.external_store_id ?? null);
+
+    if (itemStoreId) {
+      return itemStoreId === String(storeId);
+    }
+
+    if (requestedExternalStoreId && itemExternalStoreId) {
+      return itemExternalStoreId === requestedExternalStoreId;
+    }
+
+    // If provider does not return store metadata, keep the item to avoid data loss.
+    return true;
+  };
+
+  while (!completed) {
+    const requestUrl = new URL(`${baseUrl}/zk/erp/item/list`);
+    requestUrl.searchParams.set('storeId', String(storeId));
+    requestUrl.searchParams.set('page', String(currentPage));
+    requestUrl.searchParams.set('size', String(size));
+
+    if (query?.useExternalStoreId !== undefined && query?.useExternalStoreId !== null) {
+      requestUrl.searchParams.set('useExternalStoreId', String(query.useExternalStoreId));
+    }
+
+    if (query?.externalStoreId) {
+      requestUrl.searchParams.set('externalStoreId', String(query.externalStoreId));
+    }
+
+    if (query?.search) {
+      requestUrl.searchParams.set('search', String(query.search));
+    }
+
+    const requestBody = {
+      storeId: Number(storeId),
+      page: currentPage,
+      size,
+      ...(query?.useExternalStoreId !== undefined && query?.useExternalStoreId !== null
+        ? { useExternalStoreId: Number(query.useExternalStoreId) }
+        : {}),
+      ...(query?.externalStoreId ? { externalStoreId: String(query.externalStoreId) } : {}),
+      ...(query?.search ? { search: String(query.search) } : {})
+    };
+
+    const payload = await executeZkongRequest(requestUrl.toString(), token, language, requestBody, fetcher, 'POST');
+    validateZkongSuccess(payload, 'ZKONG items list');
+
+    const data = payload?.data;
+    const list = Array.isArray(data?.list)
+      ? data.list
+      : Array.isArray(data)
+        ? data
+        : [];
+
+    const filteredList = list.filter((item) => itemMatchesRequestedStore(item));
+    items.push(...filteredList);
+
+    const totalPages = Number(data?.totalPage ?? data?.pageCount ?? data?.pages ?? 0);
+    const resolvedPage = Number(data?.page ?? currentPage);
+
+    if (Number.isFinite(totalPages) && totalPages > 0) {
+      completed = resolvedPage >= totalPages || currentPage >= maxPages;
+    } else {
+      completed = filteredList.length < size || currentPage >= maxPages;
+    }
+
+    currentPage += 1;
+  }
+
+  return items;
+}
+
 function pickStoreUpdateValue(inputValue, currentValue) {
   const value = asStringOrNull(inputValue);
   return value === null ? asStringOrNull(currentValue) : value;
@@ -754,6 +849,7 @@ module.exports = {
   buildZkongSyncDiagnostics,
   listZkongStores,
   listZkongAccessPoints,
+  listZkongItems,
   createZkongStore,
   updateZkongStore,
   deactivateZkongStore,
