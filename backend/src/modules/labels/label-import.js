@@ -103,6 +103,11 @@ function normalizeImportedLabelRows(rows = [], companies = [], stores = [], fall
       if (matchedStore) {
         resolvedStoreId = matchedStore.id;
       }
+    } else if (resolvedCompanyId) {
+      const storeCandidates = storesByCompany.get(resolvedCompanyId) || [];
+      if (storeCandidates.length === 1) {
+        resolvedStoreId = storeCandidates[0].id;
+      }
     }
 
     return {

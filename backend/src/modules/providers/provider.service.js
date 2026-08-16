@@ -153,7 +153,7 @@ function buildFallbackBatchImportPayload(payload = {}, errorDetails = {}) {
   };
 }
 
-async function executeZkongRequest(url, token, language, body, fetcher = null) {
+async function executeZkongRequest(url, token, language, body, fetcher = null, method = 'POST') {
   const timeoutMs = normalizeTimeoutMs(process.env.ZKONG_HTTP_TIMEOUT_MS, DEFAULT_ZKONG_HTTP_TIMEOUT_MS);
   const controller = typeof AbortController === 'function' ? new AbortController() : null;
   const timeoutHandle = controller
@@ -168,7 +168,7 @@ async function executeZkongRequest(url, token, language, body, fetcher = null) {
     const { default: nodeFetch } = await import('node-fetch');
     return nodeFetch(requestUrl, options);
   }))(url, {
-    method: 'POST',
+    method,
     headers: {
       'Content-Type': 'application/json',
       Authorization: token,
@@ -273,13 +273,23 @@ async function resolvePayloadStoreId(label = {}, credentials = {}, providerPaylo
   throw new Error('Unable to resolve a numeric ZKONG storeId. Configure label.zkongStoreId or credentials.storeId.');
 }
 
-function buildOptionalBindingPayload(label = {}, defaultStoreId = null) {
+function normalizeApMac(value) {
+  if (value === null || value === undefined) {
+    return null;
+  }
+
+  const cleaned = String(value).trim().toUpperCase().replace(/[^A-F0-9]/g, '');
+  return cleaned.length > 0 ? cleaned : null;
+}
+
+function buildOptionalBindingPayload(label = {}, defaultStoreId = null, options = {}) {
   const priceTagCode = asStringOrNull(
     label?.priceTagBarCode || null
   );
   const itemBarCode = asStringOrNull(label?.barCode || label?.productSku || label?.productCode || null);
   const storeIdValue = label?.zkongStoreId || defaultStoreId;
   const numericStoreId = toNumericStringOrNull(storeIdValue);
+  const normalizedApMac = normalizeApMac(options?.apMac || label?.apMac || null);
 
   if (!priceTagCode || !itemBarCode || !numericStoreId) {
     return null;
@@ -290,7 +300,8 @@ function buildOptionalBindingPayload(label = {}, defaultStoreId = null) {
       storeId: Number(numericStoreId),
       itemBarCode,
       priceTagCode,
-      shelfNum: ''
+      shelfNum: '',
+      ...(normalizedApMac ? { apMac: normalizedApMac } : {})
     },
     refresh: {
       storeId: Number(numericStoreId),
@@ -299,7 +310,7 @@ function buildOptionalBindingPayload(label = {}, defaultStoreId = null) {
   };
 }
 
-async function syncLabelToZkong(label = {}, credentials = {}, fetcher = null, authFn = null) {
+async function syncLabelToZkong(label = {}, credentials = {}, fetcher = null, authFn = null, options = {}) {
   const provider = authFn ? await authFn(credentials) : await authenticateZkongProvider(credentials);
   const token = provider?.data?.token || provider?.token || null;
 
@@ -380,7 +391,7 @@ async function syncLabelToZkong(label = {}, credentials = {}, fetcher = null, au
     result.warnings.push('ZKONG accepted fallback payload (default attrs + normalized prices).');
   }
 
-  const optionalBinding = buildOptionalBindingPayload(label, payload.storeId);
+  const optionalBinding = buildOptionalBindingPayload(label, payload.storeId, options);
   if (!optionalBinding) {
     result.warnings.push('Missing physical tag data for bind/refresh (priceTagBarCode/eslBarcode/storeId numeric).');
     return result;
@@ -539,11 +550,213 @@ async function listZkongStores(credentials = {}, fetcher = null, authFn = null) 
   return listZkongStoresBySession(baseUrl, token, language, fetcher);
 }
 
+async function listZkongAccessPoints(credentials = {}, query = {}, fetcher = null, authFn = null) {
+  const provider = authFn ? await authFn(credentials) : await authenticateZkongProvider(credentials);
+  const token = provider?.data?.token || provider?.token || null;
+
+  if (!token) {
+    throw new Error('ZKONG token is not available');
+  }
+
+  const storeId = toNumericStringOrNull(query?.storeId || credentials?.storeId || null);
+  if (!storeId) {
+    throw new Error('storeId is required to query ZKONG access points');
+  }
+
+  const baseUrl = getZkongBaseUrl(credentials);
+  const language = getZkongLanguage(credentials);
+  const requestUrl = new URL(`${baseUrl}/zk/erp/ap/list`);
+  requestUrl.searchParams.set('storeId', String(storeId));
+
+  if (query?.page !== undefined && query?.page !== null) {
+    requestUrl.searchParams.set('page', String(query.page));
+  }
+
+  if (query?.size !== undefined && query?.size !== null) {
+    requestUrl.searchParams.set('size', String(query.size));
+  }
+
+  if (query?.mac) {
+    requestUrl.searchParams.set('mac', String(query.mac));
+  }
+
+  if (query?.useExternalStoreId !== undefined && query?.useExternalStoreId !== null) {
+    requestUrl.searchParams.set('useExternalStoreId', String(query.useExternalStoreId));
+  }
+
+  if (query?.externalStoreId) {
+    requestUrl.searchParams.set('externalStoreId', String(query.externalStoreId));
+  }
+
+  const payload = await executeZkongRequest(requestUrl.toString(), token, language, {}, fetcher, 'POST');
+  validateZkongSuccess(payload, 'ZKONG access points list');
+
+  return Array.isArray(payload?.data?.list) ? payload.data.list : [];
+}
+
+function pickStoreUpdateValue(inputValue, currentValue) {
+  const value = asStringOrNull(inputValue);
+  return value === null ? asStringOrNull(currentValue) : value;
+}
+
+function normalizeStorePayload(payload = {}, options = {}) {
+  const {
+    requireStoreName = true,
+    fallbackStoreName = null,
+    includeDataCombination = false,
+    defaultDataCombination = 0
+  } = options;
+
+  const storeName = asStringOrNull(payload.storeName) || asStringOrNull(fallbackStoreName);
+  if (requireStoreName && !storeName) {
+    throw new Error('storeName is required');
+  }
+
+  const normalized = {
+    storeName: storeName || ''
+  };
+
+  if (includeDataCombination) {
+    const parsed = Number(payload.dataCombination);
+    normalized.dataCombination = Number.isFinite(parsed) && (parsed === 0 || parsed === 1)
+      ? parsed
+      : defaultDataCombination;
+  }
+
+  const optionalTextFields = ['externalStoreId', 'contacts', 'phone', 'mailbox', 'address', 'comment'];
+  for (const field of optionalTextFields) {
+    const value = asStringOrNull(payload[field]);
+    if (value !== null) {
+      normalized[field] = value;
+    }
+  }
+
+  if (payload.status !== undefined) {
+    const status = Number(payload.status);
+    if (Number.isFinite(status)) {
+      normalized.status = Math.floor(status);
+    }
+  }
+
+  return normalized;
+}
+
+async function createZkongStore(credentials = {}, storePayload = {}, fetcher = null, authFn = null) {
+  const provider = authFn ? await authFn(credentials) : await authenticateZkongProvider(credentials);
+  const token = provider?.data?.token || provider?.token || null;
+
+  if (!token) {
+    throw new Error('ZKONG token is not available');
+  }
+
+  const baseUrl = getZkongBaseUrl(credentials);
+  const language = getZkongLanguage(credentials);
+  const payload = normalizeStorePayload(storePayload, { includeDataCombination: true, defaultDataCombination: 0 });
+
+  const response = await executeZkongRequest(
+    `${baseUrl}/zk/store/add`,
+    token,
+    language,
+    payload,
+    fetcher,
+    'POST'
+  );
+
+  validateZkongSuccess(response, 'ZKONG create store');
+  return response?.data || null;
+}
+
+async function updateZkongStore(credentials = {}, storeId, storePayload = {}, fetcher = null, authFn = null) {
+  const provider = authFn ? await authFn(credentials) : await authenticateZkongProvider(credentials);
+  const token = provider?.data?.token || provider?.token || null;
+
+  if (!token) {
+    throw new Error('ZKONG token is not available');
+  }
+
+  const numericStoreId = Number(storeId);
+  if (!Number.isFinite(numericStoreId)) {
+    throw new Error('Invalid ZKONG store id');
+  }
+
+  const baseUrl = getZkongBaseUrl(credentials);
+  const language = getZkongLanguage(credentials);
+  const payload = normalizeStorePayload(storePayload, { includeDataCombination: false });
+
+  const response = await executeZkongRequest(
+    `${baseUrl}/zk/store/update/${Math.floor(numericStoreId)}`,
+    token,
+    language,
+    payload,
+    fetcher,
+    'PUT'
+  );
+
+  validateZkongSuccess(response, 'ZKONG update store');
+  return response?.data || null;
+}
+
+async function deactivateZkongStore(credentials = {}, storeId, fetcher = null, authFn = null) {
+  const provider = authFn ? await authFn(credentials) : await authenticateZkongProvider(credentials);
+  const token = provider?.data?.token || provider?.token || null;
+
+  if (!token) {
+    throw new Error('ZKONG token is not available');
+  }
+
+  const numericStoreId = Number(storeId);
+  if (!Number.isFinite(numericStoreId)) {
+    throw new Error('Invalid ZKONG store id');
+  }
+
+  const baseUrl = getZkongBaseUrl(credentials);
+  const language = getZkongLanguage(credentials);
+  const stores = await listZkongStoresBySession(baseUrl, token, language, fetcher);
+  const existingStore = stores.find((store) => Number(store?.id) === Math.floor(numericStoreId));
+
+  if (!existingStore) {
+    throw new Error('ZKONG store not found');
+  }
+
+  const payload = normalizeStorePayload(
+    {
+      storeName: pickStoreUpdateValue(null, existingStore.storeName),
+      externalStoreId: pickStoreUpdateValue(null, existingStore.externalStoreId),
+      contacts: pickStoreUpdateValue(null, existingStore.contacts),
+      phone: pickStoreUpdateValue(null, existingStore.phone),
+      mailbox: pickStoreUpdateValue(null, existingStore.mailbox),
+      address: pickStoreUpdateValue(null, existingStore.address),
+      comment: pickStoreUpdateValue(null, existingStore.comment),
+      status: 0
+    },
+    {
+      includeDataCombination: false,
+      fallbackStoreName: existingStore.storeName
+    }
+  );
+
+  const response = await executeZkongRequest(
+    `${baseUrl}/zk/store/update/${Math.floor(numericStoreId)}`,
+    token,
+    language,
+    payload,
+    fetcher,
+    'PUT'
+  );
+
+  validateZkongSuccess(response, 'ZKONG deactivate store');
+  return response?.data || null;
+}
+
 module.exports = {
   buildZkongSyncPayload,
   resolveZkongTenant,
   buildZkongSyncDiagnostics,
   listZkongStores,
+  listZkongAccessPoints,
+  createZkongStore,
+  updateZkongStore,
+  deactivateZkongStore,
   authenticateZkongProvider,
   syncLabelToZkong
 };

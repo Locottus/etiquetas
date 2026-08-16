@@ -12,6 +12,7 @@ export type LabelRecord = {
   tiendaId: string | null;
   tiendaNombre: string | null;
   tiendaCodigo: string | null;
+  articuloId?: string | null;
   syncStatus: 'pendiente' | 'sincronizado' | 'error' | 'desvinculada';
   productCode: string;
   productSku: string | null;
@@ -25,6 +26,12 @@ export type LabelRecord = {
   attrName: string | null;
   custFeature1: string | null;
   custFeature2: string | null;
+  accessPointId?: string | null;
+  accessPointMac?: string | null;
+  accessPointName?: string | null;
+  accessPointOnline?: number | null;
+  accessPointSyncStatus?: string | null;
+  accessPointFechaSincronizacion?: string | null;
   zkongStoreId: string | null;
   priceTagBarCode: string | null;
   fechaCreacion: string;

@@ -8,10 +8,12 @@ const { healthRouter } = require('./modules/health/health.routes');
 const { authRouter } = require('./modules/auth/auth.routes');
 const { empresaRouter } = require('./modules/empresas/empresa.routes');
 const { labelRouter } = require('./modules/labels/label.routes');
+const { articuloRouter } = require('./modules/articulos/articulo.routes');
 const { tiendaRouter } = require('./modules/tiendas/tienda.routes');
 const { departamentoRouter } = require('./modules/departamentos/departamento.routes');
 const { providerRouter } = require('./modules/providers/provider.routes');
 const { providerSettingRouter } = require('./modules/providers/provider-setting.routes');
+const { accessPointRouter } = require('./modules/access-points/access-point.routes');
 const { requestIdMiddleware } = require('./middlewares/request-id.middleware');
 const { errorHandler } = require('./middlewares/error-handler.middleware');
 
@@ -124,10 +126,12 @@ app.use('/api/v1/health', healthRouter);
 app.use('/api/v1/auth', authRouter);
 app.use('/api/v1/empresas', empresaRouter);
 app.use('/api/v1/labels', labelRouter);
+app.use('/api/v1/articles', articuloRouter);
 app.use('/api/v1/stores', tiendaRouter);
 app.use('/api/v1/departments', departamentoRouter);
 app.use('/api/v1/providers', providerRouter);
 app.use('/api/v1/provider-settings', providerSettingRouter);
+app.use('/api/v1/access-points', accessPointRouter);
 
 app.use((req, res) => {
   res.status(404).json({

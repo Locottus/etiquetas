@@ -1,4 +1,4 @@
-const { findAllTiendas, findTiendaById, createTiendaRecord, updateTiendaRecord } = require('./tienda.repository');
+const { findAllTiendas, findTiendaById, createTiendaRecord, updateTiendaRecord, upsertTiendaFromZkongStore } = require('./tienda.repository');
 
 function mapTienda(row) {
   return {
@@ -9,6 +9,14 @@ function mapTienda(row) {
     codigo: row.codigo ?? null,
     direccion: row.direccion ?? null,
     activo: row.activo,
+    zkongStoreId: row.zkong_store_id ?? null,
+    externalStoreId: row.external_store_id ?? null,
+    contacts: row.contacts ?? null,
+    phone: row.phone ?? null,
+    mailbox: row.mailbox ?? null,
+    comment: row.comment ?? null,
+    zkongStatus: row.zkong_status ?? null,
+    fechaSincronizacion: row.fecha_sincronizacion ?? null,
     fechaCreacion: row.fecha_creacion,
     fechaActualizacion: row.fecha_actualizacion
   };
@@ -34,4 +42,9 @@ async function updateTienda(id, data) {
   return row ? mapTienda(row) : null;
 }
 
-module.exports = { mapTienda, listTiendas, getTienda, createTienda, updateTienda };
+async function syncTiendaFromZkongStore(empresaId, store) {
+  const row = await upsertTiendaFromZkongStore(empresaId, store);
+  return row ? mapTienda(row) : null;
+}
+
+module.exports = { mapTienda, listTiendas, getTienda, createTienda, updateTienda, syncTiendaFromZkongStore };

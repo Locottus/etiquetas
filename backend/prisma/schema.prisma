@@ -17,8 +17,22 @@ model Empresa {
   fechaCreacion   DateTime  @default(now()) @map("fecha_creacion") @db.Timestamptz(6)
   fechaInicio     DateTime? @map("fecha_inicio") @db.Timestamptz(6)
   fechaExpiracion DateTime? @map("fecha_expiracion") @db.Timestamptz(6)
+  zkongStoreId    BigInt?   @unique @map("zkong_store_id")
+  externalStoreId String?   @map("external_store_id") @db.VarChar(120)
+  agencyId        BigInt?   @map("agency_id")
+  merchantId      BigInt?   @map("merchant_id")
+  merchantName    String?   @map("merchant_name") @db.VarChar(255)
+  contacts        String?   @db.VarChar(120)
+  mailbox         String?   @db.VarChar(180)
+  comment         String?   @db.VarChar(500)
+  zkongStatus     Int?      @map("zkong_status")
+  zkongDataCombination Int? @map("zkong_data_combination")
+  zkongSource     String?   @map("zkong_source") @db.VarChar(40)
+  fechaSincronizacion DateTime? @map("fecha_sincronizacion") @db.Timestamptz(6)
   tiendas         Tienda[]
+  articulos       Articulo[]
   etiquetas       Etiqueta[]
+  accessPoints    ZkongAccessPoint[]
 
   @@map("empresa")
 }
@@ -34,6 +48,7 @@ model Tienda {
   fechaCreacion      DateTime  @default(now()) @map("fecha_creacion") @db.Timestamptz(6)
   fechaActualizacion DateTime  @default(now()) @map("fecha_actualizacion") @db.Timestamptz(6)
   etiquetas          Etiqueta[]
+  accessPoints       ZkongAccessPoint[]
 
   @@index([empresaId], map: "idx_tienda_empresa_id")
   @@map("tienda")
@@ -45,6 +60,8 @@ model Etiqueta {
   empresa             Empresa?  @relation(fields: [empresaId], references: [id], onDelete: Cascade)
   tiendaId            String?   @map("tienda_id") @db.Uuid
   tienda              Tienda?   @relation(fields: [tiendaId], references: [id], onDelete: SetNull)
+  articuloId          String?   @map("articulo_id") @db.Uuid
+  articulo            Articulo? @relation(fields: [articuloId], references: [id], onDelete: SetNull)
   codigo              String    @db.VarChar(100)
   codigoZkong         String?   @map("codigo_zkong") @db.VarChar(100)
   nombre              String?   @db.VarChar(200)
@@ -56,11 +73,39 @@ model Etiqueta {
   fechaCreacion       DateTime  @default(now()) @map("fecha_creacion") @db.Timestamptz(6)
   fechaActualizacion  DateTime  @default(now()) @map("fecha_actualizacion") @db.Timestamptz(6)
   fechaSincronizacion DateTime? @map("fecha_sincronizacion") @db.Timestamptz(6)
+  accessPointAssignment EtiquetaAccessPoint?
 
   @@unique([empresaId, codigo], map: "idx_etiqueta_empresa_codigo")
   @@index([empresaId], map: "idx_etiqueta_empresa_id")
   @@index([tiendaId], map: "idx_etiqueta_tienda_id")
+  @@index([articuloId], map: "idx_etiqueta_articulo_id")
   @@map("etiqueta")
+}
+
+model Articulo {
+  id                 String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  empresaId          String    @map("empresa_id") @db.Uuid
+  empresa            Empresa   @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  productCode        String    @map("product_code") @db.VarChar(120)
+  productSku         String?   @map("product_sku") @db.VarChar(120)
+  itemTitle          String?   @map("item_title") @db.VarChar(255)
+  promotionText      String?   @map("promotion_text")
+  barCode            String?   @map("bar_code") @db.VarChar(120)
+  originalPrice      String?   @map("original_price") @db.VarChar(60)
+  price              String?   @db.VarChar(60)
+  unitName           Int?      @map("unit_name")
+  attrCategory       String?   @map("attr_category") @db.VarChar(120)
+  attrName           String?   @map("attr_name") @db.VarChar(120)
+  custFeature1       String?   @map("cust_feature1") @db.VarChar(255)
+  custFeature2       String?   @map("cust_feature2") @db.VarChar(255)
+  activo             Boolean   @default(true)
+  fechaCreacion      DateTime  @default(now()) @map("fecha_creacion") @db.Timestamptz(6)
+  fechaActualizacion DateTime  @default(now()) @map("fecha_actualizacion") @db.Timestamptz(6)
+  etiquetas          Etiqueta[]
+
+  @@unique([empresaId, productCode], map: "idx_articulo_empresa_product_code")
+  @@index([empresaId], map: "idx_articulo_empresa_id")
+  @@map("articulo")
 }
 
 model TipoUsuario {
@@ -99,4 +144,49 @@ model ProviderSetting {
   fechaActualizacion DateTime @default(now()) @map("fecha_actualizacion") @db.Timestamptz(6)
 
   @@map("provider_setting")
+}
+
+model ZkongAccessPoint {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  empresaId        String    @map("empresa_id") @db.Uuid
+  empresa          Empresa   @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  tiendaId         String    @map("tienda_id") @db.Uuid
+  tienda           Tienda    @relation(fields: [tiendaId], references: [id], onDelete: Cascade)
+  zkongStoreId     BigInt?   @map("zkong_store_id")
+  apId             BigInt?   @map("ap_id")
+  apMac            String    @map("ap_mac") @db.VarChar(60)
+  apName           String?   @map("ap_name") @db.VarChar(120)
+  model            String?   @db.VarChar(120)
+  sn               String?   @db.VarChar(120)
+  online           Int?
+  operstate        Int?
+  comment          String?
+  lastSeenAt       DateTime? @map("last_seen_at") @db.Timestamptz(6)
+  activo           Boolean   @default(true)
+  payload          Json      @default("{}")
+  fechaCreacion    DateTime  @default(now()) @map("fecha_creacion") @db.Timestamptz(6)
+  fechaActualizacion DateTime @default(now()) @map("fecha_actualizacion") @db.Timestamptz(6)
+  labelAssignments EtiquetaAccessPoint[]
+
+  @@unique([tiendaId, apMac], map: "idx_zkong_access_point_tienda_mac")
+  @@index([empresaId, tiendaId], map: "idx_zkong_access_point_empresa_tienda")
+  @@map("zkong_access_point")
+}
+
+model EtiquetaAccessPoint {
+  id                 String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  etiquetaId         String           @unique @map("etiqueta_id") @db.Uuid
+  etiqueta           Etiqueta         @relation(fields: [etiquetaId], references: [id], onDelete: Cascade)
+  accessPointId      String           @map("access_point_id") @db.Uuid
+  accessPoint        ZkongAccessPoint @relation(fields: [accessPointId], references: [id], onDelete: Restrict)
+  syncStatus         String           @default("pendiente") @map("sync_status") @db.VarChar(50)
+  lastProviderCode   Int?             @map("last_provider_code")
+  lastProviderMessage String?         @map("last_provider_message")
+  lastProviderPayload Json?           @map("last_provider_payload")
+  fechaSincronizacion DateTime?       @map("fecha_sincronizacion") @db.Timestamptz(6)
+  fechaCreacion      DateTime         @default(now()) @map("fecha_creacion") @db.Timestamptz(6)
+  fechaActualizacion DateTime         @default(now()) @map("fecha_actualizacion") @db.Timestamptz(6)
+
+  @@index([accessPointId], map: "idx_etiqueta_access_point_ap")
+  @@map("etiqueta_access_point")
 }

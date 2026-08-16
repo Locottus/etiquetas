@@ -1,8 +1,22 @@
 const express = require('express');
 const { randomUUID } = require('crypto');
+const { z } = require('zod');
 const { authenticateJwt } = require('../../middlewares/auth.middleware');
 const { requireAdmin } = require('../../middlewares/authorization.middleware');
-const { authenticateZkongProvider, buildZkongSyncPayload, resolveZkongTenant, buildZkongSyncDiagnostics, listZkongStores, syncLabelToZkong } = require('./provider.service');
+const { getSetting } = require('./provider-setting.service');
+const { syncEmpresaFromZkongStore } = require('../empresas/empresa.service');
+const { syncTiendaFromZkongStore } = require('../tiendas/tienda.service');
+const {
+  authenticateZkongProvider,
+  buildZkongSyncPayload,
+  resolveZkongTenant,
+  buildZkongSyncDiagnostics,
+  listZkongStores,
+  createZkongStore,
+  updateZkongStore,
+  deactivateZkongStore,
+  syncLabelToZkong
+} = require('./provider.service');
 const { getLabelsByIds } = require('../labels/label.service');
 
 const providerRouter = express.Router();
@@ -15,6 +29,27 @@ const PROVIDER_BULK_JOB_TTL_MS = Number(process.env.PROVIDER_BULK_JOB_TTL_MS || 
 let activeSyncJobs = 0;
 const syncQueue = [];
 const bulkSyncJobs = new Map();
+
+const zkongStoreCreateSchema = z.object({
+  storeName: z.string().min(1).max(100),
+  dataCombination: z.union([z.literal(0), z.literal(1)]).optional(),
+  externalStoreId: z.string().max(40).nullable().optional(),
+  contacts: z.string().max(40).nullable().optional(),
+  phone: z.string().max(40).nullable().optional(),
+  mailbox: z.string().max(60).nullable().optional(),
+  address: z.string().max(200).nullable().optional(),
+  comment: z.string().max(200).nullable().optional()
+});
+
+const zkongStoreUpdateSchema = z.object({
+  storeName: z.string().min(1).max(100),
+  externalStoreId: z.string().max(40).nullable().optional(),
+  contacts: z.string().max(40).nullable().optional(),
+  phone: z.string().max(40).nullable().optional(),
+  mailbox: z.string().max(60).nullable().optional(),
+  address: z.string().max(200).nullable().optional(),
+  comment: z.string().max(200).nullable().optional()
+});
 
 function normalizeTimeoutMs(value, fallbackMs) {
   const parsed = Number(value);
@@ -32,6 +67,68 @@ function normalizePositiveInteger(value, fallbackValue) {
   }
 
   return Math.floor(parsed);
+}
+
+function mapValidationIssues(issues = []) {
+  return issues.map((issue) => ({
+    field: issue.path.join('.'),
+    message: issue.message
+  }));
+}
+
+function sanitizeSettingValue(value) {
+  if (value === null || value === undefined) {
+    return null;
+  }
+
+  const text = String(value).trim();
+  return text.length > 0 ? text : null;
+}
+
+async function getStoredProviderCredentials() {
+  const [account, password, baseUrl, language] = await Promise.all([
+    getSetting('zkong.account'),
+    getSetting('zkong.password'),
+    getSetting('zkong.baseUrl'),
+    getSetting('zkong.language')
+  ]);
+
+  return {
+    account: sanitizeSettingValue(account?.value),
+    password: sanitizeSettingValue(password?.value),
+    baseUrl: sanitizeSettingValue(baseUrl?.value),
+    language: sanitizeSettingValue(language?.value)
+  };
+}
+
+async function resolveZkongCredentials(overrides = {}) {
+  const stored = await getStoredProviderCredentials();
+  const merged = {
+    account: sanitizeSettingValue(overrides?.account) || stored.account || null,
+    password: sanitizeSettingValue(overrides?.password) || stored.password || null,
+    baseUrl: sanitizeSettingValue(overrides?.baseUrl) || stored.baseUrl || null,
+    language: sanitizeSettingValue(overrides?.language) || stored.language || null,
+    agencyId: sanitizeSettingValue(overrides?.agencyId) || null,
+    merchantId: sanitizeSettingValue(overrides?.merchantId) || null,
+    storeId: sanitizeSettingValue(overrides?.storeId) || null
+  };
+
+  if (!merged.account || !merged.password) {
+    const error = new Error('ZKONG credentials are not configured. Save account/password in Settings first.');
+    error.code = 'ZKONG_CREDENTIALS_MISSING';
+    throw error;
+  }
+
+  return merged;
+}
+
+async function syncLocalCompanyAndStore(store, options = {}) {
+  const empresa = await syncEmpresaFromZkongStore(store, options);
+  if (empresa?.id) {
+    await syncTiendaFromZkongStore(empresa.id, store);
+  }
+
+  return empresa;
 }
 
 function createBulkJob(totalItems, requestedIds = []) {
@@ -350,17 +447,22 @@ providerRouter.get('/zkong/sync-labels-batch/:jobId', authenticateJwt, requireAd
 
 providerRouter.post('/zkong/diagnostics', authenticateJwt, requireAdmin, async (req, res, next) => {
   try {
+    const credentials = await resolveZkongCredentials(req.body?.credentials || {});
     const diagnostics = await withRouteTimeout(
-      () => buildZkongSyncDiagnostics(req.body?.label || {}, req.body?.credentials || {}, async (credentials) => authenticateZkongProvider(credentials)),
+      () => buildZkongSyncDiagnostics(req.body?.label || {}, credentials, async (innerCredentials) => authenticateZkongProvider(innerCredentials)),
       'ZKONG diagnostics operation'
     );
     return res.json({ success: true, data: diagnostics, requestId: req.requestId });
   } catch (error) {
-    const statusCode = error?.code === 'PROVIDER_TIMEOUT' ? 504 : 502;
+    const statusCode = error?.code === 'PROVIDER_TIMEOUT' ? 504 : error?.code === 'ZKONG_CREDENTIALS_MISSING' ? 400 : 502;
     return res.status(statusCode).json({
       success: false,
       error: {
-        code: error?.code === 'PROVIDER_TIMEOUT' ? 'PROVIDER_TIMEOUT' : 'PROVIDER_DIAGNOSTICS_FAILED',
+        code: error?.code === 'PROVIDER_TIMEOUT'
+          ? 'PROVIDER_TIMEOUT'
+          : error?.code === 'ZKONG_CREDENTIALS_MISSING'
+            ? 'ZKONG_CREDENTIALS_MISSING'
+            : 'PROVIDER_DIAGNOSTICS_FAILED',
         message: error.message || 'Unable to build ZKONG diagnostics'
       },
       requestId: req.requestId
@@ -370,18 +472,175 @@ providerRouter.post('/zkong/diagnostics', authenticateJwt, requireAdmin, async (
 
 providerRouter.post('/zkong/stores', authenticateJwt, requireAdmin, async (req, res, next) => {
   try {
+    const credentials = await resolveZkongCredentials(req.body?.credentials || {});
     const stores = await withRouteTimeout(
-      () => listZkongStores(req.body?.credentials || {}, null, async (credentials) => authenticateZkongProvider(credentials)),
+      () => listZkongStores(credentials, null, async (innerCredentials) => authenticateZkongProvider(innerCredentials)),
       'ZKONG stores operation'
     );
+
+    await Promise.all(
+      stores.map((store) => syncLocalCompanyAndStore(store, { dataCombination: req.body?.dataCombination }))
+    );
+
     return res.json({ success: true, data: stores, requestId: req.requestId });
   } catch (error) {
-    const statusCode = error?.code === 'PROVIDER_TIMEOUT' ? 504 : 502;
+    const statusCode = error?.code === 'PROVIDER_TIMEOUT' ? 504 : error?.code === 'ZKONG_CREDENTIALS_MISSING' ? 400 : 502;
     return res.status(statusCode).json({
       success: false,
       error: {
-        code: error?.code === 'PROVIDER_TIMEOUT' ? 'PROVIDER_TIMEOUT' : 'PROVIDER_STORES_FAILED',
+        code: error?.code === 'PROVIDER_TIMEOUT'
+          ? 'PROVIDER_TIMEOUT'
+          : error?.code === 'ZKONG_CREDENTIALS_MISSING'
+            ? 'ZKONG_CREDENTIALS_MISSING'
+            : 'PROVIDER_STORES_FAILED',
         message: error.message || 'Unable to query ZKONG stores'
+      },
+      requestId: req.requestId
+    });
+  }
+});
+
+providerRouter.get('/zkong/stores/list', authenticateJwt, requireAdmin, async (req, res, next) => {
+  try {
+    const credentials = await resolveZkongCredentials({});
+    const stores = await withRouteTimeout(
+      () => listZkongStores(credentials, null, async (innerCredentials) => authenticateZkongProvider(innerCredentials)),
+      'ZKONG stores list operation'
+    );
+
+    await Promise.all(stores.map((store) => syncLocalCompanyAndStore(store)));
+
+    return res.json({ success: true, data: stores, requestId: req.requestId });
+  } catch (error) {
+    const statusCode = error?.code === 'PROVIDER_TIMEOUT' ? 504 : error?.code === 'ZKONG_CREDENTIALS_MISSING' ? 400 : 502;
+    return res.status(statusCode).json({
+      success: false,
+      error: {
+        code: error?.code === 'PROVIDER_TIMEOUT'
+          ? 'PROVIDER_TIMEOUT'
+          : error?.code === 'ZKONG_CREDENTIALS_MISSING'
+            ? 'ZKONG_CREDENTIALS_MISSING'
+            : 'PROVIDER_STORES_FAILED',
+        message: error.message || 'Unable to query ZKONG stores'
+      },
+      requestId: req.requestId
+    });
+  }
+});
+
+providerRouter.post('/zkong/stores/create', authenticateJwt, requireAdmin, async (req, res, next) => {
+  const parsed = zkongStoreCreateSchema.safeParse(req.body || {});
+  if (!parsed.success) {
+    return res.status(400).json({
+      success: false,
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Invalid payload',
+        details: mapValidationIssues(parsed.error.issues)
+      },
+      requestId: req.requestId
+    });
+  }
+
+  try {
+    const credentials = await resolveZkongCredentials({});
+    const store = await withRouteTimeout(
+      () => createZkongStore(credentials, parsed.data, null, async (innerCredentials) => authenticateZkongProvider(innerCredentials)),
+      'ZKONG create store operation'
+    );
+
+    await syncLocalCompanyAndStore(store, { dataCombination: parsed.data.dataCombination });
+
+    return res.status(201).json({ success: true, data: store, requestId: req.requestId });
+  } catch (error) {
+    const statusCode = error?.code === 'PROVIDER_TIMEOUT' ? 504 : error?.code === 'ZKONG_CREDENTIALS_MISSING' ? 400 : 502;
+    return res.status(statusCode).json({
+      success: false,
+      error: {
+        code: error?.code === 'PROVIDER_TIMEOUT'
+          ? 'PROVIDER_TIMEOUT'
+          : error?.code === 'ZKONG_CREDENTIALS_MISSING'
+            ? 'ZKONG_CREDENTIALS_MISSING'
+            : 'PROVIDER_STORE_CREATE_FAILED',
+        message: error.message || 'Unable to create ZKONG store',
+        details: error?.details || null
+      },
+      requestId: req.requestId
+    });
+  }
+});
+
+providerRouter.put('/zkong/stores/:id', authenticateJwt, requireAdmin, async (req, res, next) => {
+  const parsed = zkongStoreUpdateSchema.safeParse(req.body || {});
+  if (!parsed.success) {
+    return res.status(400).json({
+      success: false,
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Invalid payload',
+        details: mapValidationIssues(parsed.error.issues)
+      },
+      requestId: req.requestId
+    });
+  }
+
+  try {
+    const credentials = await resolveZkongCredentials({});
+    const store = await withRouteTimeout(
+      () => updateZkongStore(credentials, req.params.id, parsed.data, null, async (innerCredentials) => authenticateZkongProvider(innerCredentials)),
+      'ZKONG update store operation'
+    );
+
+    await syncLocalCompanyAndStore(store);
+
+    return res.json({ success: true, data: store, requestId: req.requestId });
+  } catch (error) {
+    const notFound = /not found/i.test(String(error?.message || ''));
+    const statusCode = notFound ? 404 : error?.code === 'PROVIDER_TIMEOUT' ? 504 : error?.code === 'ZKONG_CREDENTIALS_MISSING' ? 400 : 502;
+    return res.status(statusCode).json({
+      success: false,
+      error: {
+        code: notFound
+          ? 'STORE_NOT_FOUND'
+          : error?.code === 'PROVIDER_TIMEOUT'
+            ? 'PROVIDER_TIMEOUT'
+            : error?.code === 'ZKONG_CREDENTIALS_MISSING'
+              ? 'ZKONG_CREDENTIALS_MISSING'
+              : 'PROVIDER_STORE_UPDATE_FAILED',
+        message: error.message || 'Unable to update ZKONG store',
+        details: error?.details || null
+      },
+      requestId: req.requestId
+    });
+  }
+});
+
+providerRouter.delete('/zkong/stores/:id', authenticateJwt, requireAdmin, async (req, res, next) => {
+  try {
+    const credentials = await resolveZkongCredentials({});
+    const store = await withRouteTimeout(
+      () => deactivateZkongStore(credentials, req.params.id, null, async (innerCredentials) => authenticateZkongProvider(innerCredentials)),
+      'ZKONG deactivate store operation'
+    );
+
+    await syncLocalCompanyAndStore(store);
+
+    return res.json({ success: true, data: store, requestId: req.requestId });
+  } catch (error) {
+    const notFound = /not found/i.test(String(error?.message || ''));
+    const statusCode = notFound ? 404 : error?.code === 'PROVIDER_TIMEOUT' ? 504 : error?.code === 'ZKONG_CREDENTIALS_MISSING' ? 400 : 502;
+    return res.status(statusCode).json({
+      success: false,
+      error: {
+        code: notFound
+          ? 'STORE_NOT_FOUND'
+          : error?.code === 'PROVIDER_TIMEOUT'
+            ? 'PROVIDER_TIMEOUT'
+            : error?.code === 'ZKONG_CREDENTIALS_MISSING'
+              ? 'ZKONG_CREDENTIALS_MISSING'
+              : 'PROVIDER_STORE_DELETE_FAILED',
+        message: error.message || 'Unable to deactivate ZKONG store',
+        details: error?.details || null
       },
       requestId: req.requestId
     });

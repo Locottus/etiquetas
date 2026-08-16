@@ -11,7 +11,9 @@ async function findAllTiendas(empresaId = null) {
   }
 
   const result = await query(`
-    SELECT t.id, t.empresa_id, e.nombre AS empresa_nombre, t.nombre, t.codigo, t.direccion, t.activo, t.fecha_creacion, t.fecha_actualizacion
+        SELECT t.id, t.empresa_id, e.nombre AS empresa_nombre, t.nombre, t.codigo, t.direccion, t.activo,
+          t.zkong_store_id, t.external_store_id, t.contacts, t.phone, t.mailbox, t.comment, t.zkong_status,
+          t.fecha_creacion, t.fecha_actualizacion, t.fecha_sincronizacion
     FROM tienda t
     LEFT JOIN empresa e ON e.id = t.empresa_id
     ${whereClause}
@@ -22,7 +24,9 @@ async function findAllTiendas(empresaId = null) {
 
 async function findTiendaById(id) {
   const result = await query(`
-    SELECT t.id, t.empresa_id, e.nombre AS empresa_nombre, t.nombre, t.codigo, t.direccion, t.activo, t.fecha_creacion, t.fecha_actualizacion
+    SELECT t.id, t.empresa_id, e.nombre AS empresa_nombre, t.nombre, t.codigo, t.direccion, t.activo,
+           t.zkong_store_id, t.external_store_id, t.contacts, t.phone, t.mailbox, t.comment, t.zkong_status,
+           t.fecha_creacion, t.fecha_actualizacion, t.fecha_sincronizacion
     FROM tienda t
     LEFT JOIN empresa e ON e.id = t.empresa_id
     WHERE t.id = $1
@@ -62,4 +66,87 @@ async function updateTiendaRecord(id, data) {
   return result.rows[0] ?? null;
 }
 
-module.exports = { findAllTiendas, findTiendaById, createTiendaRecord, updateTiendaRecord };
+function asNullableText(value) {
+  if (value === null || value === undefined) {
+    return null;
+  }
+
+  const text = String(value).trim();
+  return text.length > 0 ? text : null;
+}
+
+async function upsertTiendaFromZkongStore(empresaId, store) {
+  const zkongStoreId = Number(store?.storeId);
+  if (!empresaId || !Number.isFinite(zkongStoreId)) {
+    throw new Error('Invalid company/store mapping for local store sync');
+  }
+
+  const status = Number(store?.status);
+  const result = await query(
+    `INSERT INTO tienda (
+        id,
+        empresa_id,
+        nombre,
+        codigo,
+        direccion,
+        activo,
+        zkong_store_id,
+        external_store_id,
+        contacts,
+        phone,
+        mailbox,
+        comment,
+        zkong_status,
+        fecha_creacion,
+        fecha_actualizacion,
+        fecha_sincronizacion
+      )
+      VALUES (
+        $1, $2, $3, $4, $5, $6,
+        $7, $8, $9, $10, $11, $12, $13,
+        NOW(), NOW(), NOW()
+      )
+      ON CONFLICT (empresa_id, zkong_store_id)
+      DO UPDATE SET
+        nombre = EXCLUDED.nombre,
+        codigo = EXCLUDED.codigo,
+        direccion = EXCLUDED.direccion,
+        activo = EXCLUDED.activo,
+        external_store_id = EXCLUDED.external_store_id,
+        contacts = EXCLUDED.contacts,
+        phone = EXCLUDED.phone,
+        mailbox = EXCLUDED.mailbox,
+        comment = EXCLUDED.comment,
+        zkong_status = EXCLUDED.zkong_status,
+        fecha_actualizacion = NOW(),
+        fecha_sincronizacion = NOW()
+      RETURNING id, empresa_id, nombre, codigo, direccion, activo,
+                zkong_store_id, external_store_id, contacts, phone, mailbox, comment, zkong_status,
+                fecha_creacion, fecha_actualizacion, fecha_sincronizacion`,
+    [
+      randomUUID(),
+      empresaId,
+      asNullableText(store?.storeName) || `Store ${Math.floor(zkongStoreId)}`,
+      asNullableText(store?.externalStoreId),
+      asNullableText(store?.address),
+      Number.isFinite(status) ? status === 1 : true,
+      Math.floor(zkongStoreId),
+      asNullableText(store?.externalStoreId),
+      asNullableText(store?.contacts),
+      asNullableText(store?.phone),
+      asNullableText(store?.mailbox),
+      asNullableText(store?.comment),
+      Number.isFinite(status) ? Math.floor(status) : 1
+    ]
+  );
+
+  return result.rows[0] ?? null;
+}
+
+module.exports = {
+  findAllTiendas,
+  findTiendaById,
+  createTiendaRecord,
+  updateTiendaRecord,
+  upsertTiendaFromZkongStore
+};

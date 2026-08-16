@@ -10,6 +10,7 @@ const labelRouter = express.Router();
 const labelSchema = z.object({
   empresaId: z.string().uuid().nullable().optional(),
   tiendaId: z.string().uuid().nullable().optional(),
+  articuloId: z.string().uuid().nullable().optional(),
   syncStatus: z.enum(['pendiente', 'sincronizado', 'error', 'desvinculada']).nullable().optional(),
   productCode: z.string().nullable().optional(),
   productSku: z.string().nullable().optional(),
@@ -25,6 +26,12 @@ const labelSchema = z.object({
   custFeature2: z.string().nullable().optional(),
   zkongStoreId: z.string().nullable().optional(),
   priceTagBarCode: z.string().nullable().optional()
+});
+
+const labelCreateSchema = labelSchema.extend({
+  empresaId: z.string().uuid(),
+  tiendaId: z.string().uuid(),
+  productCode: z.string().min(1)
 });
 
 labelRouter.get('/', authenticateJwt, async (req, res, next) => {
@@ -50,13 +57,17 @@ labelRouter.get('/:id', authenticateJwt, async (req, res, next) => {
 
 labelRouter.post('/', authenticateJwt, requireAdmin, async (req, res, next) => {
   try {
-    const parsed = labelSchema.safeParse(req.body);
+    const parsed = labelCreateSchema.safeParse(req.body);
     if (!parsed.success) {
       return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: parsed.error.message }, requestId: req.requestId });
     }
     return res.status(201).json({ success: true, data: await createLabel(parsed.data), requestId: req.requestId });
   } catch (error) {
-    next(error);
+    return res.status(400).json({
+      success: false,
+      error: { code: 'LABEL_CREATE_FAILED', message: error.message || 'Unable to create label' },
+      requestId: req.requestId
+    });
   }
 });
 
@@ -106,7 +117,11 @@ labelRouter.post('/import', authenticateJwt, requireAdmin, async (req, res, next
 
     return res.status(201).json({ success: true, data: imported, requestId: req.requestId });
   } catch (error) {
-    next(error);
+    return res.status(400).json({
+      success: false,
+      error: { code: 'LABEL_IMPORT_FAILED', message: error.message || 'Unable to import labels' },
+      requestId: req.requestId
+    });
   }
 });
 

@@ -3,6 +3,12 @@ import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { SlicePipe } from '@angular/common';
 
 import { LocalizationService } from '../core/services/localization.service';
+import {
+  ZkongStore,
+  ZkongStoreAdminService,
+  ZkongStoreCreatePayload,
+  ZkongStoreUpdatePayload
+} from '../core/services/zkong-store-admin.service';
 import { EmpresaService, Empresa } from '../core/services/empresa.service';
 import { DrawerComponent } from '../shared/drawer.component';
 
@@ -14,51 +20,72 @@ import { DrawerComponent } from '../shared/drawer.component';
     <section class="page">
       <header class="page-header">
         <div>
-          <p class="eyebrow">{{ locale.t('companiesEyebrow') }}</p>
-          <h1>{{ locale.t('companiesTitle') }}</h1>
+          <p class="eyebrow">ZKONG Store Registry</p>
+          <h1>Stores sincronizadas con ZKONG</h1>
         </div>
-        <button class="btn-primary" (click)="openCreate()">+ {{ locale.t('companiesNew') }}</button>
+        <button class="btn-primary" (click)="openCreate()">+ Alta de store</button>
       </header>
 
+      <div class="kpis">
+        <article>
+          <span>Total</span>
+          <strong>{{ stores().length }}</strong>
+        </article>
+        <article>
+          <span>Activas</span>
+          <strong>{{ activeStoresCount() }}</strong>
+        </article>
+        <article>
+          <span>Inactivas</span>
+          <strong>{{ inactiveStoresCount() }}</strong>
+        </article>
+      </div>
+
       <div class="toolbar">
-        <input class="search" type="search" [placeholder]="locale.t('companiesSearch')"
+        <input class="search" type="search" placeholder="Buscar por nombre, externalStoreId o storeId"
                (input)="searchQuery.set(getInputValue($event))" />
-        <span class="count-info">{{ filteredCompanies().length }} {{ locale.t('companiesTitle') }}</span>
+        <span class="count-info">{{ filteredStores().length }} stores</span>
       </div>
 
       @if (loading()) {
         <div class="state-msg">{{ locale.t('loading') }}</div>
       } @else if (error()) {
         <div class="state-msg error">{{ error() }}</div>
-      } @else if (filteredCompanies().length === 0) {
-        <div class="state-msg">{{ locale.t('companiesEmpty') }}</div>
+      } @else if (filteredStores().length === 0) {
+        <div class="state-msg">No se encontraron stores en ZKONG.</div>
       } @else {
         <div class="grid">
-          @for (c of filteredCompanies(); track c.id) {
-            <article class="card" [class.card--inactive]="!c.activo">
+          @for (store of filteredStores(); track store.id) {
+            <article class="card" [class.card--inactive]="!isStoreActive(store)">
               <div class="card-head">
-                <div class="avatar">{{ c.nombre[0].toUpperCase() }}</div>
+                <div class="avatar">{{ (store.storeName || '?')[0].toUpperCase() }}</div>
                 <div>
-                  <strong class="card-name">{{ c.nombre }}</strong>
-                  @if (c.paginaWeb) { <a class="card-url" [href]="'https://' + c.paginaWeb" target="_blank" rel="noopener">{{ c.paginaWeb }}</a> }
+                  <strong class="card-name">{{ store.storeName }}</strong>
+                  <span class="card-url">storeId: {{ store.storeId }}</span>
                 </div>
-                <span class="badge" [class.badge--active]="c.activo" [class.badge--inactive]="!c.activo">
-                  {{ c.activo ? locale.t('statusActive') : locale.t('statusInactive') }}
+                <span class="badge" [class.badge--active]="isStoreActive(store)" [class.badge--inactive]="!isStoreActive(store)">
+                  {{ isStoreActive(store) ? locale.t('statusActive') : locale.t('statusInactive') }}
                 </span>
               </div>
 
               <dl class="card-meta">
-                <div><dt>{{ locale.t('companyAddress') }}</dt><dd>{{ c.direccion }}</dd></div>
-                <div><dt>{{ locale.t('companyPhone') }}</dt><dd>{{ c.telefono }}</dd></div>
-                <div><dt>{{ locale.t('companyUsers') }}</dt><dd><strong>{{ c.totalUsuarios ?? 0 }}</strong></dd></div>
-                @if (c.fechaInicio) { <div><dt>{{ locale.t('companyStartDate') }}</dt><dd>{{ c.fechaInicio | slice:0:10 }}</dd></div> }
-                @if (c.fechaExpiracion) { <div><dt>{{ locale.t('companyEndDate') }}</dt><dd>{{ c.fechaExpiracion | slice:0:10 }}</dd></div> }
+                <div><dt>External Store ID</dt><dd>{{ store.externalStoreId || '—' }}</dd></div>
+                <div><dt>Contacto</dt><dd>{{ store.contacts || '—' }}</dd></div>
+                <div><dt>Telefono</dt><dd>{{ store.phone || '—' }}</dd></div>
+                <div><dt>Correo</dt><dd>{{ store.mailbox || '—' }}</dd></div>
+                <div><dt>Direccion</dt><dd>{{ store.address || '—' }}</dd></div>
+                <div><dt>Merchant</dt><dd>{{ store.merchantName || (store.merchantId ? 'ID ' + store.merchantId : '—') }}</dd></div>
+                <div><dt>Creada</dt><dd>{{ store.createdTime ? (store.createdTime | slice:0:10) : '—' }}</dd></div>
+                <div><dt>Licencia activa</dt><dd>{{ getLicenseEnabledText(store) }}</dd></div>
+                <div><dt>Expiracion licencia</dt><dd>{{ getLicenseEndText(store) }}</dd></div>
+                <div><dt>Comentario</dt><dd>{{ store.comment || '—' }}</dd></div>
               </dl>
 
               <div class="card-actions">
-                <button class="btn-ghost" (click)="openEdit(c)">&#9998; {{ locale.t('formEdit') }}</button>
-                <button class="btn-ghost" [class.btn-danger]="c.activo" (click)="toggleActive(c)">
-                  {{ c.activo ? locale.t('companyDeactivate') : locale.t('companyActivate') }}
+                <button class="btn-ghost" (click)="openEdit(store)">&#9998; {{ locale.t('formEdit') }}</button>
+                <button class="btn-ghost" [disabled]="!hasLocalCompany(store)" (click)="openLicense(store)">Licencias</button>
+                <button class="btn-ghost btn-danger" [disabled]="!isStoreActive(store)" (click)="deactivateStore(store)">
+                  Dar de baja
                 </button>
               </div>
             </article>
@@ -67,37 +94,44 @@ import { DrawerComponent } from '../shared/drawer.component';
       }
     </section>
 
-    <app-drawer [open]="drawerOpen()" [title]="drawerTitle()" [eyebrow]="locale.t('companiesEyebrow')" (closed)="closeDrawer()">
+    <app-drawer [open]="drawerOpen()" [title]="drawerTitle()" eyebrow="ZKONG Store" (closed)="closeDrawer()">
       <form [formGroup]="form" (ngSubmit)="save()" class="form">
         <label class="field">
-          <span>{{ locale.t('companyName') }} *</span>
-          <input formControlName="nombre" type="text" [placeholder]="locale.t('companyName')" />
+          <span>Store Name *</span>
+          <input formControlName="storeName" type="text" placeholder="Fast Price Centro" />
         </label>
-        <label class="field">
-          <span>{{ locale.t('companyAddress') }} *</span>
-          <input formControlName="direccion" type="text" [placeholder]="locale.t('companyAddress')" />
-        </label>
-        <label class="field">
-          <span>{{ locale.t('companyPhone') }} *</span>
-          <input formControlName="telefono" type="text" [placeholder]="locale.t('companyPhone')" />
-        </label>
-        <label class="field">
-          <span>{{ locale.t('companyWebsite') }}</span>
-          <input formControlName="paginaWeb" type="text" placeholder="ejemplo.com" />
-        </label>
-        <div class="field-row">
+        @if (drawerMode() === 'create') {
           <label class="field">
-            <span>{{ locale.t('companyStartDate') }}</span>
-            <input formControlName="fechaInicio" type="date" />
+            <span>Data Combination</span>
+            <select formControlName="dataCombination">
+              <option [ngValue]="0">0 - Sin sincronizacion comercial</option>
+              <option [ngValue]="1">1 - Con sincronizacion comercial</option>
+            </select>
           </label>
-          <label class="field">
-            <span>{{ locale.t('companyEndDate') }}</span>
-            <input formControlName="fechaExpiracion" type="date" />
-          </label>
-        </div>
-        <label class="toggle-field">
-          <input formControlName="activo" type="checkbox" />
-          <span>{{ locale.t('statusActive') }}</span>
+        }
+        <label class="field">
+          <span>External Store ID</span>
+          <input formControlName="externalStoreId" type="text" placeholder="EXT-1001" />
+        </label>
+        <label class="field">
+          <span>Contacto</span>
+          <input formControlName="contacts" type="text" placeholder="Nombre responsable" />
+        </label>
+        <label class="field">
+          <span>Telefono</span>
+          <input formControlName="phone" type="text" placeholder="+57 3000000000" />
+        </label>
+        <label class="field">
+          <span>Correo</span>
+          <input formControlName="mailbox" type="email" placeholder="store@dominio.com" />
+        </label>
+        <label class="field">
+          <span>Direccion</span>
+          <input formControlName="address" type="text" placeholder="Direccion fisica" />
+        </label>
+        <label class="field">
+          <span>Comentario</span>
+          <textarea formControlName="comment" rows="3" placeholder="Notas internas"></textarea>
         </label>
 
         @if (formError()) { <p class="form-error">{{ formError() }}</p> }
@@ -110,12 +144,46 @@ import { DrawerComponent } from '../shared/drawer.component';
         </div>
       </form>
     </app-drawer>
+
+    <app-drawer [open]="licenseDrawerOpen()" title="Licencias locales" eyebrow="Campos en BD local" (closed)="closeLicenseDrawer()">
+      <form [formGroup]="licenseForm" (ngSubmit)="saveLicense()" class="form">
+        <label class="field checkbox-field">
+          <span>Activa</span>
+          <input formControlName="activo" type="checkbox" />
+        </label>
+        <label class="field">
+          <span>Fecha inicio</span>
+          <input formControlName="fechaInicio" type="datetime-local" />
+        </label>
+        <label class="field">
+          <span>Fecha expiracion</span>
+          <input formControlName="fechaExpiracion" type="datetime-local" />
+        </label>
+
+        @if (licenseDateRangeInvalid()) {
+          <p class="form-error">La fecha de expiracion no puede ser menor que la fecha de inicio.</p>
+        }
+
+        @if (licenseFormError()) { <p class="form-error">{{ licenseFormError() }}</p> }
+
+        <div class="form-actions">
+          <button type="button" class="btn-ghost" (click)="closeLicenseDrawer()">{{ locale.t('formCancel') }}</button>
+          <button type="submit" class="btn-primary" [disabled]="licenseSaving() || licenseDateRangeInvalid()">
+            {{ licenseSaving() ? locale.t('saving') : locale.t('formSave') }}
+          </button>
+        </div>
+      </form>
+    </app-drawer>
   `,
   styles: `
     .page { display: grid; gap: 1rem; }
     .eyebrow { margin: 0; text-transform: uppercase; letter-spacing: 0.12em; color: #0fb3c8; font-size: 0.78rem; }
     h1 { margin: 0.2rem 0 0; }
     .page-header { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 0.75rem; }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.65rem; }
+    .kpis article { border: 1px solid #cad8e1; border-radius: 12px; padding: 0.65rem 0.85rem; background: linear-gradient(120deg, #f4fbff, #ffffff); }
+    .kpis span { display: block; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.08em; color: #526476; }
+    .kpis strong { color: #0f2238; font-size: 1.35rem; }
     .toolbar { display: flex; align-items: center; gap: 0.75rem; }
     .search { flex: 1; max-width: 380px; border: 1px solid #cad8e1; border-radius: 10px; padding: 0.55rem 0.9rem; font: inherit; }
     .count-info { color: #536273; font-size: 0.85rem; }
@@ -128,8 +196,7 @@ import { DrawerComponent } from '../shared/drawer.component';
     .card-head { display: flex; align-items: flex-start; gap: 0.75rem; }
     .avatar { width: 40px; height: 40px; min-width: 40px; border-radius: 10px; background: linear-gradient(140deg, #0f2238, #0fb3c8); color: white; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.1rem; }
     .card-name { display: block; font-size: 1rem; color: #0f2238; }
-    .card-url { display: block; font-size: 0.78rem; color: #0fb3c8; text-decoration: none; }
-    .card-url:hover { text-decoration: underline; }
+    .card-url { display: block; font-size: 0.78rem; color: #0fb3c8; }
     .badge { margin-left: auto; border-radius: 20px; padding: 0.2rem 0.7rem; font-size: 0.72rem; font-weight: 700; }
     .badge--active { background: #dcf5e9; color: #1a6b3a; }
     .badge--inactive { background: #fde9e9; color: #a01919; }
@@ -144,50 +211,102 @@ import { DrawerComponent } from '../shared/drawer.component';
     .btn-ghost:hover { background: #f0f6fa; }
     .btn-danger { border-color: #f0c0c0; color: #a01919; }
     .btn-danger:hover { background: #fde9e9; }
+    .btn-danger:disabled { opacity: 0.45; cursor: not-allowed; }
     .form { display: flex; flex-direction: column; gap: 1rem; }
     .field { display: flex; flex-direction: column; gap: 0.35rem; font-weight: 600; color: #0f2238; font-size: 0.9rem; }
-    .field input, .field select { border: 1px solid #cad8e1; border-radius: 10px; padding: 0.7rem 0.9rem; font: inherit; }
-    .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
-    .toggle-field { display: flex; align-items: center; gap: 0.6rem; font-weight: 600; color: #0f2238; cursor: pointer; }
-    .toggle-field input { width: 1.1rem; height: 1.1rem; cursor: pointer; accent-color: #0fb3c8; }
+    .field input, .field select, .field textarea { border: 1px solid #cad8e1; border-radius: 10px; padding: 0.7rem 0.9rem; font: inherit; }
+    .field textarea { resize: vertical; min-height: 80px; }
+    .checkbox-field { display: flex; flex-direction: row; align-items: center; justify-content: space-between; }
+    .checkbox-field input { width: 18px; height: 18px; }
     .form-error { color: #c53030; font-size: 0.85rem; margin: 0; }
     .form-actions { display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 0.5rem; }
   `
 })
 export class CompaniesPageComponent implements OnInit {
   protected readonly locale = inject(LocalizationService);
+  private readonly zkongStoreService = inject(ZkongStoreAdminService);
   private readonly empresaService = inject(EmpresaService);
   private readonly fb = inject(FormBuilder);
 
+  protected readonly stores = signal<ZkongStore[]>([]);
   protected readonly companies = signal<Empresa[]>([]);
   protected readonly loading = signal(false);
   protected readonly error = signal('');
   protected readonly searchQuery = signal('');
   protected readonly drawerOpen = signal(false);
   protected readonly drawerMode = signal<'create' | 'edit'>('create');
-  protected readonly editingId = signal<string | null>(null);
+  protected readonly editingId = signal<number | null>(null);
   protected readonly saving = signal(false);
   protected readonly formError = signal('');
+  protected readonly licenseDrawerOpen = signal(false);
+  protected readonly licenseSaving = signal(false);
+  protected readonly licenseFormError = signal('');
+  protected readonly editingLicenseCompanyId = signal<string | null>(null);
 
-  protected readonly filteredCompanies = computed(() => {
-    const q = this.searchQuery().toLowerCase();
-    return q
-      ? this.companies().filter((c) => c.nombre.toLowerCase().includes(q) || c.direccion.toLowerCase().includes(q))
-      : this.companies();
+  private readonly companyByStoreId = computed(() => {
+    const map = new Map<string, Empresa>();
+    for (const company of this.companies()) {
+      const key = company.zkongStoreId !== null && company.zkongStoreId !== undefined ? String(company.zkongStoreId) : null;
+      if (!key) {
+        continue;
+      }
+
+      map.set(key, company);
+    }
+
+    return map;
   });
 
+  protected readonly filteredStores = computed(() => {
+    const q = this.searchQuery().toLowerCase();
+    if (!q) {
+      return this.stores();
+    }
+
+    return this.stores().filter((store) => {
+      const storeIdText = String(store.storeId || '').toLowerCase();
+      return (
+        store.storeName.toLowerCase().includes(q) ||
+        (store.externalStoreId || '').toLowerCase().includes(q) ||
+        storeIdText.includes(q)
+      );
+    });
+  });
+
+  protected readonly activeStoresCount = computed(() => this.stores().filter((store) => this.isStoreActive(store)).length);
+  protected readonly inactiveStoresCount = computed(() => this.stores().filter((store) => !this.isStoreActive(store)).length);
+
   protected readonly drawerTitle = computed(() =>
-    this.drawerMode() === 'create' ? this.locale.t('companiesNew') : this.locale.t('companiesEdit')
+    this.drawerMode() === 'create' ? 'Alta de store ZKONG' : 'Editar store ZKONG'
   );
 
   protected readonly form = this.fb.group({
-    nombre: ['', [Validators.required, Validators.minLength(2)]],
-    direccion: ['', [Validators.required, Validators.minLength(2)]],
-    telefono: ['', [Validators.required, Validators.minLength(5)]],
-    paginaWeb: [''],
+    storeName: ['', [Validators.required, Validators.minLength(2)]],
+    dataCombination: [0 as 0 | 1],
+    externalStoreId: [''],
+    contacts: [''],
+    phone: [''],
+    mailbox: [''],
+    address: [''],
+    comment: ['']
+  });
+
+  protected readonly licenseForm = this.fb.group({
     activo: [true],
     fechaInicio: [''],
     fechaExpiracion: ['']
+  });
+
+  protected readonly licenseDateRangeInvalid = computed(() => {
+    const raw = this.licenseForm.getRawValue();
+    const startIso = this.toIsoOrNull(raw.fechaInicio || null);
+    const endIso = this.toIsoOrNull(raw.fechaExpiracion || null);
+
+    if (!startIso || !endIso) {
+      return false;
+    }
+
+    return new Date(endIso).getTime() < new Date(startIso).getTime();
   });
 
   async ngOnInit(): Promise<void> {
@@ -198,12 +317,43 @@ export class CompaniesPageComponent implements OnInit {
     this.loading.set(true);
     this.error.set('');
     try {
-      this.companies.set(await this.empresaService.list());
+      const [stores, companies] = await Promise.all([
+        this.zkongStoreService.list(),
+        this.empresaService.list()
+      ]);
+      this.stores.set(stores.sort((a, b) => a.storeName.localeCompare(b.storeName)));
+      this.companies.set(companies);
     } catch {
-      this.error.set('Error loading companies');
+      this.error.set('No fue posible cargar stores desde ZKONG. Verifica credenciales en Configuracion.');
     } finally {
       this.loading.set(false);
     }
+  }
+
+  protected hasLocalCompany(store: ZkongStore): boolean {
+    return this.companyByStoreId().has(String(store.storeId));
+  }
+
+  protected getLicenseEnabledText(store: ZkongStore): string {
+    const company = this.companyByStoreId().get(String(store.storeId));
+    if (!company) {
+      return 'No sincronizada localmente';
+    }
+
+    return company.activo ? 'Si' : 'No';
+  }
+
+  protected getLicenseEndText(store: ZkongStore): string {
+    const company = this.companyByStoreId().get(String(store.storeId));
+    if (!company) {
+      return '—';
+    }
+
+    return company.fechaExpiracion ? company.fechaExpiracion.slice(0, 10) : '—';
+  }
+
+  protected isStoreActive(store: ZkongStore): boolean {
+    return Number(store.status) === 1;
   }
 
   protected getInputValue(event: Event): string {
@@ -213,22 +363,32 @@ export class CompaniesPageComponent implements OnInit {
   protected openCreate(): void {
     this.drawerMode.set('create');
     this.editingId.set(null);
-    this.form.reset({ activo: true });
+    this.form.reset({
+      storeName: '',
+      dataCombination: 0,
+      externalStoreId: '',
+      contacts: '',
+      phone: '',
+      mailbox: '',
+      address: '',
+      comment: ''
+    });
     this.formError.set('');
     this.drawerOpen.set(true);
   }
 
-  protected openEdit(company: Empresa): void {
+  protected openEdit(store: ZkongStore): void {
     this.drawerMode.set('edit');
-    this.editingId.set(company.id);
+    this.editingId.set(store.id);
     this.form.reset({
-      nombre: company.nombre,
-      direccion: company.direccion,
-      telefono: company.telefono,
-      paginaWeb: company.paginaWeb ?? '',
-      activo: company.activo,
-      fechaInicio: company.fechaInicio ? company.fechaInicio.slice(0, 10) : '',
-      fechaExpiracion: company.fechaExpiracion ? company.fechaExpiracion.slice(0, 10) : ''
+      storeName: store.storeName,
+      dataCombination: 0,
+      externalStoreId: store.externalStoreId || '',
+      contacts: store.contacts || '',
+      phone: store.phone || '',
+      mailbox: store.mailbox || '',
+      address: store.address || '',
+      comment: store.comment || ''
     });
     this.formError.set('');
     this.drawerOpen.set(true);
@@ -238,13 +398,96 @@ export class CompaniesPageComponent implements OnInit {
     this.drawerOpen.set(false);
   }
 
-  protected async toggleActive(company: Empresa): Promise<void> {
-    try {
-      const updated = await this.empresaService.update(company.id, { activo: !company.activo });
-      this.companies.update((list) => list.map((c) => (c.id === updated.id ? { ...c, activo: updated.activo } : c)));
-    } catch {
-      this.error.set('Error updating company');
+  protected openLicense(store: ZkongStore): void {
+    const company = this.companyByStoreId().get(String(store.storeId));
+    if (!company) {
+      this.error.set('Esta store aun no tiene registro local sincronizado para licencias.');
+      return;
     }
+
+    this.editingLicenseCompanyId.set(company.id);
+    this.licenseForm.reset({
+      activo: company.activo,
+      fechaInicio: this.toDateTimeLocal(company.fechaInicio),
+      fechaExpiracion: this.toDateTimeLocal(company.fechaExpiracion)
+    });
+    this.licenseFormError.set('');
+    this.licenseDrawerOpen.set(true);
+  }
+
+  protected closeLicenseDrawer(): void {
+    this.licenseDrawerOpen.set(false);
+    this.editingLicenseCompanyId.set(null);
+  }
+
+  protected async deactivateStore(store: ZkongStore): Promise<void> {
+    if (!this.isStoreActive(store)) {
+      return;
+    }
+
+    const confirmed = typeof window !== 'undefined'
+      ? window.confirm(`Vas a dar de baja la store "${store.storeName}". Continuar?`)
+      : true;
+
+    if (!confirmed) {
+      return;
+    }
+
+    try {
+      const updated = await this.zkongStoreService.deactivate(store.id);
+      this.stores.update((list) => list.map((item) => (item.id === updated.id ? updated : item)));
+    } catch {
+      this.error.set('No fue posible dar de baja la store.');
+    }
+  }
+
+  private toNullableString(value: string | null | undefined): string | null {
+    if (value === null || value === undefined) {
+      return null;
+    }
+
+    const trimmed = String(value).trim();
+    return trimmed.length > 0 ? trimmed : null;
+  }
+
+  private toDateTimeLocal(value: string | null | undefined): string {
+    if (!value) {
+      return '';
+    }
+
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) {
+      return '';
+    }
+
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const yyyy = date.getFullYear();
+    const mm = pad(date.getMonth() + 1);
+    const dd = pad(date.getDate());
+    const hh = pad(date.getHours());
+    const mi = pad(date.getMinutes());
+    return `${yyyy}-${mm}-${dd}T${hh}:${mi}`;
+  }
+
+  private toIsoOrNull(value: string | null | undefined): string | null {
+    if (!value) {
+      return null;
+    }
+
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) {
+      return null;
+    }
+
+    return date.toISOString();
+  }
+
+  private extractErrorMessage(err: unknown, fallback: string): string {
+    const fromApi = err && typeof err === 'object' && 'error' in err
+      ? (err as { error?: { error?: { message?: string } } }).error?.error?.message
+      : null;
+
+    return typeof fromApi === 'string' && fromApi.length > 0 ? fromApi : fallback;
   }
 
   protected async save(): Promise<void> {
@@ -253,30 +496,93 @@ export class CompaniesPageComponent implements OnInit {
     this.formError.set('');
 
     const raw = this.form.getRawValue();
-    const payload = {
-      nombre: raw.nombre!,
-      direccion: raw.direccion!,
-      telefono: raw.telefono!,
-      paginaWeb: raw.paginaWeb || null,
-      activo: raw.activo ?? true,
-      fechaInicio: raw.fechaInicio ? new Date(raw.fechaInicio).toISOString() : null,
-      fechaExpiracion: raw.fechaExpiracion ? new Date(raw.fechaExpiracion).toISOString() : null
-    };
 
     try {
       if (this.drawerMode() === 'create') {
-        const created = await this.empresaService.create(payload);
-        this.companies.update((list) => [...list, { ...created, totalUsuarios: 0 }].sort((a, b) => a.nombre.localeCompare(b.nombre)));
+        const payload: ZkongStoreCreatePayload = {
+          storeName: String(raw.storeName || '').trim(),
+          dataCombination: raw.dataCombination === 1 ? 1 : 0,
+          externalStoreId: this.toNullableString(raw.externalStoreId),
+          contacts: this.toNullableString(raw.contacts),
+          phone: this.toNullableString(raw.phone),
+          mailbox: this.toNullableString(raw.mailbox),
+          address: this.toNullableString(raw.address),
+          comment: this.toNullableString(raw.comment)
+        };
+
+        const created = await this.zkongStoreService.create(payload);
+        this.stores.update((list) => [...list, created].sort((a, b) => a.storeName.localeCompare(b.storeName)));
       } else {
-        const updated = await this.empresaService.update(this.editingId()!, payload);
-        this.companies.update((list) => list.map((c) => (c.id === updated.id ? { ...updated, totalUsuarios: c.totalUsuarios } : c)));
+        const editingId = this.editingId();
+        if (editingId === null) {
+          this.formError.set('No se encontró la store a editar.');
+          return;
+        }
+
+        const payload: ZkongStoreUpdatePayload = {
+          storeName: String(raw.storeName || '').trim(),
+          externalStoreId: this.toNullableString(raw.externalStoreId),
+          contacts: this.toNullableString(raw.contacts),
+          phone: this.toNullableString(raw.phone),
+          mailbox: this.toNullableString(raw.mailbox),
+          address: this.toNullableString(raw.address),
+          comment: this.toNullableString(raw.comment)
+        };
+
+        const updated = await this.zkongStoreService.update(editingId, payload);
+        this.stores.update((list) => list.map((item) => (item.id === updated.id ? updated : item)));
       }
       this.closeDrawer();
+      await this.load();
     } catch (err: unknown) {
-      const msg = err && typeof err === 'object' && 'error' in err && (err as { error?: { message?: string } }).error?.message;
-      this.formError.set(typeof msg === 'string' ? msg : 'Error saving company');
+      this.formError.set(this.extractErrorMessage(err, 'No fue posible guardar la store.'));
     } finally {
       this.saving.set(false);
+    }
+  }
+
+  protected async saveLicense(): Promise<void> {
+    const companyId = this.editingLicenseCompanyId();
+    if (!companyId) {
+      this.licenseFormError.set('No se encontro la empresa local a editar.');
+      return;
+    }
+
+    const raw = this.licenseForm.getRawValue();
+    const fechaInicio = this.toIsoOrNull(raw.fechaInicio || null);
+    const fechaExpiracion = this.toIsoOrNull(raw.fechaExpiracion || null);
+
+    if (raw.fechaInicio && !fechaInicio) {
+      this.licenseFormError.set('Fecha inicio invalida.');
+      return;
+    }
+
+    if (raw.fechaExpiracion && !fechaExpiracion) {
+      this.licenseFormError.set('Fecha expiracion invalida.');
+      return;
+    }
+
+    if (fechaInicio && fechaExpiracion && new Date(fechaExpiracion).getTime() < new Date(fechaInicio).getTime()) {
+      this.licenseFormError.set('La fecha de expiracion no puede ser menor que la fecha de inicio.');
+      return;
+    }
+
+    this.licenseSaving.set(true);
+    this.licenseFormError.set('');
+
+    try {
+      const updated = await this.empresaService.update(companyId, {
+        activo: raw.activo ? true : false,
+        fechaInicio,
+        fechaExpiracion
+      });
+
+      this.companies.update((list) => list.map((item) => (item.id === updated.id ? { ...item, ...updated } : item)));
+      this.closeLicenseDrawer();
+    } catch (err: unknown) {
+      this.licenseFormError.set(this.extractErrorMessage(err, 'No fue posible guardar licencias.'));
+    } finally {
+      this.licenseSaving.set(false);
     }
   }
 }

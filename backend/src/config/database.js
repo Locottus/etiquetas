@@ -241,6 +241,63 @@ async function initializeDatabase() {
     `);
 
     await query(`
+      CREATE TABLE IF NOT EXISTS zkong_access_point (
+        id UUID PRIMARY KEY,
+        empresa_id UUID NOT NULL REFERENCES empresa(id) ON DELETE CASCADE,
+        tienda_id UUID NOT NULL REFERENCES tienda(id) ON DELETE CASCADE,
+        zkong_store_id BIGINT,
+        ap_id BIGINT,
+        ap_mac VARCHAR(60) NOT NULL,
+        ap_name VARCHAR(120),
+        model VARCHAR(120),
+        sn VARCHAR(120),
+        online INTEGER,
+        operstate INTEGER,
+        comment TEXT,
+        last_seen_at TIMESTAMPTZ,
+        activo BOOLEAN NOT NULL DEFAULT TRUE,
+        payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+        fecha_creacion TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        fecha_actualizacion TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+
+    await query(`
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_zkong_access_point_tienda_mac
+      ON zkong_access_point(tienda_id, ap_mac)
+    `);
+
+    await query(`
+      CREATE INDEX IF NOT EXISTS idx_zkong_access_point_empresa_tienda
+      ON zkong_access_point(empresa_id, tienda_id)
+    `);
+
+    await query(`
+      CREATE TABLE IF NOT EXISTS etiqueta_access_point (
+        id UUID PRIMARY KEY,
+        etiqueta_id UUID NOT NULL REFERENCES etiqueta(id) ON DELETE CASCADE,
+        access_point_id UUID NOT NULL REFERENCES zkong_access_point(id) ON DELETE RESTRICT,
+        sync_status VARCHAR(50) NOT NULL DEFAULT 'pendiente',
+        last_provider_code INTEGER,
+        last_provider_message TEXT,
+        last_provider_payload JSONB,
+        fecha_sincronizacion TIMESTAMPTZ,
+        fecha_creacion TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        fecha_actualizacion TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+
+    await query(`
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_etiqueta_access_point_label
+      ON etiqueta_access_point(etiqueta_id)
+    `);
+
+    await query(`
+      CREATE INDEX IF NOT EXISTS idx_etiqueta_access_point_ap
+      ON etiqueta_access_point(access_point_id)
+    `);
+
+    await query(`
       DO $$
       BEGIN
         IF NOT EXISTS (
@@ -280,7 +337,151 @@ async function initializeDatabase() {
     `);
 
     await query(`
+      ALTER TABLE empresa
+      ADD COLUMN IF NOT EXISTS zkong_store_id BIGINT,
+      ADD COLUMN IF NOT EXISTS external_store_id VARCHAR(120),
+      ADD COLUMN IF NOT EXISTS agency_id BIGINT,
+      ADD COLUMN IF NOT EXISTS merchant_id BIGINT,
+      ADD COLUMN IF NOT EXISTS merchant_name VARCHAR(255),
+      ADD COLUMN IF NOT EXISTS contacts VARCHAR(120),
+      ADD COLUMN IF NOT EXISTS mailbox VARCHAR(180),
+      ADD COLUMN IF NOT EXISTS comment VARCHAR(500),
+      ADD COLUMN IF NOT EXISTS zkong_status INTEGER,
+      ADD COLUMN IF NOT EXISTS zkong_data_combination INTEGER,
+      ADD COLUMN IF NOT EXISTS zkong_source VARCHAR(40) DEFAULT 'zkong',
+      ADD COLUMN IF NOT EXISTS fecha_sincronizacion TIMESTAMPTZ
+    `);
+
+    await query(`
+      ALTER TABLE tienda
+      ADD COLUMN IF NOT EXISTS zkong_store_id BIGINT,
+      ADD COLUMN IF NOT EXISTS external_store_id VARCHAR(120),
+      ADD COLUMN IF NOT EXISTS contacts VARCHAR(120),
+      ADD COLUMN IF NOT EXISTS phone VARCHAR(80),
+      ADD COLUMN IF NOT EXISTS mailbox VARCHAR(180),
+      ADD COLUMN IF NOT EXISTS comment VARCHAR(500),
+      ADD COLUMN IF NOT EXISTS zkong_status INTEGER,
+      ADD COLUMN IF NOT EXISTS fecha_sincronizacion TIMESTAMPTZ
+    `);
+
+    await query(`
+      CREATE TABLE IF NOT EXISTS articulo (
+        id UUID PRIMARY KEY,
+        empresa_id UUID REFERENCES empresa(id) ON DELETE CASCADE,
+        product_code VARCHAR(120) NOT NULL,
+        product_sku VARCHAR(120),
+        item_title VARCHAR(255),
+        promotion_text TEXT,
+        bar_code VARCHAR(120),
+        original_price VARCHAR(60),
+        price VARCHAR(60),
+        unit_name INTEGER,
+        attr_category VARCHAR(120),
+        attr_name VARCHAR(120),
+        cust_feature1 VARCHAR(255),
+        cust_feature2 VARCHAR(255),
+        activo BOOLEAN NOT NULL DEFAULT TRUE,
+        fecha_creacion TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        fecha_actualizacion TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+
+    await query(`
+      ALTER TABLE etiqueta
+      ADD COLUMN IF NOT EXISTS articulo_id UUID
+    `);
+
+    await query(`
+      DO $$
+      BEGIN
+        IF NOT EXISTS (
+          SELECT 1 FROM pg_constraint
+          WHERE conname = 'fk_etiqueta_articulo'
+        ) THEN
+          ALTER TABLE etiqueta
+            ADD CONSTRAINT fk_etiqueta_articulo
+            FOREIGN KEY (articulo_id) REFERENCES articulo(id)
+            ON UPDATE CASCADE
+            ON DELETE SET NULL;
+        END IF;
+      END $$;
+    `);
+
+    await query(`
+      INSERT INTO articulo (
+        id,
+        empresa_id,
+        product_code,
+        product_sku,
+        item_title,
+        promotion_text,
+        bar_code,
+        original_price,
+        price,
+        unit_name,
+        attr_category,
+        attr_name,
+        cust_feature1,
+        cust_feature2,
+        activo,
+        fecha_creacion,
+        fecha_actualizacion
+      )
+      SELECT
+        gen_random_uuid(),
+        l.empresa_id,
+        l.product_code,
+        l.product_sku,
+        l.item_title,
+        l.promotion_text,
+        l.bar_code,
+        l.original_price,
+        l.price,
+        l.unit_name,
+        l.attr_category,
+        l.attr_name,
+        l.cust_feature1,
+        l.cust_feature2,
+        TRUE,
+        NOW(),
+        NOW()
+      FROM etiqueta l
+      LEFT JOIN articulo a
+        ON a.empresa_id = l.empresa_id
+       AND a.product_code = l.product_code
+      WHERE l.product_code IS NOT NULL
+        AND a.id IS NULL
+    `);
+
+    await query(`
+      UPDATE etiqueta l
+      SET articulo_id = a.id,
+          fecha_actualizacion = NOW()
+      FROM articulo a
+      WHERE l.articulo_id IS NULL
+        AND l.product_code IS NOT NULL
+        AND a.empresa_id = l.empresa_id
+        AND a.product_code = l.product_code
+    `);
+
+    await query(`
       CREATE INDEX IF NOT EXISTS idx_etiqueta_empresa_id ON etiqueta(empresa_id)
+    `);
+
+    await query(`
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_empresa_zkong_store_id ON empresa(zkong_store_id)
+    `);
+
+    await query(`
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_articulo_empresa_product_code ON articulo(empresa_id, product_code)
+    `);
+
+    await query(`
+      CREATE INDEX IF NOT EXISTS idx_articulo_empresa_id ON articulo(empresa_id)
+    `);
+
+    await query(`
+      CREATE INDEX IF NOT EXISTS idx_etiqueta_articulo_id ON etiqueta(articulo_id)
     `);
 
     await query(`
@@ -296,7 +497,39 @@ async function initializeDatabase() {
     `);
 
     await query(`
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_tienda_id_empresa_id ON tienda(id, empresa_id)
+    `);
+
+    await query(`
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_tienda_empresa_zkong_store_id ON tienda(empresa_id, zkong_store_id)
+    `);
+
+    await query(`
       CREATE INDEX IF NOT EXISTS idx_etiqueta_tienda_id ON etiqueta(tienda_id)
+    `);
+
+    await query(`
+      DO $$
+      BEGIN
+        IF NOT EXISTS (
+          SELECT 1
+          FROM pg_constraint
+          WHERE conname = 'fk_etiqueta_tienda_empresa'
+        ) THEN
+          ALTER TABLE etiqueta
+            ADD CONSTRAINT fk_etiqueta_tienda_empresa
+            FOREIGN KEY (tienda_id, empresa_id)
+            REFERENCES tienda(id, empresa_id)
+            ON UPDATE CASCADE
+            ON DELETE RESTRICT;
+        END IF;
+      END $$;
+    `);
+
+    await query(`
+      ALTER TABLE etiqueta
+      ALTER COLUMN empresa_id SET NOT NULL,
+      ALTER COLUMN tienda_id SET NOT NULL
     `);
 
     await query(`

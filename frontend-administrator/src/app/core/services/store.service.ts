@@ -12,6 +12,7 @@ export interface StoreRecord {
   codigo: string | null;
   direccion: string | null;
   activo: boolean;
+  zkongStoreId?: string | number | null;
   fechaCreacion: string;
   fechaActualizacion: string;
 }

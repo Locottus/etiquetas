@@ -11,36 +11,65 @@ import { EmpresaService, type Empresa } from '../core/services/empresa.service';
     <section class="page">
       <div class="hero">
         <div>
-          <h1>Tiendas</h1>
-          <p>Administra las tiendas asociadas a cada empresa.</p>
+          <h1>Tiendas locales</h1>
+          <p>Relaciona tiendas locales a una empresa (store) de la base de datos.</p>
         </div>
         <button type="button" class="primary" (click)="resetForm()">Nueva tienda</button>
+      </div>
+
+      <div class="form-card">
+        <div class="form-row">
+          <label>
+            Filtrar por empresa
+            <select [ngModel]="selectedCompanyFilter()" (ngModelChange)="onFilterCompanyChange($event)">
+              <option [ngValue]="null">Todas</option>
+              @for (company of companies(); track company.id) {
+                <option [ngValue]="company.id">{{ company.nombre }}</option>
+              }
+            </select>
+          </label>
+        </div>
+      </div>
+
+      <div class="kpi-grid">
+        <article class="kpi">
+          <span>Total</span>
+          <strong>{{ stores().length }}</strong>
+        </article>
+        <article class="kpi">
+          <span>Activas</span>
+          <strong>{{ activeStoresCount() }}</strong>
+        </article>
+        <article class="kpi">
+          <span>Inactivas</span>
+          <strong>{{ inactiveStoresCount() }}</strong>
+        </article>
       </div>
 
       <div class="form-card">
         <form (ngSubmit)="submitStore()">
           <div class="form-row">
             <label>
-              Nombre
-              <input [(ngModel)]="form.nombre" name="nombre" placeholder="Tienda Norte" required />
-            </label>
-            <label>
-              Código
-              <input [(ngModel)]="form.codigo" name="codigo" placeholder="TN" />
-            </label>
-          </div>
-          <div class="form-row">
-            <label>
-              Empresa
-              <select [(ngModel)]="form.empresaId" name="empresaId">
-                <option [value]="null">— Sin empresa —</option>
+              Empresa *
+              <select [(ngModel)]="form.empresaId" name="empresaId" required>
+                <option [ngValue]="null">Selecciona empresa...</option>
                 @for (company of companies(); track company.id) {
-                  <option [value]="company.id">{{ company.nombre }}</option>
+                  <option [ngValue]="company.id">{{ company.nombre }}</option>
                 }
               </select>
             </label>
             <label>
-              Dirección
+              Nombre tienda *
+              <input [(ngModel)]="form.nombre" name="nombre" placeholder="Tienda Norte" required />
+            </label>
+          </div>
+          <div class="form-row">
+            <label>
+              Código
+              <input [(ngModel)]="form.codigo" name="codigo" placeholder="TN-01" />
+            </label>
+            <label>
+              Direccion
               <input [(ngModel)]="form.direccion" name="direccion" placeholder="Calle principal" />
             </label>
           </div>
@@ -58,10 +87,10 @@ import { EmpresaService, type Empresa } from '../core/services/empresa.service';
           <table>
             <thead>
               <tr>
-                <th>Nombre</th>
-                <th>Código</th>
                 <th>Empresa</th>
-                <th>Dirección</th>
+                <th>Tienda</th>
+                <th>Codigo</th>
+                <th>Direccion</th>
                 <th>Activo</th>
                 <th></th>
               </tr>
@@ -69,13 +98,14 @@ import { EmpresaService, type Empresa } from '../core/services/empresa.service';
             <tbody>
               @for (store of stores(); track store.id) {
                 <tr>
+                  <td>{{ store.empresaNombre || '—' }}</td>
                   <td>{{ store.nombre }}</td>
                   <td>{{ store.codigo || '—' }}</td>
-                  <td>{{ store.empresaNombre || 'Sin empresa' }}</td>
                   <td>{{ store.direccion || '—' }}</td>
-                  <td>{{ store.activo ? 'Sí' : 'No' }}</td>
+                  <td>{{ store.activo ? 'Si' : 'No' }}</td>
                   <td>
                     <button type="button" class="secondary" (click)="editStore(store)">Editar</button>
+                    <button type="button" class="danger" [disabled]="!store.activo" (click)="deactivateStore(store)">Baja</button>
                   </td>
                 </tr>
               }
@@ -85,7 +115,7 @@ import { EmpresaService, type Empresa } from '../core/services/empresa.service';
       </div>
     </section>
   `,
-  styles: `.page { display: grid; gap: 1rem; } .hero { display: flex; justify-content: space-between; align-items: center; gap: 1rem; } h1 { margin: 0 0 0.25rem; } p { margin: 0; color: #536273; } .form-card, .table-card { padding: 1rem; border: 1px solid #cad8e1; border-radius: 12px; background: white; box-shadow: 0 1px 2px rgba(0,0,0,0.04); } .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; margin-bottom: 0.75rem; } label { display: grid; gap: 0.35rem; font-weight: 600; color: #23313f; } input, select, button { font: inherit; } input, select { padding: 0.7rem 0.75rem; border: 1px solid #cad8e1; border-radius: 8px; } .actions { display: flex; gap: 0.75rem; } button { border: 0; border-radius: 999px; padding: 0.7rem 1rem; cursor: pointer; } .primary { background: #0f6fff; color: white; } .secondary { background: #eef3f8; color: #23313f; } table { width: 100%; border-collapse: collapse; } th, td { padding: 0.7rem 0.5rem; border-bottom: 1px solid #e8edf2; text-align: left; } .helper { color: #536273; }`
+  styles: `.page { display: grid; gap: 1rem; } .hero { display: flex; justify-content: space-between; align-items: center; gap: 1rem; } h1 { margin: 0 0 0.25rem; } p { margin: 0; color: #536273; } .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.6rem; } .kpi { border: 1px solid #cad8e1; border-radius: 10px; padding: 0.65rem 0.8rem; background: linear-gradient(120deg, #f4fbff, #ffffff); } .kpi span { display: block; color: #536273; text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.72rem; } .kpi strong { color: #0f2238; font-size: 1.25rem; } .form-card, .table-card { padding: 1rem; border: 1px solid #cad8e1; border-radius: 12px; background: white; box-shadow: 0 1px 2px rgba(0,0,0,0.04); } .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; margin-bottom: 0.75rem; } label { display: grid; gap: 0.35rem; font-weight: 600; color: #23313f; } input, select, button { font: inherit; } input, select { padding: 0.7rem 0.75rem; border: 1px solid #cad8e1; border-radius: 8px; } .actions { display: flex; gap: 0.75rem; } button { border: 0; border-radius: 999px; padding: 0.7rem 1rem; cursor: pointer; } .primary { background: #0f6fff; color: white; } .secondary { background: #eef3f8; color: #23313f; } .danger { background: #fde9e9; color: #9f1d1d; } .danger:disabled { opacity: 0.45; cursor: not-allowed; } table { width: 100%; border-collapse: collapse; } th, td { padding: 0.7rem 0.5rem; border-bottom: 1px solid #e8edf2; text-align: left; } .helper { color: #536273; }`
 })
 export class StoresPageComponent implements OnInit {
   private readonly storeService = inject(StoreService);
@@ -93,33 +123,73 @@ export class StoresPageComponent implements OnInit {
 
   protected readonly stores = signal<StoreRecord[]>([]);
   protected readonly companies = signal<Empresa[]>([]);
+  protected readonly selectedCompanyFilter = signal<string | null>(null);
   protected readonly loading = signal(true);
+  protected readonly activeStoresCount = signal(0);
+  protected readonly inactiveStoresCount = signal(0);
   protected editingId: string | null = null;
-  protected form: Partial<StoreRecord> = { nombre: '', codigo: '', direccion: '', activo: true, empresaId: null };
+  protected form: {
+    empresaId: string | null;
+    nombre: string;
+    codigo: string;
+    direccion: string;
+    activo: boolean;
+  } = {
+    empresaId: null,
+    nombre: '',
+    codigo: '',
+    direccion: '',
+    activo: true
+  };
 
   async ngOnInit(): Promise<void> {
-    await Promise.all([this.loadStores(), this.loadCompanies()]);
+    await this.loadCompanies();
+    await this.loadStores();
+  }
+
+  protected onFilterCompanyChange(value: string | null): void {
+    this.selectedCompanyFilter.set(value || null);
+    void this.loadStores();
+  }
+
+  private toNullable(value: string): string | null {
+    const trimmed = value.trim();
+    return trimmed.length > 0 ? trimmed : null;
+  }
+
+  private refreshCounters(stores: StoreRecord[]): void {
+    const active = stores.filter((store) => store.activo).length;
+    this.activeStoresCount.set(active);
+    this.inactiveStoresCount.set(stores.length - active);
   }
 
   protected async submitStore(): Promise<void> {
-    const payload = {
-      nombre: this.form.nombre?.trim(),
-      codigo: this.form.codigo?.trim() || null,
-      direccion: this.form.direccion?.trim() || null,
-      activo: this.form.activo ?? true,
-      empresaId: this.form.empresaId ?? null
-    };
+    const empresaId = this.form.empresaId;
+    const nombre = this.form.nombre.trim();
 
-    if (!payload.nombre) {
+    if (!empresaId || !nombre) {
       return;
     }
 
     try {
       if (this.editingId) {
-        await this.storeService.update(this.editingId, payload);
+        await this.storeService.update(this.editingId, {
+          empresaId,
+          nombre,
+          codigo: this.toNullable(this.form.codigo),
+          direccion: this.toNullable(this.form.direccion),
+          activo: this.form.activo
+        });
       } else {
-        await this.storeService.create(payload);
+        await this.storeService.create({
+          empresaId,
+          nombre,
+          codigo: this.toNullable(this.form.codigo),
+          direccion: this.toNullable(this.form.direccion),
+          activo: this.form.activo
+        });
       }
+
       await this.loadStores();
       this.resetForm();
     } catch (error) {
@@ -129,28 +199,59 @@ export class StoresPageComponent implements OnInit {
 
   protected editStore(store: StoreRecord): void {
     this.editingId = store.id;
-    this.form = { ...store };
+    this.form = {
+      empresaId: store.empresaId,
+      nombre: store.nombre,
+      codigo: store.codigo || '',
+      direccion: store.direccion || '',
+      activo: store.activo
+    };
+  }
+
+  protected async deactivateStore(store: StoreRecord): Promise<void> {
+    try {
+      await this.storeService.update(store.id, { activo: false });
+      await this.loadStores();
+    } catch (error) {
+      console.error('Unable to deactivate store', error);
+    }
   }
 
   protected resetForm(): void {
     this.editingId = null;
-    this.form = { nombre: '', codigo: '', direccion: '', activo: true, empresaId: null };
+    this.form = {
+      empresaId: this.selectedCompanyFilter() || null,
+      nombre: '',
+      codigo: '',
+      direccion: '',
+      activo: true
+    };
+  }
+
+  private async loadCompanies(): Promise<void> {
+    try {
+      const companies = await this.empresaService.list();
+      this.companies.set(companies);
+
+      if (!this.selectedCompanyFilter() && companies.length > 0) {
+        this.selectedCompanyFilter.set(companies[0].id);
+        this.form.empresaId = companies[0].id;
+      }
+    } catch (error) {
+      console.error('Unable to load companies', error);
+      this.companies.set([]);
+    }
   }
 
   private async loadStores(): Promise<void> {
     this.loading.set(true);
     try {
-      this.stores.set(await this.storeService.list());
+      const stores = await this.storeService.list(this.selectedCompanyFilter());
+      const sorted = stores.sort((a, b) => a.nombre.localeCompare(b.nombre));
+      this.stores.set(sorted);
+      this.refreshCounters(sorted);
     } finally {
       this.loading.set(false);
-    }
-  }
-
-  private async loadCompanies(): Promise<void> {
-    try {
-      this.companies.set(await this.empresaService.list());
-    } catch (error) {
-      console.error('Unable to load companies', error);
     }
   }
 }

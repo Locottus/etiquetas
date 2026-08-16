@@ -6,6 +6,7 @@ import { LocalizationService } from '../core/services/localization.service';
 import { LabelsService, type BulkSyncStatusResult, type LabelRecord, type ZkongStoreRecord } from '../core/services/labels.service';
 import { EmpresaService, type Empresa } from '../core/services/empresa.service';
 import { StoreService, type StoreRecord } from '../core/services/store.service';
+import { AccessPointService, type AccessPointRecord } from '../core/services/access-point.service';
 
 type ImportDraftRow = {
   productCode: string;
@@ -125,26 +126,53 @@ type ImportDraftRow = {
             <div class="form-row">
               <label>
                 Tienda destino
-                <select [(ngModel)]="form.tiendaId" name="tiendaId" required>
+                <select
+                  [ngModel]="form.tiendaId"
+                  (ngModelChange)="onDestinationStoreChange($event)"
+                  name="tiendaId"
+                  required
+                >
                   <option [ngValue]="null">Selecciona la tienda...</option>
-                  @for (store of stores(); track store.id) {
+                  @for (store of destinationStores(); track store.id) {
                     <option [ngValue]="store.id">{{ store.nombre }} ({{ store.codigo || 'Sin codigo' }})</option>
                   }
                 </select>
+                @if (destinationStores().length === 0) {
+                  <small class="helper">No hay tiendas locales activas en tabla tienda para esta empresa.</small>
+                }
               </label>
               <label>
                 ZKONG Store ID
                 <select [(ngModel)]="form.zkongStoreId" name="zkongStoreId">
-                  <option value="">Selecciona store ZKONG</option>
+                  <option value="">Auto desde tienda local</option>
                   @for (store of zkongStores(); track store.storeId) {
                     <option [value]="'' + store.storeId">{{ store.storeName }} ({{ store.storeId }})</option>
                   }
                 </select>
+                <small class="helper">Si eliges una tienda con zkongStoreId local, se completa automaticamente.</small>
+              </label>
+              <label>
+                Access Point destino
+                <select [(ngModel)]="form.accessPointId" name="accessPointId">
+                  <option [ngValue]="null">Sin AP</option>
+                  @for (ap of accessPoints(); track ap.id) {
+                    <option [ngValue]="ap.id">{{ ap.apName || ap.apMac }} ({{ ap.apMac }})</option>
+                  }
+                </select>
+                @if (form.tiendaId && accessPoints().length === 0) {
+                  <small class="helper">No hay access points locales para esta tienda.</small>
+                }
               </label>
               <label>
                 PriceTag BarCode
                 <input [(ngModel)]="form.priceTagBarCode" name="priceTagBarCode" placeholder="816753723" />
               </label>
+            </div>
+
+            <div class="actions">
+              <button type="button" class="secondary" [disabled]="!form.tiendaId || syncingAccessPoints()" (click)="syncAccessPointsFromZkong()">
+                {{ syncingAccessPoints() ? 'Sincronizando APs...' : 'Sincronizar Access Points (ZKONG)' }}
+              </button>
             </div>
 
             <details class="advanced">
@@ -270,7 +298,7 @@ type ImportDraftRow = {
                 Tienda
                 <select [ngModel]="filterStoreId()" (ngModelChange)="onFilterStoreChange($event)">
                   <option [ngValue]="null">Todas</option>
-                  @for (store of stores(); track store.id) {
+                  @for (store of destinationStores(); track store.id) {
                     <option [ngValue]="store.id">{{ store.nombre }} ({{ store.codigo || 'Sin codigo' }})</option>
                   }
                 </select>
@@ -296,6 +324,7 @@ type ImportDraftRow = {
                     <th>Price</th>
                     <th>Sync Status</th>
                     <th>Tienda</th>
+                    <th>Access Point</th>
                     <th>Mensaje</th>
                     <th>Acciones</th>
                   </tr>
@@ -308,6 +337,7 @@ type ImportDraftRow = {
                       <td>{{ label.price || '-' }}</td>
                       <td>{{ resolveStatus(label) }}</td>
                       <td>{{ label.tiendaNombre ?? 'Sin tienda' }}</td>
+                      <td>{{ label.accessPointName || label.accessPointMac || 'Sin AP' }}</td>
                       <td>
                         <span class="sync-state" [class.success]="resolveActionMessage(label) === 'sincronizado'" [class.error]="resolveActionMessage(label) === 'error'">
                           {{ resolveActionMessage(label) }}
@@ -385,15 +415,26 @@ export class LabelsPageComponent implements OnInit {
   private readonly labelsService = inject(LabelsService);
   private readonly empresaService = inject(EmpresaService);
   private readonly storeService = inject(StoreService);
+  private readonly accessPointService = inject(AccessPointService);
 
   protected readonly labels = signal<LabelRecord[]>([]);
   protected readonly companies = signal<Empresa[]>([]);
   protected readonly stores = signal<StoreRecord[]>([]);
   protected readonly zkongStores = signal<ZkongStoreRecord[]>([]);
+  protected readonly accessPoints = signal<AccessPointRecord[]>([]);
+  protected readonly destinationStores = computed(() => {
+    const companyId = this.selectedCompanyId();
+    if (!companyId) {
+      return [];
+    }
+
+    return this.stores().filter((store) => store.empresaId === companyId && store.activo);
+  });
 
   protected readonly selectedCompanyId = signal<string | null>(null);
   protected readonly loading = signal(false);
   protected readonly saving = signal(false);
+  protected readonly syncingAccessPoints = signal(false);
   protected readonly deletingId = signal<string | null>(null);
   protected readonly editingLabelId = signal<string | null>(null);
 
@@ -475,6 +516,7 @@ export class LabelsPageComponent implements OnInit {
     custFeature2: string;
     syncStatus: LabelRecord['syncStatus'];
     tiendaId: string | null;
+    accessPointId: string | null;
   } = this.buildEmptyForm();
 
   async ngOnInit(): Promise<void> {
@@ -497,10 +539,35 @@ export class LabelsPageComponent implements OnInit {
     if (!normalized) {
       this.labels.set([]);
       this.stores.set([]);
+      this.accessPoints.set([]);
       return;
     }
 
     await Promise.all([this.loadStores(normalized), this.loadLabels(normalized)]);
+
+    if (!this.form.tiendaId && this.destinationStores().length === 1) {
+      this.onDestinationStoreChange(this.destinationStores()[0].id);
+    }
+  }
+
+  protected onDestinationStoreChange(value: string | null): void {
+    const tiendaId = this.normalizeNullable(value);
+    this.form.tiendaId = tiendaId;
+    this.form.accessPointId = null;
+
+    if (!tiendaId) {
+      this.form.zkongStoreId = '';
+      this.accessPoints.set([]);
+      return;
+    }
+
+    const selectedStore = this.destinationStores().find((store) => store.id === tiendaId);
+    this.form.zkongStoreId = selectedStore?.zkongStoreId ? String(selectedStore.zkongStoreId) : '';
+
+    const companyId = this.selectedCompanyId();
+    if (companyId) {
+      void this.loadAccessPoints(companyId, tiendaId);
+    }
   }
 
   protected startCreateLabel(): void {
@@ -527,8 +594,13 @@ export class LabelsPageComponent implements OnInit {
       custFeature1: label.custFeature1 || '',
       custFeature2: label.custFeature2 || '',
       syncStatus: this.resolveStatus(label),
-      tiendaId: label.tiendaId ?? null
+      tiendaId: label.tiendaId ?? null,
+      accessPointId: label.accessPointId ?? null
     };
+
+    if (label.empresaId && label.tiendaId) {
+      void this.loadAccessPoints(label.empresaId, label.tiendaId);
+    }
   }
 
   protected resetForm(): void {
@@ -603,10 +675,15 @@ export class LabelsPageComponent implements OnInit {
     this.importErrors.set([]);
 
     try {
+      let savedLabel: LabelRecord;
       if (this.editingLabelId()) {
-        await this.labelsService.update(this.editingLabelId() as string, normalized);
+        savedLabel = await this.labelsService.update(this.editingLabelId() as string, normalized);
       } else {
-        await this.labelsService.create(normalized);
+        savedLabel = await this.labelsService.create(normalized);
+      }
+
+      if (savedLabel?.id && this.form.accessPointId) {
+        await this.accessPointService.assignLabel(savedLabel.id, this.form.accessPointId, true);
       }
 
       await this.loadLabels(companyId);
@@ -957,7 +1034,8 @@ export class LabelsPageComponent implements OnInit {
       custFeature1: '',
       custFeature2: '',
       syncStatus: 'pendiente' as LabelRecord['syncStatus'],
-      tiendaId: null as string | null
+      tiendaId: null as string | null,
+      accessPointId: null as string | null
     };
   }
 
@@ -1022,10 +1100,58 @@ export class LabelsPageComponent implements OnInit {
     }
 
     try {
-      this.stores.set(await this.storeService.list(empresaId));
+      const stores = await this.storeService.list(empresaId);
+      const destination = stores.filter((store) => store.empresaId === empresaId && store.activo);
+      this.stores.set(destination);
+
+      if (!this.form.tiendaId) {
+        return;
+      }
+
+      const stillAvailable = destination.some((store) => store.id === this.form.tiendaId);
+      if (!stillAvailable) {
+        this.onDestinationStoreChange(null);
+      }
+
+      if (this.form.tiendaId) {
+        await this.loadAccessPoints(empresaId, this.form.tiendaId);
+      } else {
+        this.accessPoints.set([]);
+      }
     } catch (error) {
       console.error('Unable to load stores', error);
       this.stores.set([]);
+      this.accessPoints.set([]);
+    }
+  }
+
+  protected async syncAccessPointsFromZkong(): Promise<void> {
+    const empresaId = this.selectedCompanyId();
+    const tiendaId = this.form.tiendaId;
+
+    if (!empresaId || !tiendaId) {
+      this.importErrors.set(['Selecciona empresa y tienda antes de sincronizar access points.']);
+      return;
+    }
+
+    this.syncingAccessPoints.set(true);
+    try {
+      const synced = await this.accessPointService.sync(empresaId, tiendaId);
+      this.accessPoints.set(synced);
+    } catch (error) {
+      console.error('Unable to sync access points', error);
+      this.importErrors.set(['No se pudieron sincronizar access points desde ZKONG.']);
+    } finally {
+      this.syncingAccessPoints.set(false);
+    }
+  }
+
+  private async loadAccessPoints(empresaId: string, tiendaId: string): Promise<void> {
+    try {
+      this.accessPoints.set(await this.accessPointService.list(empresaId, tiendaId));
+    } catch (error) {
+      console.error('Unable to load access points', error);
+      this.accessPoints.set([]);
     }
   }
 

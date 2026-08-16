@@ -12,6 +12,17 @@ export interface Empresa {
   activo: boolean;
   fechaInicio: string | null;
   fechaExpiracion: string | null;
+  zkongStoreId?: number | null;
+  externalStoreId?: string | null;
+  agencyId?: number | null;
+  merchantId?: number | null;
+  merchantName?: string | null;
+  contacts?: string | null;
+  mailbox?: string | null;
+  comment?: string | null;
+  zkongStatus?: number | null;
+  dataSource?: string | null;
+  fechaSincronizacion?: string | null;
   totalUsuarios?: number;
 }
 

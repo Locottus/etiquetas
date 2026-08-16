@@ -18,19 +18,26 @@ async function findAllLabels(empresaId = null) {
       l.tienda_id,
       t.nombre AS tienda_nombre,
       t.codigo AS tienda_codigo,
+      l.articulo_id,
       l.sync_status,
-      l.product_code,
-      l.product_sku,
-      l.item_title,
-      l.promotion_text,
-      l.bar_code,
-      l.original_price,
-      l.price,
-      l.unit_name,
-      l.attr_category,
-      l.attr_name,
-      l.cust_feature1,
-      l.cust_feature2,
+      COALESCE(a.product_code, l.product_code) AS product_code,
+      COALESCE(a.product_sku, l.product_sku) AS product_sku,
+      COALESCE(a.item_title, l.item_title) AS item_title,
+      COALESCE(a.promotion_text, l.promotion_text) AS promotion_text,
+      COALESCE(a.bar_code, l.bar_code) AS bar_code,
+      COALESCE(a.original_price, l.original_price) AS original_price,
+      COALESCE(a.price, l.price) AS price,
+      COALESCE(a.unit_name, l.unit_name) AS unit_name,
+      COALESCE(a.attr_category, l.attr_category) AS attr_category,
+      COALESCE(a.attr_name, l.attr_name) AS attr_name,
+      COALESCE(a.cust_feature1, l.cust_feature1) AS cust_feature1,
+      COALESCE(a.cust_feature2, l.cust_feature2) AS cust_feature2,
+      lap.access_point_id,
+      zap.ap_mac AS access_point_mac,
+      zap.ap_name AS access_point_name,
+      zap.online AS access_point_online,
+      lap.sync_status AS access_point_sync_status,
+      lap.fecha_sincronizacion AS access_point_fecha_sincronizacion,
       l.zkong_store_id,
       l.price_tag_bar_code,
       l.fecha_creacion,
@@ -39,6 +46,9 @@ async function findAllLabels(empresaId = null) {
     FROM etiqueta l
     LEFT JOIN empresa e ON e.id = l.empresa_id
     LEFT JOIN tienda t ON t.id = l.tienda_id
+    LEFT JOIN articulo a ON a.id = l.articulo_id
+    LEFT JOIN etiqueta_access_point lap ON lap.etiqueta_id = l.id
+    LEFT JOIN zkong_access_point zap ON zap.id = lap.access_point_id
     ${whereClause}
     ORDER BY l.fecha_creacion DESC
   `, params);
@@ -59,19 +69,26 @@ async function findLabelsByIds(ids = []) {
       l.tienda_id,
       t.nombre AS tienda_nombre,
       t.codigo AS tienda_codigo,
+      l.articulo_id,
       l.sync_status,
-      l.product_code,
-      l.product_sku,
-      l.item_title,
-      l.promotion_text,
-      l.bar_code,
-      l.original_price,
-      l.price,
-      l.unit_name,
-      l.attr_category,
-      l.attr_name,
-      l.cust_feature1,
-      l.cust_feature2,
+      COALESCE(a.product_code, l.product_code) AS product_code,
+      COALESCE(a.product_sku, l.product_sku) AS product_sku,
+      COALESCE(a.item_title, l.item_title) AS item_title,
+      COALESCE(a.promotion_text, l.promotion_text) AS promotion_text,
+      COALESCE(a.bar_code, l.bar_code) AS bar_code,
+      COALESCE(a.original_price, l.original_price) AS original_price,
+      COALESCE(a.price, l.price) AS price,
+      COALESCE(a.unit_name, l.unit_name) AS unit_name,
+      COALESCE(a.attr_category, l.attr_category) AS attr_category,
+      COALESCE(a.attr_name, l.attr_name) AS attr_name,
+      COALESCE(a.cust_feature1, l.cust_feature1) AS cust_feature1,
+      COALESCE(a.cust_feature2, l.cust_feature2) AS cust_feature2,
+      lap.access_point_id,
+      zap.ap_mac AS access_point_mac,
+      zap.ap_name AS access_point_name,
+      zap.online AS access_point_online,
+      lap.sync_status AS access_point_sync_status,
+      lap.fecha_sincronizacion AS access_point_fecha_sincronizacion,
       l.zkong_store_id,
       l.price_tag_bar_code,
       l.fecha_creacion,
@@ -80,6 +97,9 @@ async function findLabelsByIds(ids = []) {
     FROM etiqueta l
     LEFT JOIN empresa e ON e.id = l.empresa_id
     LEFT JOIN tienda t ON t.id = l.tienda_id
+    LEFT JOIN articulo a ON a.id = l.articulo_id
+    LEFT JOIN etiqueta_access_point lap ON lap.etiqueta_id = l.id
+    LEFT JOIN zkong_access_point zap ON zap.id = lap.access_point_id
     WHERE l.id = ANY($1::uuid[])
     ORDER BY l.fecha_creacion DESC
   `, [ids]);
@@ -100,19 +120,26 @@ async function findLabelsByCodes(codes = []) {
       l.tienda_id,
       t.nombre AS tienda_nombre,
       t.codigo AS tienda_codigo,
+      l.articulo_id,
       l.sync_status,
-      l.product_code,
-      l.product_sku,
-      l.item_title,
-      l.promotion_text,
-      l.bar_code,
-      l.original_price,
-      l.price,
-      l.unit_name,
-      l.attr_category,
-      l.attr_name,
-      l.cust_feature1,
-      l.cust_feature2,
+      COALESCE(a.product_code, l.product_code) AS product_code,
+      COALESCE(a.product_sku, l.product_sku) AS product_sku,
+      COALESCE(a.item_title, l.item_title) AS item_title,
+      COALESCE(a.promotion_text, l.promotion_text) AS promotion_text,
+      COALESCE(a.bar_code, l.bar_code) AS bar_code,
+      COALESCE(a.original_price, l.original_price) AS original_price,
+      COALESCE(a.price, l.price) AS price,
+      COALESCE(a.unit_name, l.unit_name) AS unit_name,
+      COALESCE(a.attr_category, l.attr_category) AS attr_category,
+      COALESCE(a.attr_name, l.attr_name) AS attr_name,
+      COALESCE(a.cust_feature1, l.cust_feature1) AS cust_feature1,
+      COALESCE(a.cust_feature2, l.cust_feature2) AS cust_feature2,
+      lap.access_point_id,
+      zap.ap_mac AS access_point_mac,
+      zap.ap_name AS access_point_name,
+      zap.online AS access_point_online,
+      lap.sync_status AS access_point_sync_status,
+      lap.fecha_sincronizacion AS access_point_fecha_sincronizacion,
       l.zkong_store_id,
       l.price_tag_bar_code,
       l.fecha_creacion,
@@ -121,7 +148,10 @@ async function findLabelsByCodes(codes = []) {
     FROM etiqueta l
     LEFT JOIN empresa e ON e.id = l.empresa_id
     LEFT JOIN tienda t ON t.id = l.tienda_id
-    WHERE l.product_code = ANY($1::text[])
+    LEFT JOIN articulo a ON a.id = l.articulo_id
+    LEFT JOIN etiqueta_access_point lap ON lap.etiqueta_id = l.id
+    LEFT JOIN zkong_access_point zap ON zap.id = lap.access_point_id
+    WHERE COALESCE(a.product_code, l.product_code) = ANY($1::text[])
     ORDER BY l.fecha_creacion DESC
   `, [codes]);
 
@@ -137,19 +167,26 @@ async function findLabelById(id) {
       l.tienda_id,
       t.nombre AS tienda_nombre,
       t.codigo AS tienda_codigo,
+      l.articulo_id,
       l.sync_status,
-      l.product_code,
-      l.product_sku,
-      l.item_title,
-      l.promotion_text,
-      l.bar_code,
-      l.original_price,
-      l.price,
-      l.unit_name,
-      l.attr_category,
-      l.attr_name,
-      l.cust_feature1,
-      l.cust_feature2,
+      COALESCE(a.product_code, l.product_code) AS product_code,
+      COALESCE(a.product_sku, l.product_sku) AS product_sku,
+      COALESCE(a.item_title, l.item_title) AS item_title,
+      COALESCE(a.promotion_text, l.promotion_text) AS promotion_text,
+      COALESCE(a.bar_code, l.bar_code) AS bar_code,
+      COALESCE(a.original_price, l.original_price) AS original_price,
+      COALESCE(a.price, l.price) AS price,
+      COALESCE(a.unit_name, l.unit_name) AS unit_name,
+      COALESCE(a.attr_category, l.attr_category) AS attr_category,
+      COALESCE(a.attr_name, l.attr_name) AS attr_name,
+      COALESCE(a.cust_feature1, l.cust_feature1) AS cust_feature1,
+      COALESCE(a.cust_feature2, l.cust_feature2) AS cust_feature2,
+      lap.access_point_id,
+      zap.ap_mac AS access_point_mac,
+      zap.ap_name AS access_point_name,
+      zap.online AS access_point_online,
+      lap.sync_status AS access_point_sync_status,
+      lap.fecha_sincronizacion AS access_point_fecha_sincronizacion,
       l.zkong_store_id,
       l.price_tag_bar_code,
       l.fecha_creacion,
@@ -158,6 +195,9 @@ async function findLabelById(id) {
     FROM etiqueta l
     LEFT JOIN empresa e ON e.id = l.empresa_id
     LEFT JOIN tienda t ON t.id = l.tienda_id
+    LEFT JOIN articulo a ON a.id = l.articulo_id
+    LEFT JOIN etiqueta_access_point lap ON lap.etiqueta_id = l.id
+    LEFT JOIN zkong_access_point zap ON zap.id = lap.access_point_id
     WHERE l.id = $1
     LIMIT 1
   `, [id]);
@@ -172,6 +212,7 @@ async function createLabelRecord(data) {
       id,
       empresa_id,
       tienda_id,
+      articulo_id,
       sync_status,
       product_code,
       product_sku,
@@ -190,12 +231,13 @@ async function createLabelRecord(data) {
       fecha_creacion,
       fecha_actualizacion
     )
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, NOW(), NOW())
-    RETURNING id, empresa_id, tienda_id, sync_status, product_code, product_sku, item_title, promotion_text, bar_code, original_price, price, unit_name, attr_category, attr_name, cust_feature1, cust_feature2, zkong_store_id, price_tag_bar_code, fecha_creacion, fecha_actualizacion, fecha_sincronizacion
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, NOW(), NOW())
+    RETURNING id, empresa_id, tienda_id, articulo_id, sync_status, product_code, product_sku, item_title, promotion_text, bar_code, original_price, price, unit_name, attr_category, attr_name, cust_feature1, cust_feature2, zkong_store_id, price_tag_bar_code, fecha_creacion, fecha_actualizacion, fecha_sincronizacion
   `, [
     id,
     data.empresaId,
     data.tiendaId ?? null,
+    data.articuloId ?? null,
     data.syncStatus ?? 'pendiente',
     data.productCode,
     data.productSku ?? null,
@@ -229,6 +271,11 @@ async function updateLabelRecord(id, data) {
   if (data.tiendaId !== undefined) {
     fields.push(`tienda_id = $${index++}`);
     values.push(data.tiendaId ?? null);
+  }
+
+  if (data.articuloId !== undefined) {
+    fields.push(`articulo_id = $${index++}`);
+    values.push(data.articuloId ?? null);
   }
 
   if (data.syncStatus !== undefined) {
@@ -317,7 +364,7 @@ async function updateLabelRecord(id, data) {
     UPDATE etiqueta
     SET ${fields.join(', ')}
     WHERE id = $${index}
-    RETURNING id, empresa_id, tienda_id, sync_status, product_code, product_sku, item_title, promotion_text, bar_code, original_price, price, unit_name, attr_category, attr_name, cust_feature1, cust_feature2, zkong_store_id, price_tag_bar_code, fecha_creacion, fecha_actualizacion, fecha_sincronizacion
+    RETURNING id, empresa_id, tienda_id, articulo_id, sync_status, product_code, product_sku, item_title, promotion_text, bar_code, original_price, price, unit_name, attr_category, attr_name, cust_feature1, cust_feature2, zkong_store_id, price_tag_bar_code, fecha_creacion, fecha_actualizacion, fecha_sincronizacion
   `, values);
 
   return result.rows[0] ?? null;
