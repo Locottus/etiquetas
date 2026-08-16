@@ -50,6 +50,19 @@ function toNumericStringOrNull(value) {
   return String(value).trim();
 }
 
+function toIntegerOrNull(value) {
+  if (value === null || value === undefined || value === '') {
+    return null;
+  }
+
+  const numberValue = Number(value);
+  if (!Number.isFinite(numberValue)) {
+    return null;
+  }
+
+  return Math.trunc(numberValue);
+}
+
 function resolveZkongTenant(providerPayload = {}, credentials = {}) {
   const currentUser = providerPayload?.data?.currentUser || providerPayload?.currentUser || null;
   const loginAgencyId = asStringOrNull(currentUser?.agencyId ?? providerPayload?.data?.agencyId ?? providerPayload?.agencyId);
@@ -689,6 +702,216 @@ async function listZkongItems(credentials = {}, query = {}, fetcher = null, auth
   return items;
 }
 
+async function listZkongTemplateCategories(credentials = {}, fetcher = null, authFn = null) {
+  const provider = authFn ? await authFn(credentials) : await authenticateZkongProvider(credentials);
+  const token = provider?.data?.token || provider?.token || null;
+
+  if (!token) {
+    throw new Error('ZKONG token is not available');
+  }
+
+  const baseUrl = getZkongBaseUrl(credentials);
+  const language = getZkongLanguage(credentials);
+  const payload = await executeZkongGet(`${baseUrl}/zk/attrCategory/findList`, token, language, fetcher);
+  validateZkongSuccess(payload, 'ZKONG template categories list');
+
+  return Array.isArray(payload?.data) ? payload.data : [];
+}
+
+async function listZkongTemplateAttributes(credentials = {}, fetcher = null, authFn = null) {
+  const provider = authFn ? await authFn(credentials) : await authenticateZkongProvider(credentials);
+  const token = provider?.data?.token || provider?.token || null;
+
+  if (!token) {
+    throw new Error('ZKONG token is not available');
+  }
+
+  const baseUrl = getZkongBaseUrl(credentials);
+  const language = getZkongLanguage(credentials);
+  const payload = await executeZkongGet(`${baseUrl}/zk/templateAttr/findList`, token, language, fetcher);
+  validateZkongSuccess(payload, 'ZKONG template attributes list');
+
+  return Array.isArray(payload?.data) ? payload.data : [];
+}
+
+async function listZkongTemplates(credentials = {}, query = {}, fetcher = null, authFn = null) {
+  const provider = authFn ? await authFn(credentials) : await authenticateZkongProvider(credentials);
+  const token = provider?.data?.token || provider?.token || null;
+
+  if (!token) {
+    throw new Error('ZKONG token is not available');
+  }
+
+  const storeId = toNumericStringOrNull(query?.storeId || credentials?.storeId || null);
+  if (!storeId) {
+    throw new Error('storeId is required to query ZKONG templates');
+  }
+
+  const page = Math.max(0, toIntegerOrNull(query?.page) ?? 0);
+  const size = Math.max(1, Math.min(200, toIntegerOrNull(query?.size) ?? 20));
+  const baseUrl = getZkongBaseUrl(credentials);
+  const language = getZkongLanguage(credentials);
+  const requestUrl = new URL(`${baseUrl}/zk/template/list/${page}/${size}`);
+
+  if (query?.useExternalStoreId !== undefined && query?.useExternalStoreId !== null) {
+    requestUrl.searchParams.set('useExternalStoreId', String(query.useExternalStoreId));
+  }
+
+  if (query?.externalStoreId) {
+    requestUrl.searchParams.set('externalStoreId', String(query.externalStoreId));
+  }
+
+  const body = {
+    storeId: Number(storeId)
+  };
+
+  if (query?.hardwareType !== undefined && query?.hardwareType !== null && query?.hardwareType !== '') {
+    body.hardwareType = String(query.hardwareType);
+  }
+
+  if (query?.sceneNumber !== undefined && query?.sceneNumber !== null && query?.sceneNumber !== '') {
+    const sceneNumber = toIntegerOrNull(query.sceneNumber);
+    if (sceneNumber !== null) {
+      body.sceneNumber = sceneNumber;
+    }
+  }
+
+  if (query?.templateSize !== undefined && query?.templateSize !== null && String(query.templateSize).trim() !== '') {
+    body.size = String(query.templateSize).trim();
+  }
+
+  const payload = await executeZkongRequest(requestUrl.toString(), token, language, body, fetcher, 'POST');
+  validateZkongSuccess(payload, 'ZKONG templates list');
+
+  const data = payload?.data && typeof payload.data === 'object' ? payload.data : {};
+  const content = Array.isArray(data?.content) ? data.content : [];
+
+  return {
+    page,
+    size,
+    totalElements: toIntegerOrNull(data?.totalElements) ?? content.length,
+    totalPages: toIntegerOrNull(data?.totalPages) ?? 1,
+    numberOfElements: toIntegerOrNull(data?.numberOfElements) ?? content.length,
+    content
+  };
+}
+
+async function bindZkongMultiTemplate(credentials = {}, payload = {}, options = {}, fetcher = null, authFn = null) {
+  const provider = authFn ? await authFn(credentials) : await authenticateZkongProvider(credentials);
+  const token = provider?.data?.token || provider?.token || null;
+
+  if (!token) {
+    throw new Error('ZKONG token is not available');
+  }
+
+  const storeId = toNumericStringOrNull(payload?.storeId || credentials?.storeId || null);
+  if (!storeId) {
+    throw new Error('storeId is required for ZKONG multi template bind');
+  }
+
+  const priceTagCode = asStringOrNull(payload?.priceTagCode);
+  if (!priceTagCode) {
+    throw new Error('priceTagCode is required for ZKONG multi template bind');
+  }
+
+  const templateId = toIntegerOrNull(payload?.templateId);
+  if (!templateId) {
+    throw new Error('templateId is required for ZKONG multi template bind');
+  }
+
+  const itemOrders = Array.isArray(payload?.itemOrders)
+    ? payload.itemOrders
+      .map((item, index) => {
+        const itemCode = asStringOrNull(item?.itemCode);
+        const order = toIntegerOrNull(item?.order) ?? index + 1;
+        if (!itemCode) {
+          return null;
+        }
+
+        return {
+          itemCode,
+          order
+        };
+      })
+      .filter(Boolean)
+    : [];
+
+  if (itemOrders.length === 0) {
+    throw new Error('itemOrders must include at least one product code for ZKONG multi template bind');
+  }
+
+  const baseUrl = getZkongBaseUrl(credentials);
+  const language = getZkongLanguage(credentials);
+  const requestUrl = new URL(`${baseUrl}/zk/bind/bindMulti`);
+
+  if (options?.useExternalStoreId !== undefined && options?.useExternalStoreId !== null) {
+    requestUrl.searchParams.set('useExternalStoreId', String(options.useExternalStoreId));
+  }
+
+  if (options?.externalStoreId) {
+    requestUrl.searchParams.set('externalStoreId', String(options.externalStoreId));
+  }
+
+  const requestBody = {
+    storeId: Number(storeId),
+    priceTagCode,
+    templateId,
+    itemOrders,
+    shelfNum: asStringOrNull(payload?.shelfNum) || ''
+  };
+
+  const response = await executeZkongRequest(requestUrl.toString(), token, language, requestBody, fetcher, 'POST');
+  validateZkongSuccess(response, 'ZKONG bind multi template');
+  return response;
+}
+
+async function bindZkongItemPriceTag(credentials = {}, payload = {}, options = {}, fetcher = null, authFn = null) {
+  const provider = authFn ? await authFn(credentials) : await authenticateZkongProvider(credentials);
+  const token = provider?.data?.token || provider?.token || null;
+
+  if (!token) {
+    throw new Error('ZKONG token is not available');
+  }
+
+  const storeId = toNumericStringOrNull(payload?.storeId || credentials?.storeId || null);
+  if (!storeId) {
+    throw new Error('storeId is required for ZKONG single bind');
+  }
+
+  const priceTagCode = asStringOrNull(payload?.priceTagCode);
+  if (!priceTagCode) {
+    throw new Error('priceTagCode is required for ZKONG single bind');
+  }
+
+  const itemBarCode = asStringOrNull(payload?.itemBarCode || payload?.productCode || null);
+  if (!itemBarCode) {
+    throw new Error('itemBarCode is required for ZKONG single bind');
+  }
+
+  const baseUrl = getZkongBaseUrl(credentials);
+  const language = getZkongLanguage(credentials);
+  const requestUrl = new URL(`${baseUrl}/zk/bind/bindItemPriceTag/1`);
+
+  if (options?.useExternalStoreId !== undefined && options?.useExternalStoreId !== null) {
+    requestUrl.searchParams.set('useExternalStoreId', String(options.useExternalStoreId));
+  }
+
+  if (options?.externalStoreId) {
+    requestUrl.searchParams.set('externalStoreId', String(options.externalStoreId));
+  }
+
+  const requestBody = {
+    storeId: Number(storeId),
+    itemBarCode,
+    priceTagCode,
+    shelfNum: asStringOrNull(payload?.shelfNum) || ''
+  };
+
+  const response = await executeZkongRequest(requestUrl.toString(), token, language, requestBody, fetcher, 'POST');
+  validateZkongSuccess(response, 'ZKONG bind single template');
+  return response;
+}
+
 function pickStoreUpdateValue(inputValue, currentValue) {
   const value = asStringOrNull(inputValue);
   return value === null ? asStringOrNull(currentValue) : value;
@@ -850,6 +1073,11 @@ module.exports = {
   listZkongStores,
   listZkongAccessPoints,
   listZkongItems,
+  listZkongTemplateCategories,
+  listZkongTemplateAttributes,
+  listZkongTemplates,
+  bindZkongMultiTemplate,
+  bindZkongItemPriceTag,
   createZkongStore,
   updateZkongStore,
   deactivateZkongStore,

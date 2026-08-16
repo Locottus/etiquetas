@@ -14,6 +14,7 @@ const { departamentoRouter } = require('./modules/departamentos/departamento.rou
 const { providerRouter } = require('./modules/providers/provider.routes');
 const { providerSettingRouter } = require('./modules/providers/provider-setting.routes');
 const { accessPointRouter } = require('./modules/access-points/access-point.routes');
+const { templateRouter } = require('./modules/templates/template.routes');
 const { requestIdMiddleware } = require('./middlewares/request-id.middleware');
 const { errorHandler } = require('./middlewares/error-handler.middleware');
 
@@ -132,6 +133,7 @@ app.use('/api/v1/departments', departamentoRouter);
 app.use('/api/v1/providers', providerRouter);
 app.use('/api/v1/provider-settings', providerSettingRouter);
 app.use('/api/v1/access-points', accessPointRouter);
+app.use('/api/v1/templates', templateRouter);
 
 app.use((req, res) => {
   res.status(404).json({

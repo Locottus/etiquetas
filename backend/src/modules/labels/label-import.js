@@ -39,7 +39,9 @@ const EXCEL_ALIASES = {
   attrCategory: ['attrCategory'],
   attrName: ['attrName'],
   custFeature1: ['custFeature1'],
-  custFeature2: ['custFeature2']
+  custFeature2: ['custFeature2'],
+  zkongTemplateId: ['zkongTemplateId', 'templateId'],
+  zkongTemplateName: ['zkongTemplateName', 'templateName']
 };
 
 function toNumberOrNull(value) {
@@ -86,6 +88,8 @@ function normalizeImportedLabelRows(rows = [], companies = [], stores = [], fall
     const attrName = asTextOrNull(firstValue(row, EXCEL_ALIASES.attrName));
     const custFeature1 = asTextOrNull(firstValue(row, EXCEL_ALIASES.custFeature1));
     const custFeature2 = asTextOrNull(firstValue(row, EXCEL_ALIASES.custFeature2));
+    const zkongTemplateId = toNumberOrNull(firstValue(row, EXCEL_ALIASES.zkongTemplateId));
+    const zkongTemplateName = asTextOrNull(firstValue(row, EXCEL_ALIASES.zkongTemplateName));
 
     const resolvedCompanyId = companyLookup.get(empresaName.toLowerCase()) || fallbackCompanyId || null;
 
@@ -127,7 +131,9 @@ function normalizeImportedLabelRows(rows = [], companies = [], stores = [], fall
       custFeature1,
       custFeature2,
       zkongStoreId,
-      priceTagBarCode
+      priceTagBarCode,
+      zkongTemplateId,
+      zkongTemplateName
     };
   }).filter((row) => row.productCode);
 }

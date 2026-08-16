@@ -27,7 +27,9 @@ const labelSchema = z.object({
   custFeature1: z.string().nullable().optional(),
   custFeature2: z.string().nullable().optional(),
   zkongStoreId: z.string().nullable().optional(),
-  priceTagBarCode: z.string().nullable().optional()
+  priceTagBarCode: z.string().nullable().optional(),
+  zkongTemplateId: z.number().int().positive().nullable().optional(),
+  zkongTemplateName: z.string().nullable().optional()
 });
 
 const labelCreateSchema = labelSchema.extend({
@@ -218,11 +220,16 @@ labelRouter.post('/import', authenticateJwt, requireAdmin, async (req, res, next
 
     const normalizedRows = await importLabelsFromRows(rows, companies, stores, fallbackCompanyId, async (row) => row);
     const existingLabels = await getLabelsByCodes(normalizedRows.map((row) => row.productCode));
-    const existingByCode = new Map(existingLabels.map((label) => [label.productCode, label]));
+    const existingByCompanyAndCode = new Map(
+      existingLabels.map((label) => [`${label.empresaId || 'null'}|${label.productCode}`, label])
+    );
     const imported = [];
 
     for (const row of normalizedRows) {
-      const existingLabel = existingByCode.get(row.productCode);
+      const effectiveEmpresaId = row.empresaId ?? fallbackCompanyId ?? null;
+      const existingLabel = existingByCompanyAndCode.get(`${effectiveEmpresaId || 'null'}|${row.productCode}`)
+        || existingByCompanyAndCode.get(`null|${row.productCode}`)
+        || null;
 
       if (existingLabel) {
         imported.push(await updateLabel(existingLabel.id, {
@@ -242,14 +249,58 @@ labelRouter.post('/import', authenticateJwt, requireAdmin, async (req, res, next
           custFeature1: row.custFeature1 ?? existingLabel.custFeature1 ?? null,
           custFeature2: row.custFeature2 ?? existingLabel.custFeature2 ?? null,
           zkongStoreId: row.zkongStoreId ?? existingLabel.zkongStoreId ?? null,
-          priceTagBarCode: row.priceTagBarCode ?? existingLabel.priceTagBarCode ?? null
+          priceTagBarCode: row.priceTagBarCode ?? existingLabel.priceTagBarCode ?? null,
+          zkongTemplateId: row.zkongTemplateId ?? existingLabel.zkongTemplateId ?? null,
+          zkongTemplateName: row.zkongTemplateName ?? existingLabel.zkongTemplateName ?? null
         }));
       } else {
-        imported.push(await createLabel({
+        const createPayload = {
           ...row,
-          empresaId: row.empresaId ?? fallbackCompanyId ?? null,
+          empresaId: effectiveEmpresaId,
           tiendaId: row.tiendaId ?? null
-        }));
+        };
+
+        try {
+          imported.push(await createLabel(createPayload));
+        } catch (error) {
+          const duplicateDetected = typeof error?.message === 'string' && error.message.toLowerCase().includes('duplicate key value');
+          if (!duplicateDetected) {
+            throw error;
+          }
+
+          // Fallback for import idempotency: if unique (empresa_id, product_code) already exists, update it.
+          const conflictCandidates = await getLabelsByCodes([row.productCode]);
+          const conflictLabel = conflictCandidates.find((label) =>
+            label.productCode === row.productCode
+            && label.empresaId === (createPayload.empresaId ?? label.empresaId)
+          );
+
+          if (!conflictLabel) {
+            throw error;
+          }
+
+          imported.push(await updateLabel(conflictLabel.id, {
+            empresaId: createPayload.empresaId ?? conflictLabel.empresaId ?? null,
+            tiendaId: createPayload.tiendaId ?? conflictLabel.tiendaId ?? null,
+            syncStatus: row.syncStatus ?? conflictLabel.syncStatus ?? 'pendiente',
+            productCode: row.productCode,
+            productSku: row.productSku ?? conflictLabel.productSku ?? null,
+            itemTitle: row.itemTitle ?? conflictLabel.itemTitle ?? null,
+            promotionText: row.promotionText ?? conflictLabel.promotionText ?? null,
+            barCode: row.barCode ?? conflictLabel.barCode ?? null,
+            originalPrice: row.originalPrice ?? conflictLabel.originalPrice ?? null,
+            price: row.price ?? conflictLabel.price ?? null,
+            unitName: row.unitName ?? conflictLabel.unitName ?? null,
+            attrCategory: row.attrCategory ?? conflictLabel.attrCategory ?? null,
+            attrName: row.attrName ?? conflictLabel.attrName ?? null,
+            custFeature1: row.custFeature1 ?? conflictLabel.custFeature1 ?? null,
+            custFeature2: row.custFeature2 ?? conflictLabel.custFeature2 ?? null,
+            zkongStoreId: row.zkongStoreId ?? conflictLabel.zkongStoreId ?? null,
+            priceTagBarCode: row.priceTagBarCode ?? conflictLabel.priceTagBarCode ?? null,
+            zkongTemplateId: row.zkongTemplateId ?? conflictLabel.zkongTemplateId ?? null,
+            zkongTemplateName: row.zkongTemplateName ?? conflictLabel.zkongTemplateName ?? null
+          }));
+        }
       }
     }
 

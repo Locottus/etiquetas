@@ -35,6 +35,8 @@ const articuloSchema = z.object({
   syncStatus: z.enum(['pendiente', 'sincronizado', 'error', 'desvinculada']).nullable().optional(),
   zkongStoreId: z.string().nullable().optional(),
   priceTagBarCode: z.string().nullable().optional(),
+  zkongTemplateId: z.number().int().positive().nullable().optional(),
+  zkongTemplateName: z.string().nullable().optional(),
   source: z.string().nullable().optional(),
   fechaSincronizacion: z.string().datetime({ offset: true }).nullable().optional(),
   activo: z.boolean().optional()

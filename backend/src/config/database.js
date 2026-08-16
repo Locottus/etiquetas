@@ -190,6 +190,12 @@ async function initializeDatabase() {
     `);
 
     await query(`
+      ALTER TABLE etiqueta
+      ADD COLUMN IF NOT EXISTS zkong_template_id BIGINT,
+      ADD COLUMN IF NOT EXISTS zkong_template_name VARCHAR(255)
+    `);
+
+    await query(`
       DO $$
       BEGIN
         IF EXISTS (
@@ -396,8 +402,44 @@ async function initializeDatabase() {
       ADD COLUMN IF NOT EXISTS sync_status VARCHAR(50) NOT NULL DEFAULT 'pendiente',
       ADD COLUMN IF NOT EXISTS zkong_store_id VARCHAR(120),
       ADD COLUMN IF NOT EXISTS price_tag_bar_code VARCHAR(120),
+      ADD COLUMN IF NOT EXISTS zkong_template_id BIGINT,
+      ADD COLUMN IF NOT EXISTS zkong_template_name VARCHAR(255),
       ADD COLUMN IF NOT EXISTS source VARCHAR(40) NOT NULL DEFAULT 'local',
       ADD COLUMN IF NOT EXISTS fecha_sincronizacion TIMESTAMPTZ
+    `);
+
+    await query(`
+      CREATE TABLE IF NOT EXISTS zkong_template (
+        id UUID PRIMARY KEY,
+        empresa_id UUID NOT NULL REFERENCES empresa(id) ON DELETE CASCADE,
+        tienda_id UUID NOT NULL REFERENCES tienda(id) ON DELETE CASCADE,
+        zkong_store_id BIGINT NOT NULL,
+        template_id BIGINT NOT NULL,
+        template_name VARCHAR(255),
+        scene_number INTEGER,
+        hardware_type INTEGER,
+        template_size VARCHAR(40),
+        resolution VARCHAR(80),
+        attr_category VARCHAR(120),
+        attr_name VARCHAR(120),
+        item_num INTEGER,
+        is_enable INTEGER,
+        payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+        activo BOOLEAN NOT NULL DEFAULT TRUE,
+        fecha_sincronizacion TIMESTAMPTZ,
+        fecha_creacion TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        fecha_actualizacion TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+
+    await query(`
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_zkong_template_tienda_template
+      ON zkong_template(tienda_id, template_id)
+    `);
+
+    await query(`
+      CREATE INDEX IF NOT EXISTS idx_zkong_template_empresa_tienda
+      ON zkong_template(empresa_id, tienda_id)
     `);
 
     await query(`

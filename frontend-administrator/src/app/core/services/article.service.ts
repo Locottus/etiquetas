@@ -24,6 +24,8 @@ export interface ArticleRecord {
   syncStatus: 'pendiente' | 'sincronizado' | 'error' | 'desvinculada';
   zkongStoreId: string | null;
   priceTagBarCode: string | null;
+  zkongTemplateId?: number | null;
+  zkongTemplateName?: string | null;
   source: 'local' | 'zkong';
   fechaSincronizacion: string | null;
   isLocal?: boolean;

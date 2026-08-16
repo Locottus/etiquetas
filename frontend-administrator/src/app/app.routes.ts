@@ -3,6 +3,7 @@ import { authGuard } from './core/guards/auth.guard';
 import { DashboardPageComponent } from './pages/dashboard.page';
 import { LabelsPageComponent } from './pages/labels.page';
 import { ProductsPageComponent } from './pages/products.page';
+import { TemplatesPageComponent } from './pages/templates.page';
 import { StoresPageComponent } from './pages/stores.page';
 import { AccessPointsPageComponent } from './pages/access-points.page';
 import { DepartmentsPageComponent } from './pages/departments.page';
@@ -20,6 +21,7 @@ export const routes: Routes = [
   { path: 'dashboard', component: DashboardPageComponent, canActivate: [authGuard] },
   { path: 'labels', component: LabelsPageComponent, canActivate: [authGuard] },
   { path: 'products', component: ProductsPageComponent, canActivate: [authGuard] },
+  { path: 'templates', component: TemplatesPageComponent, canActivate: [authGuard] },
   { path: 'stores', component: StoresPageComponent, canActivate: [authGuard] },
   { path: 'access-points', component: AccessPointsPageComponent, canActivate: [authGuard] },
   { path: 'departments', component: DepartmentsPageComponent, canActivate: [authGuard] },

@@ -40,6 +40,8 @@ async function findAllLabels(empresaId = null) {
       lap.fecha_sincronizacion AS access_point_fecha_sincronizacion,
       l.zkong_store_id,
       l.price_tag_bar_code,
+      l.zkong_template_id,
+      l.zkong_template_name,
       l.fecha_creacion,
       l.fecha_actualizacion,
       l.fecha_sincronizacion
@@ -91,6 +93,8 @@ async function findLabelsByIds(ids = []) {
       lap.fecha_sincronizacion AS access_point_fecha_sincronizacion,
       l.zkong_store_id,
       l.price_tag_bar_code,
+      l.zkong_template_id,
+      l.zkong_template_name,
       l.fecha_creacion,
       l.fecha_actualizacion,
       l.fecha_sincronizacion
@@ -142,6 +146,8 @@ async function findLabelsByCodes(codes = []) {
       lap.fecha_sincronizacion AS access_point_fecha_sincronizacion,
       l.zkong_store_id,
       l.price_tag_bar_code,
+      l.zkong_template_id,
+      l.zkong_template_name,
       l.fecha_creacion,
       l.fecha_actualizacion,
       l.fecha_sincronizacion
@@ -189,6 +195,8 @@ async function findLabelById(id) {
       lap.fecha_sincronizacion AS access_point_fecha_sincronizacion,
       l.zkong_store_id,
       l.price_tag_bar_code,
+      l.zkong_template_id,
+      l.zkong_template_name,
       l.fecha_creacion,
       l.fecha_actualizacion,
       l.fecha_sincronizacion
@@ -228,11 +236,13 @@ async function createLabelRecord(data) {
       cust_feature2,
       zkong_store_id,
       price_tag_bar_code,
+      zkong_template_id,
+      zkong_template_name,
       fecha_creacion,
       fecha_actualizacion
     )
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, NOW(), NOW())
-    RETURNING id, empresa_id, tienda_id, articulo_id, sync_status, product_code, product_sku, item_title, promotion_text, bar_code, original_price, price, unit_name, attr_category, attr_name, cust_feature1, cust_feature2, zkong_store_id, price_tag_bar_code, fecha_creacion, fecha_actualizacion, fecha_sincronizacion
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, NOW(), NOW())
+    RETURNING id, empresa_id, tienda_id, articulo_id, sync_status, product_code, product_sku, item_title, promotion_text, bar_code, original_price, price, unit_name, attr_category, attr_name, cust_feature1, cust_feature2, zkong_store_id, price_tag_bar_code, zkong_template_id, zkong_template_name, fecha_creacion, fecha_actualizacion, fecha_sincronizacion
   `, [
     id,
     data.empresaId,
@@ -252,7 +262,9 @@ async function createLabelRecord(data) {
     data.custFeature1 ?? null,
     data.custFeature2 ?? null,
     data.zkongStoreId ?? null,
-    data.priceTagBarCode ?? null
+    data.priceTagBarCode ?? null,
+    data.zkongTemplateId ?? null,
+    data.zkongTemplateName ?? null
   ]);
 
   return result.rows[0];
@@ -353,6 +365,16 @@ async function updateLabelRecord(id, data) {
     values.push(data.priceTagBarCode ?? null);
   }
 
+  if (data.zkongTemplateId !== undefined) {
+    fields.push(`zkong_template_id = $${index++}`);
+    values.push(data.zkongTemplateId ?? null);
+  }
+
+  if (data.zkongTemplateName !== undefined) {
+    fields.push(`zkong_template_name = $${index++}`);
+    values.push(data.zkongTemplateName ?? null);
+  }
+
   fields.push(`fecha_actualizacion = NOW()`);
 
   if (fields.length === 0) {
@@ -364,7 +386,7 @@ async function updateLabelRecord(id, data) {
     UPDATE etiqueta
     SET ${fields.join(', ')}
     WHERE id = $${index}
-    RETURNING id, empresa_id, tienda_id, articulo_id, sync_status, product_code, product_sku, item_title, promotion_text, bar_code, original_price, price, unit_name, attr_category, attr_name, cust_feature1, cust_feature2, zkong_store_id, price_tag_bar_code, fecha_creacion, fecha_actualizacion, fecha_sincronizacion
+    RETURNING id, empresa_id, tienda_id, articulo_id, sync_status, product_code, product_sku, item_title, promotion_text, bar_code, original_price, price, unit_name, attr_category, attr_name, cust_feature1, cust_feature2, zkong_store_id, price_tag_bar_code, zkong_template_id, zkong_template_name, fecha_creacion, fecha_actualizacion, fecha_sincronizacion
   `, values);
 
   return result.rows[0] ?? null;

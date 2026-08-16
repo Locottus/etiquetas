@@ -37,6 +37,10 @@ function normalizeArticuloInput(data = {}) {
     syncStatus: toNullableString(data.syncStatus) || 'pendiente',
     zkongStoreId: toNullableString(data.zkongStoreId),
     priceTagBarCode: toNullableString(data.priceTagBarCode),
+    zkongTemplateId: data.zkongTemplateId !== undefined && data.zkongTemplateId !== null && data.zkongTemplateId !== ''
+      ? Number(data.zkongTemplateId)
+      : null,
+    zkongTemplateName: toNullableString(data.zkongTemplateName),
     source: toNullableString(data.source) || 'local',
     fechaSincronizacion: data.fechaSincronizacion ?? null,
     activo: data.activo ?? true
@@ -62,6 +66,8 @@ function normalizeArticuloPatchInput(data = {}) {
   if (Object.prototype.hasOwnProperty.call(data, 'syncStatus')) normalized.syncStatus = toNullableString(data.syncStatus);
   if (Object.prototype.hasOwnProperty.call(data, 'zkongStoreId')) normalized.zkongStoreId = toNullableString(data.zkongStoreId);
   if (Object.prototype.hasOwnProperty.call(data, 'priceTagBarCode')) normalized.priceTagBarCode = toNullableString(data.priceTagBarCode);
+  if (Object.prototype.hasOwnProperty.call(data, 'zkongTemplateId')) normalized.zkongTemplateId = data.zkongTemplateId !== null && data.zkongTemplateId !== undefined && data.zkongTemplateId !== '' ? Number(data.zkongTemplateId) : null;
+  if (Object.prototype.hasOwnProperty.call(data, 'zkongTemplateName')) normalized.zkongTemplateName = toNullableString(data.zkongTemplateName);
   if (Object.prototype.hasOwnProperty.call(data, 'source')) normalized.source = toNullableString(data.source);
   if (Object.prototype.hasOwnProperty.call(data, 'fechaSincronizacion')) normalized.fechaSincronizacion = data.fechaSincronizacion ?? null;
   if (Object.prototype.hasOwnProperty.call(data, 'activo')) normalized.activo = Boolean(data.activo);
@@ -89,6 +95,8 @@ function mapArticulo(row) {
     syncStatus: row.sync_status ?? 'pendiente',
     zkongStoreId: row.zkong_store_id ?? null,
     priceTagBarCode: row.price_tag_bar_code ?? null,
+    zkongTemplateId: row.zkong_template_id ?? null,
+    zkongTemplateName: row.zkong_template_name ?? null,
     source: row.source ?? 'local',
     fechaSincronizacion: row.fecha_sincronizacion ?? null,
     activo: row.activo,
@@ -170,6 +178,8 @@ function buildItemFromZkong(item = {}, context = {}) {
     syncStatus: 'sincronizado',
     zkongStoreId: toNullableString(context.zkongStoreId),
     priceTagBarCode: toNullableString(item.priceTagBarCode || item.priceTagCode),
+    zkongTemplateId: item.templateId !== undefined && item.templateId !== null ? Number(item.templateId) : null,
+    zkongTemplateName: toNullableString(item.templateName || null),
     source: 'zkong',
     fechaSincronizacion: new Date().toISOString(),
     activo: true
@@ -336,6 +346,8 @@ function normalizeImportRow(row = {}, empresaId) {
     custFeature2: readRowValue(row, ['custFeature2', 'cust_feature2']),
     zkongStoreId: readRowValue(row, ['zkongStoreId', 'storeIdZkong', 'storeId', 'zkong_store_id']),
     priceTagBarCode: readRowValue(row, ['priceTagBarCode', 'eslBarcode', 'priceTagCode', 'price_tag_bar_code']),
+    zkongTemplateId: readRowValue(row, ['zkongTemplateId', 'templateId', 'zkong_template_id']),
+    zkongTemplateName: readRowValue(row, ['zkongTemplateName', 'templateName', 'zkong_template_name']),
     syncStatus: readRowValue(row, ['syncStatus', 'sync_status']) || 'pendiente',
     source: 'local',
     activo: true

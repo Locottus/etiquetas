@@ -36,6 +36,8 @@ export type LabelRecord = {
   accessPointFechaSincronizacion?: string | null;
   zkongStoreId: string | null;
   priceTagBarCode: string | null;
+  zkongTemplateId?: number | null;
+  zkongTemplateName?: string | null;
   fechaCreacion: string;
   fechaActualizacion: string;
   fechaSincronizacion: string | null;

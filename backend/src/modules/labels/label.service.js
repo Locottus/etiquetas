@@ -32,7 +32,11 @@ function normalizeLabelInput(data = {}) {
     custFeature1: data.custFeature1 ?? null,
     custFeature2: data.custFeature2 ?? null,
     zkongStoreId: data.zkongStoreId ?? null,
-    priceTagBarCode: data.priceTagBarCode ?? null
+    priceTagBarCode: data.priceTagBarCode ?? null,
+    zkongTemplateId: data.zkongTemplateId !== undefined && data.zkongTemplateId !== null && data.zkongTemplateId !== ''
+      ? Number(data.zkongTemplateId)
+      : null,
+    zkongTemplateName: data.zkongTemplateName ?? null
   };
 }
 
@@ -115,6 +119,16 @@ function normalizeLabelPatchInput(data = {}) {
     normalized.priceTagBarCode = data.priceTagBarCode ?? null;
   }
 
+  if (Object.prototype.hasOwnProperty.call(data, 'zkongTemplateId')) {
+    normalized.zkongTemplateId = data.zkongTemplateId !== null && data.zkongTemplateId !== undefined && data.zkongTemplateId !== ''
+      ? Number(data.zkongTemplateId)
+      : null;
+  }
+
+  if (Object.prototype.hasOwnProperty.call(data, 'zkongTemplateName')) {
+    normalized.zkongTemplateName = data.zkongTemplateName ?? null;
+  }
+
   return normalized;
 }
 
@@ -148,6 +162,8 @@ function mapLabelRow(row) {
     accessPointFechaSincronizacion: row.access_point_fecha_sincronizacion ?? null,
     zkongStoreId: row.zkong_store_id ?? null,
     priceTagBarCode: row.price_tag_bar_code ?? null,
+    zkongTemplateId: row.zkong_template_id ?? null,
+    zkongTemplateName: row.zkong_template_name ?? null,
     fechaCreacion: row.fecha_creacion,
     fechaActualizacion: row.fecha_actualizacion,
     fechaSincronizacion: row.fecha_sincronizacion
@@ -230,6 +246,8 @@ async function createLabel(data) {
       attrName: normalized.attrName,
       custFeature1: normalized.custFeature1,
       custFeature2: normalized.custFeature2,
+      zkongTemplateId: normalized.zkongTemplateId,
+      zkongTemplateName: normalized.zkongTemplateName,
       activo: true
     });
 
@@ -275,6 +293,8 @@ async function updateLabel(id, data) {
       normalized.attrName !== undefined ||
       normalized.custFeature1 !== undefined ||
       normalized.custFeature2 !== undefined ||
+      normalized.zkongTemplateId !== undefined ||
+      normalized.zkongTemplateName !== undefined ||
       normalized.empresaId !== undefined
     )
   );
@@ -294,6 +314,8 @@ async function updateLabel(id, data) {
       attrName: normalized.attrName ?? current.attrName,
       custFeature1: normalized.custFeature1 ?? current.custFeature1,
       custFeature2: normalized.custFeature2 ?? current.custFeature2,
+      zkongTemplateId: normalized.zkongTemplateId ?? current.zkongTemplateId,
+      zkongTemplateName: normalized.zkongTemplateName ?? current.zkongTemplateName,
       activo: true
     });
 
@@ -358,6 +380,8 @@ function buildZkongItemLabelPayload(item = {}, context = {}) {
     custFeature2: asTextOrNull(item.custFeature2 || context.tiendaNombre || null),
     zkongStoreId: asTextOrNull(context.zkongStoreId || null),
     priceTagBarCode: asTextOrNull(item.priceTagBarCode || item.priceTagCode || null),
+    zkongTemplateId: item.templateId !== undefined && item.templateId !== null ? Number(item.templateId) : null,
+    zkongTemplateName: asTextOrNull(item.templateName || null),
     syncStatus: 'sincronizado'
   };
 }

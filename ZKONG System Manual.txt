@@ -1,0 +1,393 @@
+
+
+===== PAGE 1 =====
+    ZKONG Cloud  System Manual   
+
+===== PAGE 2 =====
+content SYSTEM FUNCTION INSTRUCTION MANUAL ............................................................. 1 FOREWORD ................................................................................................................................... 5 1. MAIN INTERFACE .................................................................................................................... 7 
+MENU BAR:  ................................................................................................................................................... 7 MENU INDENT BUTTON:  .............................................................................................................................. 7 UPDATE INSTRUCTIONS : MOVE THE  .......................................................................................................... 8 FULL SCREEN DISPLAY:  ................................................................................................................................. 9 LANGUAGE SWITCHING:  .............................................................................................................................. 9 ACCOUNT SWITCHING:  .............................................................................................................................. 11 VIEW VERSION NUMBER:  ........................................................................................................................... 11 
+2. HOME ....................................................................................................................................... 12 
+STORE SWITCHING:  .................................................................................................................................... 12 PRICE TAG STATUS:  ..................................................................................................................................... 12 BASE STATION STATUS:  .............................................................................................................................. 13 PRICE TAG UPDATE AND STORE STATUS:  .................................................................................................. 13 COMMODITY DATA:  ................................................................................................................................... 14 STORE:  ......................................................................................................................................................... 14 STORE SWITCHING:  .................................................................................................................................... 15 COMMODITY DATA:  ................................................................................................................................... 15 
+
+===== PAGE 3 =====
+COMMODITY WITH PRICE TAGS: DISPLAY THE  ......................................................................................... 16 
+3. EQUIPMENT MANAGEMENT ............................................................................................. 16 
+CONNECT TO THE BASE STATION (AP) ...................................................................................................... 16 BIND THE PRICE TAG .................................................................................................................................... 21 WIRELESS MANAGEMENT ............................................................................................................................ 23 INVERTED PRICE TAG .................................................................................................................................... 25 
+4.LOG MANAGEMENT .............................................................................................................. 26 
+PRICE TAG LOG ............................................................................................................................................. 26 ALARM INFORMATION ................................................................................................................................. 27 ALARM SYSTEM ............................................................................................................................................ 28 
+5. COMMODITY MANAGEMENT ........................................................................................... 29 
+FOREWORD: .................................................................................................................................................. 29 1. PRODUCT LIST .......................................................................................................................................... 29 1.1 GENERAL MERCHANDISE ...................................................................................................................... 30 1.2 PICTURE PRODUCTS .............................................................................................................................. 37 2. STORE PRODUCT VIEW ............................................................................................................................ 39 PREFACE:  ..................................................................................................................................................... 39 2.1 GENERAL MERCHANDISE ...................................................................................................................... 40 2.2 PICTURE PRODUCTS .............................................................................................................................. 43 
+
+===== PAGE 4 =====
+3. STORE OPERATION INFORMATION ........................................................................................................ 43 3.3 BATCH IMPORT ...................................................................................................................................... 49 
+6. TEMPLATE MANAGEMENT ................................................................................................. 51 
+FOREWORD ................................................................................................................................................... 51 TEMPLATE INTRODUCTION .......................................................................................................................... 51 ADD A TEMPLATE ......................................................................................................................................... 52 TEMPLATE COMPONENT .............................................................................................................................. 53 IMAGE COMPONENT .................................................................................................................................... 54 ADVANCED PROPERTIES .............................................................................................................................. 55 
+7.DISPLAY MANAGEMENT ...................................................................................................... 57 8.STORE MANAGEMENT ......................................................................................................... 58 9. STRATEGIC MANAGEMENT ................................................................................................ 60 10. STAFF MANAGEMENT ....................................................................................................... 62 11. SETTING ................................................................................................................................ 64 
+ROLE SETTINGS ............................................................................................................................................. 64 AUTHORIZE ................................................................................................................................................... 65 BASIC INFORMATION .................................................................................................................................... 66 CONFIGURATION INFORMATION ................................................................................................................. 66 EXTENDED FIELD MANAGEMENT ................................................................................................................. 67 OTHER SETTINGS ........................................................................................................................................... 68 
+
+===== PAGE 5 =====
+TEST INSTRUCTION ....................................................................................................................................... 69 CUSTOM LOGO ............................................................................................................................................. 69 DICTIONARY TAGS ........................................................................................................................................ 70 PDA VERSION .............................................................................................................................................. 70   
+ 
+ 
+ 
+ 
+ 
+ foreword The ZKONG price tag system adopts the B/S framework, and users can access the system through the browser login without downloading any client. In order to facilitate customers to understand the functions of each part of the system, this 
+
+===== PAGE 6 =====
+document will give a detailed introduction to each module. For the complete usage process, please refer to other documentation.   
+
+===== PAGE 7 =====
+1. Main interface Menu bar: On the left is the function menu bar, users can switch the current page by clicking the function button. 
+  
+Menu indent button: The user also clicks the button on the right to collapse the menu bar, which is convenient for displaying and editing the specific function page on the right. 
+
+
+===== PAGE 8 =====
+  
+Update instructions : Move the mouse over the question mark and hover it will pop up the update content 
+ 
+
+
+===== PAGE 9 =====
+Full screen display: Click the full screen button at the top right of the interface to enter full screen mode. 
+  
+Language switching: Click the drop-down menu at the language selection, you can select different system languages, and the fonts supported under different system languages are different. The system currently supports 10 languages, including Simplified Chinese, Traditional Chinese, English, Japanese, Russian, Ukrainian, Polish, Arabic, Spanish and Chinese. 
+
+
+===== PAGE 10 =====
+  
+
+
+===== PAGE 11 =====
+Account switching: The upper right corner of the interface displays the user name and the role name to which the account belongs. Click on the user name to log out of the current login account. 
+  
+View version number: Users can view the current system version by clicking the version number at the bottom of the page for 5 consecutive times . The version number will be useful for troubleshooting and resolving issues that arise. 
+   
+
+
+===== PAGE 12 =====
+2. Home home page is the Dashboard , which is used to display the equipment status under the account, including the number of price tags, the number of base stations, and the status. 
+Store switching: Dashboard defaults to the summary of equipment information of all stores under the merchant account. Users can filter stores through the selection box after the store they belong to in the upper left corner . 
+  
+ 
+Price tag status: The price tag status shows the number of online and offline price tags in the current category, and the circle shows the percentage of online price 
+
+
+===== PAGE 13 =====
+tags. Among them, the number of low-battery price tags will be displayed separately in yellow text. 
+ Base station status: The base station status displays the total number of base stations under the current category and lists the number of online and offline base stations respectively. The center of the circle shows the percentage of online base stations. Hovering the mouse over the ring shows the percentage of each section. 
+ Price tag update and store status: The price tag update status displays the five stores with the most current price tag updates and the number of price tag 
+
+
+===== PAGE 14 =====
+updates. Click the alarm store to switch to the store alarm status, and you can check the store alarm time. 
+ Commodity data: This chart shows the data of the top five stores with the highest commodity price tag binding rate under the same merchant. The upper right corner of the icon is the total number of products contained in the merchant account. Move the mouse over the bar chart to view the actual number of price tags bound to different stores. 
+  
+Store: Click "Enter Store View Details" to enter the store dimension Dashboard , as shown in the figure below. To return to the merchant interface, click "Enter merchant". 
+
+
+===== PAGE 15 =====
+  Store switching: Click the drop-down menu after the store you belong to, and users can switch to different stores to view the corresponding statistics. 
+ Commodity data: Users can view the total number of commodities in the store, as well as the number and percentage of commodities that have been bound. 
+ 
+
+
+===== PAGE 16 =====
+Commodity with price tags: Display the actual load quantity of the top five APs in the store in order of the number of connected price tags . 
+ 3. Equipment management Connect to the base station (AP) 1. Take out the PoE power module (the left of the picture), insert the plug into the row socket, and connect the PoE port of the PoE power module to the base station AP (the right of the picture), such as the white network cable connection method 
+
+
+===== PAGE 17 =====
+ 2. Connect the Lan port of the PoE module to the router, as shown in the figure below for the connection method of the yellow network cable 
+Note: The router's address allocation method is to obtain automatically 
+
+
+===== PAGE 18 =====
+ 3. Activate the price tag 
+The price tag is placed around the online AP (within a radius of 15m), and it will be automatically activated after 10 minutes. 
+
+
+===== PAGE 19 =====
+  4. Add AP 
+After logging in, enter the system, select the corresponding store, click "Device Management" - "Base Station Management" - "Add", and pop up the new AP pop-up window (deleting a base station is also on the base station management page)  
+
+
+===== PAGE 20 =====
+ *The example of filling in the newly added AP is as follows: 
+0 A3xx of the MAC address is zero, not the letter O 
+ After filling in, click "OK" to check the AP status in the list. The first time you go online, you need to wait for 3~5 minutes because of the automatic network configuration. The status will change to "online", indicating that the AP addition has been completed. 
+
+
+===== PAGE 21 =====
+  
+Bind the price tag 1. Background single binding 
+Click the "Bind Product" button on the "Device Management" - "Price Tag Management" page, fill in the product barcode and price tag barcode to be bound in the binding relationship pop-up window, and click "OK" 
+(Unbinding and forced refresh price tags are also on this page) 
+ 
+
+
+===== PAGE 22 =====
+2. Background batch binding 
+(1) Download the batch binding template. Click "Device Management" - "Price Label Management" -: "Template Download" button on the "Batch Binding" page to download the template 
+ (2) Fill in the product barcode and price tag barcode in the template 
+ 
+
+
+===== PAGE 23 =====
+(3) Import the template document with the filled-in information 
+ Note: After the binding is successful, the map refresh will be triggered. You can view the map refresh status in the log module. Wireless management 1. Click "Device Management" to select the corresponding store information, click "Wireless Settings" to configure the wireless network. 
+ 2. Click "Wireless Settings" to pop up the wireless related settings pop-up window 
+
+
+===== PAGE 24 =====
+  
+
+===== PAGE 25 =====
+（1）Select the set wireless network frequency band （2）Select network status (boot disabled) （3）Set the corresponding password information （4）Click Submit to save the settings 
+ 
+Inverted price tag Click "Device Management", click "Price Label Management" in the drop-down menu, select a price label, click "Invert Price Label", click OK in the pop-up box, and then the column of whether to invert will change from No to Yes. 
+
+
+===== PAGE 26 =====
+   
+4.log management Price tag log View the operational status of the price tag 
+Log status in execution: New, no feedback after timeout, retrying, message processing failure, retrying, manual retrying, no available AP （1） New - send a refresh message, the state of being executed （2） Retry without feedback after timeout - if there is no feedback for a new price tag for a period of time, it will trigger automatic retry without feedback after timeout, or you can retry manually （3） Message processing failure retry - bad on-site signal, too many interference sources or network fluctuations will cause message processing failure. Select the corresponding price tag to force the brush. （4） Manual Retry - Click on the state after manual retry （5） No AP available - no AP available near the price tag 
+
+
+===== PAGE 27 =====
+Execution end log status: 
+success, failure - timeout, terminated, failure - no corresponding template, failure - price tag offline, message processing failed （1） Success - Indicates that the price tag is successfully brushed （2） Failed - Timeout - Multiple attempts to connect to the price tag failed, select the corresponding price tag to force the brush （3） Terminated - a new command has been issued without the previous command being implemented, ending the state of the previous command （4） Failed - No corresponding template - The price tag has no corresponding enabled template （5） Failure - the price tag is offline - the price tag has not communicated with the base station for a long time, wait for a period of time, and if it is not online, power off the base station for 10 minutes and then go online again. （6） Message processing failure - Bad signal on site, too many sources of interference or network fluctuations can cause message processing failure. Select the corresponding price tag to force the brush. Alarm information Click "Log Management" - "Alarm Information" to select the corresponding store to view the store's price tag and abnormal update information of the base station 
+
+===== PAGE 28 =====
+ Alarm system Click "Log Management" - "Alarm Settings" to enter the alarm information setting page 
+ 
+
+
+===== PAGE 29 =====
+1. Set alarm related information （1）Choose your store （2）Enable alarm push function （3）Select the corresponding alarm message language and cycle （4）Add recipient (fill in email address) （5）Select the fault type of the alarm （6）Click Submit to complete the setup 
+5. Commodity management 
+Foreword: product management part is divided into three parts: product list, store product view, and store operation information. As an important part of the price tag sketch map, it is recommended that users first create the product in actual use, and then draw the template. 
+ 1. Product list 
+
+
+===== PAGE 30 =====
+1.1 General merchandise Product viewing and filtering: By default, the general product page displays all the products in the product library. Users can use the template category and template attribute fields in the product to filter the display of the product. When using, just click the drop-down box after "Template Category" and "Template Attribute", and select the filter condition. 
+ new product: Click the "Add" button to add a new product. The item with " * " in the product field is required. After filling in, click Save. 
+
+
+===== PAGE 31 =====
+ 
+
+
+===== PAGE 32 =====
+ Commodity export: Click the "Export" button to export all commodities and generate an excel file, which is convenient for customers to back up commodity data and import them for the second time. 
+
+
+===== PAGE 33 =====
+ Specified product search: Users can enter the product code, product barcode, product name and S KU-ID in the search box to find a specific product. 
+ Column settings: In addition to the fields displayed by default, users can also add display items through column settings. After exceeding a certain number, you need to view hidden items through the horizontal scroll bar . 
+
+
+===== PAGE 34 =====
+ Edit product: Click the "Edit" button after the corresponding product to edit the information of the existing product. (Note: The product barcode is a unique identification and cannot be modified) 
+
+
+===== PAGE 35 =====
+ Deleting a product: To delete a product, please click the "Delete button" after the corresponding product. Currently, only a single operation is supported. 
+ Bulk import: In addition to individual additions, common products also support bulk import. Users only need to download the product import template in the system, fill in the relevant information according to the header, and then click "File Import". 
+
+
+===== PAGE 36 =====
+Note: 1. The header in the template file is used to match the system fields with the input information, and the user cannot modify it by himself. 
+2. Users can click the upload time to filter the upload records within the specified time. 
+ 
+ 
+  
+
+
+===== PAGE 37 =====
+  1.2 Picture products Note: Picture products are different from ordinary products. There is no need for a corresponding template to exist when the picture product is bound, just create a picture product and it can be bound with the price tag. 
+ Add image product: Click "Add" to enter the creation interface. "*"Is required. 
+ 
+
+
+===== PAGE 38 =====
+ After clicking the "+" of the uploaded image, the user needs to select the corresponding size, resolution and color (refer to the description of the price tag model), and upload the target image (supports re-selection, cropping and rotation). 
+ 
+
+
+===== PAGE 39 =====
+ Picture product editing: If users need to modify the picture product information, they can click "Edit" or "View" à"Edit" to enter the information modification page. Click "Delete" to delete the specified image product. 
+   2. Store product view Preface: [ Store Product View] only supports viewing the product information owned by different stores, and cannot be edited. 
+
+
+===== PAGE 40 =====
+Note: Since there may be differences in product information in different stores, the actual product information in the store is subject to the content in the store's product review. 
+2.1 General merchandise Product viewing and filtering: By default, the common product page displays the products under the default store. Users can switch stores through the drop-down box, and can use the template category and template attribute fields in the product to filter the display of the product. When using, just click the drop-down box after "Template Category" and "Template Attribute", and select the filter condition. 
+  Product export: Click the [Export] button to export all the products in the store and generate an excel file, which is convenient for customers to back up product data and import them for the second time. 
+
+
+===== PAGE 41 =====
+ Specified product search: Users can enter the product code, product barcode, product name and S KU-ID in the search box to find a specific product. 
+ Column settings: In addition to the fields displayed by default, users can also add display items through column settings. After exceeding a certain number, you need 
+
+
+===== PAGE 42 =====
+to view hidden items through the horizontal scroll bar .
+ Product View: Click the [View] button to browse the detailed information of the product, and modification is not supported. 
+ 
+
+
+===== PAGE 43 =====
+ 2.2 Picture products Store filtering: Click the drop-down box of "Stores", and users can switch to different stores to view the list of picture products under the corresponding store. Picture product view: Click the [View] button to enter the picture product details page.   3. Store Operation Information Note: 
+1. The store operation information has a higher priority than the commodity list. If some fields of the commodity are maintained in the store operation information, the store commodity value is the commodity list. 
+2. The product barcode and product name cannot be modified in the store operation information. 
+3.1 By product 
+
+===== PAGE 44 =====
+Add store records: View store operation information from the product dimension, and the operation records of different stores for each product will be displayed. If the user needs to set up store information for a certain product, first click [Add Store], and click [Edit] to modify the product information after adding. 
+ 
+ 
+ 
+
+
+===== PAGE 45 =====
+Column settings: In addition to the fields displayed by default, users can also add display items to facilitate editing through column settings. After exceeding a certain number, you need to view hidden items through the horizontal scroll bar . 
+
+===== PAGE 46 =====
+ Specified record search: Users can search for specific operational information by searching for product names and store names. 
+
+
+===== PAGE 47 =====
+ 3.2 By store 
+Provides product viewing and editing functions at the store dimension, which is more convenient for product maintenance under the same store than by product. 
+Store switching: Click the drop-down menu after the store you belong to to switch to a different store. 
+ Product search: Users can search for specific product information by product name or product code. 
+
+
+===== PAGE 48 =====
+ Add or delete maintenance records: Click [Add Commodity] to select commodities whose special value needs to be set separately from the commodity list for editing. To delete the record, just check the corresponding product and click [Delete Product]. 
+ 
+
+
+===== PAGE 49 =====
+  Modify information: Click the [Edit] button to modify the product field information. More fields that can be modified can be displayed through the check box in [Column Settings]. 
+ 3.3 Batch Import Users can modify product information in batches by importing template files. 
+
+
+===== PAGE 50 =====
+Note: If the result display fails, you can click [Download Result Document] in the import record to view the failure reason. 
+    
+
+
+===== PAGE 51 =====
+6. Template management foreword The template is a very important part of the price tag brushing operation, and the template directly determines the actual effect of the price tag brushing. This document provides a detailed description of the functional components involved in the price tag template, which is convenient for users to better design the template. For details, please refer to the template manual  Template introduction There are two levels of business template and store template under template management. The functions of the business template and the store template are almost the same, but the template cannot be enabled under the business template. To display the template on the price tag, it must be created or imported under the store template corresponding to the price tag. template and enable it. 
+Templates are divided into single product templates, multi-product templates, broken code screen templates and unbinding templates; the most important ones are single-product templates and multi-product templates. The following mainly introduces the relevant operations of the single product template. The production of 
+
+===== PAGE 52 =====
+the multi-product template is similar to that of a single product. You only need to select the corresponding product serial number when selecting the product information and bind the related products with the PDA or mobile APP . 
+ 
+Add a template Under Store Templates, you can manually create a new store template or import a merchant template, or you can import or export template files from outside. Select the store you belong to, click Add Store Template, 
+ Set the template according to the relevant model information of the price tag (the price tag model that appears in the model refers to the price tag model that can match this template. If there is no price tag model that you want to apply to the template, please try to change the screen type, size, resolution and color) , Template 
+
+
+===== PAGE 53 =====
+classification and template attributes are used to classify different templates, which is convenient for subsequent operations such as page cutting or activity strategy. Template classification and template attributes can be added and edited in Template Management → Template Attributes . 
+ 
+template component Enter the template details page, you can drag different components from the left component to the central white canvas area (outside the white canvas area will not be displayed on the price tag). The lower left corner layer can choose the layer display priority or delete the layer . After selecting the component, a data bar will be displayed on the right, and you can adjust the specific component settings. For the text component, you can select dynamic text (commodity name, price, etc.) in the value field, and you can select the advanced properties of the text box and text size in the advanced properties. set up. 
+
+===== PAGE 54 =====
+  
+image component picture components are divided into static pictures and product pictures. The static pictures are taken from the pictures imported in advance to Template Management → Store Icons ; the product pictures are dynamic components, which are taken from the picture information under the corresponding product information, and the corresponding product can be selected in the product list. Edit and import pictures. After dragging and dropping static images and product images to the canvas, you need to select the image in the business attribute on the right (the specific image will not be displayed after the product image is selected). 
+
+
+===== PAGE 55 =====
+  
+Advanced properties All components have an advanced property in the bottom right corner of the interface 
+
+
+===== PAGE 56 =====
+ This property can set the advanced trigger condition for the component layer to be displayed or not displayed (for example, when the product activity price is lower than the original price), and the advanced property can be used to change the template style in the same template. 
+After drawing the template, click Preview to see the actual display status on the price tag in the preview interface. Enter the product barcode in the current view to preview the display status of the dynamic components of the corresponding product. 
+
+
+===== PAGE 57 =====
+ Finally, click Publish, save and synchronize, and enable the template in the store template to refresh the template on the price tag. 
+7.Display management Display management is used to visually display the specific position of the price tag on the shelf. 
+Add a new shelf to edit the store to which the shelf belongs, the shelf number, the number of shelf layers and the number of positions on each layer . 
+
+
+===== PAGE 58 =====
+Edit Shelf to edit existing shelf information. 
+You can edit price tags in batches by importing the position relationship of price tags, download the import template, edit the information on the template, and then import the position relationship of price tags. 
+ 
+8.store management There is only one store by default under the merchant super administrator account, and users can create new stores or modify existing store information according to actual needs. 
+Add Store: Click [Add Store] to add a new store, with * is required. 
+
+
+===== PAGE 59 =====
+  Modify store information: Click the [Modify] button after the corresponding store to edit store related information. The [Enable]/[Disable] button can modify the store status. 
+
+
+===== PAGE 60 =====
+ 
+9. Strategic Management Active strategy and flashing light strategy for creating price tags, the strategy can change the template, active price and flashing light status of the price tag at selected times and conditions. 
+Activity strategy: Add a new strategy under the currently selected store, set the start time and end time of the activity strategy in the validity period (the end time cannot be less than the start time, and the validity period does not refer to the time when the strategy is triggered), in the activity-template category and attribute Select the template displayed by the activity strategy, select the trigger period and time period of the activity strategy in the trigger conditions, select the commodity to which the activity strategy applies in the execution object, and finally click OK to save and publish the activity strategy 
+
+
+===== PAGE 61 =====
+ Expired strategy to view the active strategy that has expired, strategy commodity to view the commodity information of the application of the active strategy, 
+Policy notification can be set to push an alarm by email when the active policy becomes invalid. 
+Flashing light strategy: Add a new strategy under the currently selected store, set the start time and end time of the activity strategy in the validity period (the end time cannot be less than the start time, and the validity period does not refer to the time when the strategy is triggered), and set the strategy trigger in the 
+
+
+===== PAGE 62 =====
+lighting duration. You can set the flashing frequency and flashing color . You can choose single, multiple, or all of the execution objects. You can set a variety of trigger conditions related to changes in product information. Finally, click OK to save and publish.
+ Expiration Policy You can view the flashing policies that have expired. 
+10. Staff management Overview: It is used to create a sub-account of the super administrator of the merchant, which is convenient for merchants to use accounts with different responsibilities and authorities to manage equipment and other operations. When creating an employee account, the user needs to create a role first (users can 
+
+
+===== PAGE 63 =====
+customize the functional permissions of different roles). For details, please refer to "Settings" à"Role Settings". Create a new account: Click [New] to create a new employee account. When creating, you need to select the role category to which the account belongs and grant the corresponding data permission to the account. 
+  Account filtering: Users can filter the viewed accounts through the three fields of "Data Permission", "Role" and "Status". At the same time, you can also use the "employee name" to search for the specified account.  Account information and status modification : Click the [Edit] button to modify account information (employee number and login account do not support modification). If the account is no longer used, the current account can be disabled or deleted. 
+
+===== PAGE 64 =====
+11. Setting The setting bar is used for the maintenance of merchant roles, account authorization, and viewing and modification of basic information. 
+role settings Click the [New Role] button, users can customize a new system role and assign the function permissions that the role can have according to the application scenario. 
+Click [Edit] to modify the role information and function permissions including the default role. (The super administrator of the merchant is the only account with the highest authority of the merchant, which can only be viewed and cannot be edited) 
+ 
+
+
+===== PAGE 65 =====
+ Authorize The account usage period and related quantity are controlled by the license file. If you need to modify it, you can update the authorization file on the authorization page. 
+
+
+===== PAGE 66 =====
+ 
+basic information Display account-related information, and users can view and modify some account information. 
+ configuration information Set the price tag sleep duration. Click Edit to modify the price tag sleep mode and duration. You can also set the price tag sleep period by time period. 
+
+
+===== PAGE 67 =====
+ Extended field management Edit the extension field name according to your needs 
+
+
+===== PAGE 68 =====
+ 
+ other settings Edit the low battery and offline reminder settings of the price tag. When a low battery or offline state occurs, the corresponding icon will appear in the upper right corner of the price tag. You can also set specific price tag status judgment conditions. 
+ 
+
+
+===== PAGE 69 =====
+test instruction Price tag test flash test and page cut test interface 
+  
+ 
+custom logo You can upload pictures to customize the system logo in the upper left corner 
+
+
+===== PAGE 70 =====
+ Dictionary tags Commodity labels can be added, and commodity labels are used in commodity management to group commodities according to different labels 
+ 
+PDA version You can view and download different versions of PDA APP , and the APP file needs to be uploaded in the super-control background. 
+ 

@@ -1,0 +1,27 @@
+{
+  "checkedAt": "2026-08-16T16:01:12.458Z",
+  "scene1": {
+    "status": 502,
+    "count": null,
+    "message": "Connection terminated due to connection timeout",
+    "ok": false
+  },
+  "scene4": {
+    "status": 200,
+    "count": 0,
+    "message": null,
+    "ok": true
+  },
+  "categories": {
+    "status": 502,
+    "count": null,
+    "message": "ZKONG request failed: 401",
+    "ok": false
+  },
+  "attributes": {
+    "status": 502,
+    "count": null,
+    "message": "Connection terminated due to connection timeout",
+    "ok": false
+  }
+}
