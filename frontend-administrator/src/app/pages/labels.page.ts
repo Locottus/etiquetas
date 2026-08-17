@@ -391,6 +391,131 @@ type ImportDraftRow = {
             </div>
           </div>
 
+          <div class="divider"></div>
+
+          <div class="batch-binding-card">
+            <div class="section-header">
+              <div class="section-title">Batch Binding masivo por Excel</div>
+              <button type="button" class="secondary small" (click)="toggleBatchBindingPanel()">
+                {{ batchBindingActive() ? 'Contraer' : 'Expandir' }}
+              </button>
+            </div>
+
+            @if (batchBindingActive()) {
+              <p class="helper">Importa múltiples bindings de producto a etiqueta desde Excel/CSV. Requiere: productCode y priceTagCode (storeId opcional si tienes valor por defecto).</p>
+
+              <div class="form-row">
+                <label>
+                  Store ID por defecto (opcional)
+                  <input [ngModel]="batchBindingDefaultStoreId()" (ngModelChange)="batchBindingDefaultStoreId.set($event || '')" placeholder="1588041156676" />
+                </label>
+                <small class="helper">Si todas las filas usan la misma tienda, especifica aquí el ID ZKONG para evitar repetir en cada fila.</small>
+              </div>
+
+              <div class="form-row">
+                <label class="file-picker" [class.dragging]="draggingFile()" (dragover)="onBatchBindingDropFile($event)" (drop)="onBatchBindingDropFile($event)">
+                  <span>{{ batchBindingFileName() || 'Arrastra Excel con binding masivo' }}</span>
+                  <input type="file" accept=".xlsx,.xls,.csv" (change)="onBatchBindingFileSelected($event)" />
+                </label>
+              </div>
+
+              @if (batchBindingErrors().length > 0) {
+                <div class="import-errors">
+                  @for (err of batchBindingErrors(); track err) {
+                    <p>{{ err }}</p>
+                  }
+                </div>
+              }
+
+              @if (batchBindingPreview().length > 0) {
+                <div class="preview-card">
+                  <div class="preview-header">
+                    <div>
+                      <strong>Vista previa</strong>
+                      <span>{{ batchBindingPreview().length }} filas a vincular</span>
+                    </div>
+                    <div class="actions">
+                      <button type="button" class="secondary" [disabled]="batchBindingRunning()" (click)="clearBatchBindingDraft()">Descartar</button>
+                      <button type="button" class="primary" [disabled]="batchBindingRunning() || batchBindingErrors().length > 0" (click)="confirmBatchBinding()">
+                        {{ batchBindingRunning() ? 'Procesando...' : 'Confirmar Binding Masivo' }}
+                      </button>
+                    </div>
+                  </div>
+
+                  <table class="preview-table">
+                    <thead>
+                      <tr>
+                        <th>Product Code</th>
+                        <th>Price Tag Code</th>
+                        <th>Store ID</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (row of batchBindingPreview(); track row.productCode + row.priceTagCode) {
+                        <tr>
+                          <td>{{ row.productCode }}</td>
+                          <td>{{ row.priceTagCode }}</td>
+                          <td>{{ row.storeId }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              }
+
+              @if (batchBindingResults().length > 0) {
+                <div class="preview-card">
+                  <div class="preview-header">
+                    <strong>Resultados del Batch Binding</strong>
+                    <span>{{ batchBindingSummary() }}</span>
+                  </div>
+
+                  <table class="preview-table">
+                    <thead>
+                      <tr>
+                        <th>Product Code</th>
+                        <th>Price Tag Code</th>
+                        <th>Estado</th>
+                        <th>Mensaje</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (result of batchBindingResults(); track result.productCode + result.priceTagCode) {
+                        <tr [class.success]="result.status === 'success'" [class.error]="result.status === 'error'">
+                          <td>{{ result.productCode }}</td>
+                          <td>{{ result.priceTagCode }}</td>
+                          <td><strong>{{ result.status === 'success' ? '✓ Exitoso' : '✗ Error' }}</strong></td>
+                          <td>{{ result.message }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              }
+            }
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="import-block">
+            <div>
+              <strong>Importacion Excel canónica ZKONG</strong>
+              <p>Encabezados recomendados: productCode, productSku, itemTitle, promotionText, originalPrice, price, barCode, syncStatus, tienda, zkongStoreId, priceTagBarCode, unitName, attrCategory, attrName, custFeature1, custFeature2.</p>
+            </div>
+            <label class="file-picker" [class.dragging]="draggingFile()" (dragover)="onDragOver($event)" (dragleave)="onDragLeave($event)" (drop)="onDropFile($event)">
+              <span>{{ selectedImportFileName() || 'Arrastra o selecciona .xlsx/.xls/.csv' }}</span>
+              <input type="file" accept=".xlsx,.xls,.csv" (change)="onFileSelected($event)" />
+            </label>
+          </div>
+
+          @if (importErrors().length > 0) {
+            <div class="import-errors">
+              @for (err of importErrors(); track err) {
+                <p>{{ err }}</p>
+              }
+            </div>
+          }
+
           @if (loading()) {
             <p class="helper">Cargando etiquetas...</p>
           } @else if (labels().length === 0) {
@@ -538,6 +663,8 @@ button:focus-visible {
 .preview-table th, .preview-table td, th, td { padding: 0.65rem 0.45rem; border-bottom: 1px solid #e8edf2; text-align: left; }
 .filter-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.65rem; align-items: end; margin-bottom: 0.85rem; }
 .binding-card { margin-bottom: 1rem; padding: 0.85rem; border: 1px solid #dce7f1; border-radius: 10px; background: linear-gradient(180deg, #f8fbff, #ffffff); }
+.batch-binding-card { margin-bottom: 1rem; padding: 0.85rem; border: 2px solid #7aa7ff; border-radius: 10px; background: linear-gradient(180deg, #f2f7ff, #ffffff); }
+.batch-binding-card .section-header { margin-bottom: 0.65rem; }
 .section-header.compact { margin-bottom: 0.4rem; }
 .binding-history { margin-top: 0.85rem; border-top: 1px solid #e5edf5; padding-top: 0.75rem; }
 .binding-history-table { width: 100%; border-collapse: collapse; }
@@ -551,6 +678,8 @@ button:focus-visible {
 .sync-state.success { color: #0f7a38; font-weight: 700; }
 .sync-state.error { color: #b52e31; font-weight: 700; }
 .sync-state.unlinked { color: #785b00; font-weight: 700; }
+.preview-table tr.success { background-color: #f1fdf4; }
+.preview-table tr.error { background-color: #fff4f4; }
 @media (max-width: 900px) {
   .hero { flex-direction: column; align-items: flex-start; }
 }`
@@ -686,6 +815,27 @@ export class LabelsPageComponent implements OnInit {
     shelfNum: '',
     apMac: ''
   };
+
+  // Batch Binding signals
+  protected readonly batchBindingActive = signal(false);
+  protected readonly batchBindingFile = signal<File | null>(null);
+  protected readonly batchBindingFileName = signal('');
+  protected readonly batchBindingRows = signal<Array<Record<string, unknown>>>([]);
+  protected readonly batchBindingPreview = signal<Array<{ productCode: string; priceTagCode: string; storeId: string; status?: string }>>([]);
+  protected readonly batchBindingDefaultStoreId = signal('');
+  protected readonly batchBindingRunning = signal(false);
+  protected readonly batchBindingErrors = signal<string[]>([]);
+  protected readonly batchBindingResults = signal<Array<{ productCode: string; priceTagCode: string; status: string; message: string }>>([]);
+  protected readonly batchBindingSummary = computed(() => {
+    const results = this.batchBindingResults();
+    if (results.length === 0) {
+      return '';
+    }
+
+    const successes = results.filter((r) => r.status === 'success').length;
+    const failures = results.filter((r) => r.status === 'error').length;
+    return `${successes} exitosos, ${failures} con error`;
+  });
 
   async ngOnInit(): Promise<void> {
     await this.loadCompanies();
@@ -1589,6 +1739,141 @@ export class LabelsPageComponent implements OnInit {
       this.zkongStores.set(await this.labelsService.listZkongStores());
     } catch (error) {
       console.error('Unable to load ZKONG stores', error);
+    }
+  }
+
+  // Batch Binding Methods
+  protected toggleBatchBindingPanel(): void {
+    this.batchBindingActive.update((current) => !current);
+    if (!this.batchBindingActive()) {
+      this.clearBatchBindingDraft();
+    }
+  }
+
+  protected async onBatchBindingFileSelected(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0] ?? null;
+    if (!file) {
+      return;
+    }
+
+    await this.prepareBatchBindingDraft(file);
+    input.value = '';
+  }
+
+  protected async onBatchBindingDropFile(event: DragEvent): Promise<void> {
+    event.preventDefault();
+    const file = event.dataTransfer?.files?.[0] ?? null;
+    if (!file) {
+      return;
+    }
+
+    await this.prepareBatchBindingDraft(file);
+  }
+
+  protected clearBatchBindingDraft(): void {
+    this.batchBindingFile.set(null);
+    this.batchBindingFileName.set('');
+    this.batchBindingRows.set([]);
+    this.batchBindingPreview.set([]);
+    this.batchBindingErrors.set([]);
+    this.batchBindingResults.set([]);
+    this.batchBindingDefaultStoreId.set('');
+  }
+
+  protected async prepareBatchBindingDraft(file: File): Promise<void> {
+    this.batchBindingErrors.set([]);
+
+    try {
+      const XLSX = await import('xlsx');
+      const buffer = await file.arrayBuffer();
+      const workbook = XLSX.read(buffer, { type: 'array' });
+      const sheet = workbook.Sheets[workbook.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' });
+
+      if (rows.length === 0) {
+        this.batchBindingErrors.set(['El archivo no contiene filas para procesar.']);
+        return;
+      }
+
+      const headers = Object.keys(rows[0] || {}).map((key) => key.trim().toLowerCase());
+      const hasPriceTagCode = headers.some((h) =>
+        h === 'pricetagcode' || h === 'eslbarcode' || h === 'pricetagbarcode' || h === 'etiqueta'
+      );
+      const hasProductCode = headers.some((h) =>
+        h === 'productcode' || h === 'code' || h === 'itembarcode' || h === 'barcode'
+      );
+
+      if (!hasPriceTagCode || !hasProductCode) {
+        this.batchBindingErrors.set([
+          'Faltan columnas requeridas. Necesitas: productCode (o code/itemBarcode) y priceTagCode (o eslBarcode).'
+        ]);
+        return;
+      }
+
+      this.batchBindingFile.set(file);
+      this.batchBindingFileName.set(file.name);
+      this.batchBindingRows.set(rows);
+
+      const preview = rows.slice(0, 10).map((row) => ({
+        productCode: this.readExcelValue(row, ['productCode', 'code', 'itemBarcode', 'barcode']) || '?',
+        priceTagCode: this.readExcelValue(row, ['priceTagCode', 'eslBarcode', 'priceTagBarCode', 'etiqueta']) || '?',
+        storeId: this.readExcelValue(row, ['storeId', 'zkongStoreId', 'store_id']) || this.batchBindingDefaultStoreId() || '?'
+      }));
+
+      this.batchBindingPreview.set(preview);
+    } catch (error) {
+      console.error('Unable to parse batch binding file', error);
+      this.batchBindingErrors.set(['No se pudo leer el archivo. Usa formato Excel o CSV válido.']);
+      this.batchBindingFile.set(null);
+      this.batchBindingFileName.set('');
+      this.batchBindingRows.set([]);
+      this.batchBindingPreview.set([]);
+    }
+  }
+
+  protected async confirmBatchBinding(): Promise<void> {
+    if (this.batchBindingRows().length === 0) {
+      this.batchBindingErrors.set(['No hay filas para procesar.']);
+      return;
+    }
+
+    const defaultStoreId = this.batchBindingDefaultStoreId().trim() || null;
+
+    this.batchBindingRunning.set(true);
+    this.batchBindingErrors.set([]);
+    this.batchBindingResults.set([]);
+
+    try {
+      const response = await this.labelsService.batchBind(
+        this.batchBindingRows() as any[],
+        defaultStoreId
+      );
+
+      // Extract and display validation errors
+      if (response.validations?.errors && response.validations.errors.length > 0) {
+        const validationErrors = response.validations.errors.map((err) =>
+          `Fila ${err.rowIndex}: ${err.messages.join(', ')}`
+        );
+        this.batchBindingErrors.set(validationErrors);
+      }
+
+      // Display binding results
+      if (response.results && response.results.length > 0) {
+        this.batchBindingResults.set(
+          response.results.map((r) => ({
+            productCode: r.productCode,
+            priceTagCode: r.priceTagCode,
+            status: r.status,
+            message: r.message
+          }))
+        );
+      }
+    } catch (error) {
+      console.error('Unable to process batch binding', error);
+      this.batchBindingErrors.set(['No se pudo procesar el batch binding. Verifica credenciales ZKONG y datos.']);
+    } finally {
+      this.batchBindingRunning.set(false);
     }
   }
 }

@@ -117,6 +117,38 @@ export type UnbindLabelPayload = {
   priceTagCodes?: string[];
 };
 
+export type BatchBindingRow = {
+  productCode: string;
+  priceTagCode: string;
+  storeId?: string | null;
+  shelfNum?: string | null;
+  apMac?: string | null;
+  [key: string]: unknown;
+};
+
+export type BatchBindingResult = {
+  rowIndex: number;
+  productCode: string;
+  priceTagCode: string;
+  status: 'success' | 'error';
+  message: string;
+  zkongResponse?: unknown;
+};
+
+export type BatchBindingResponse = {
+  validations: { errors: Array<{ rowIndex: number; productCode: string | null; priceTagCode: string | null; messages: string[] }> };
+  results: BatchBindingResult[];
+  summary: {
+    totalRows: number;
+    validRows: number;
+    errorRows: number;
+    status: string;
+    successCount?: number;
+    failureCount?: number;
+    message: string;
+  };
+};
+
 @Injectable({ providedIn: 'root' })
 export class LabelsService {
   private static readonly PROVIDER_TIMEOUT_MS = 85000;
@@ -516,5 +548,24 @@ export class LabelsService {
     }
 
     return undefined;
+  }
+
+  async batchBind(rows: BatchBindingRow[], defaultStoreId?: string | null): Promise<BatchBindingResponse> {
+    const token = this.authService.getToken();
+
+    if (!token) {
+      throw new Error('Not authenticated');
+    }
+
+    return firstValueFrom(
+      this.http.post<BatchBindingResponse>(`${API_BASE_URL}/labels/batch-bind`, {
+        rows,
+        defaultStoreId: defaultStoreId || null
+      }, {
+        headers: { Authorization: `Bearer ${token}` },
+        timeout: LabelsService.PROVIDER_TIMEOUT_MS
+      }),
+      { defaultValue: { validations: { errors: [] }, results: [], summary: { totalRows: 0, validRows: 0, errorRows: 0, status: 'failed', message: 'Unknown error' } } }
+    ).then((response) => response as BatchBindingResponse);
   }
 }

@@ -6,6 +6,7 @@ const { getSetting } = require('../providers/provider-setting.service');
 const { authenticateZkongProvider } = require('../providers/provider.service');
 const { listLabels, getLabel, createLabel, updateLabel, deleteLabel, getLabelsByCodes, listLabelsFromZkong, syncLabelsFromZkongToLocal } = require('./label.service');
 const { importLabelsFromRows } = require('./label-import');
+const { processBatchBindings } = require('./label-batch-bind');
 
 const labelRouter = express.Router();
 
@@ -339,6 +340,49 @@ labelRouter.delete('/:id', authenticateJwt, requireAdmin, async (req, res, next)
     return res.json({ success: true, requestId: req.requestId });
   } catch (error) {
     next(error);
+  }
+});
+
+/**
+ * Batch binding endpoint
+ * POST /api/v1/labels/batch-bind
+ * Process multiple binding operations from Excel/CSV import
+ */
+labelRouter.post('/batch-bind', authenticateJwt, requireAdmin, async (req, res, next) => {
+  try {
+    const rows = Array.isArray(req.body?.rows) ? req.body.rows : [];
+    const defaultStoreId = typeof req.body?.defaultStoreId === 'string' ? req.body.defaultStoreId : null;
+
+    if (!rows || rows.length === 0) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'VALIDATION_ERROR', message: 'No binding rows provided' },
+        requestId: req.requestId
+      });
+    }
+
+    const credentials = await resolveZkongCredentials({});
+
+    const result = await processBatchBindings(
+      rows,
+      defaultStoreId,
+      credentials,
+      {
+        authFn: async (innerCredentials) => authenticateZkongProvider(innerCredentials)
+      }
+    );
+
+    return res.json({ success: true, data: result, requestId: req.requestId });
+  } catch (error) {
+    const statusCode = error?.code === 'ZKONG_CREDENTIALS_MISSING' ? 400 : 502;
+    return res.status(statusCode).json({
+      success: false,
+      error: {
+        code: error?.code || 'BATCH_BIND_FAILED',
+        message: error?.message || 'Unable to process batch binding'
+      },
+      requestId: req.requestId
+    });
   }
 });
 
