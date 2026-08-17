@@ -25,6 +25,7 @@ SELECT
   NULL
 FROM tipo_usuario tu
 WHERE tu.descripcion = 'administrador'
+  AND FALSE -- disabled by default to avoid test/demo user insertion
   AND NOT EXISTS (
     SELECT 1
     FROM usuarios u

@@ -681,6 +681,12 @@ async function initializeDatabase() {
   );
 
   const adminTipoUsuarioId = adminTipoUsuarioResult.rows[0].id;
+  const shouldSeedAdminUser = process.env.AUTO_SEED_ADMIN_USER === 'true';
+
+  if (!shouldSeedAdminUser) {
+    return;
+  }
+
   const email = process.env.SEED_ADMIN_EMAIL || 'admin@esl.local';
   const password = process.env.SEED_ADMIN_PASSWORD || 'admin1234';
 

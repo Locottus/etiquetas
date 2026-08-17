@@ -17,7 +17,7 @@ WHEN NOT MATCHED BY TARGET THEN
   VALUES (NEWID(), source.descripcion);
 GO
 
-IF NOT EXISTS (SELECT 1 FROM dbo.usuarios WHERE usuario = 'admin@esl.local')
+IF 1 = 0 AND NOT EXISTS (SELECT 1 FROM dbo.usuarios WHERE usuario = 'admin@esl.local')
 BEGIN
   DECLARE @tipoAdmin UNIQUEIDENTIFIER;
 

@@ -15,7 +15,8 @@ SELECT
   TRUE,
   NOW(),
   NULL
-WHERE NOT EXISTS (
+WHERE FALSE -- disabled by default to avoid demo data insertion
+  AND NOT EXISTS (
   SELECT 1
   FROM empresa e
   WHERE e.nombre = 'Empresa Demo ESL'
@@ -24,6 +25,7 @@ WHERE NOT EXISTS (
 UPDATE usuarios u
 SET empresa = e.id
 FROM empresa e
-WHERE u.usuario = 'admin@esl.local'
+WHERE FALSE -- disabled by default to avoid demo data updates
+  AND u.usuario = 'admin@esl.local'
   AND e.nombre = 'Empresa Demo ESL'
   AND u.empresa IS NULL;
