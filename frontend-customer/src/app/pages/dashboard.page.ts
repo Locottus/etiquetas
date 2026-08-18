@@ -92,7 +92,7 @@ import { LocalizationService } from '../core/services/localization.service';
           }
         </article>
       </div>
-
+<!--
       <div class="metrics">
         <article>
           <span>{{ locale.t('metricTotalLabels') }}</span>
@@ -112,6 +112,7 @@ import { LocalizationService } from '../core/services/localization.service';
         </article>
       </div>
     </section>
+     -->
   `,
   styles: `
     .page { display: grid; gap: 1rem; }
