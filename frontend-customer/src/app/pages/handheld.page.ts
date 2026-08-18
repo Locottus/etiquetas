@@ -78,6 +78,10 @@ type HandheldProvisionDiagnostics = {
           <span aria-hidden="true">&#128247;</span>
           {{ capture().producto === null ? locale.t('handheldScanProduct') : locale.t('handheldRescan') }}
         </button>
+
+        @if (capture().producto !== null && !hasProductMatch()) {
+          <p class="notice warn" role="status">El producto escaneado no existe en el catalogo precargado.</p>
+        }
       </article>
 
       <article class="capture" [class.done]="capture().etiqueta !== null">
@@ -241,6 +245,7 @@ type HandheldProvisionDiagnostics = {
     .catalog-state strong { color: #0f2238; font-size: 0.88rem; }
     .catalog-state p { margin: 0.12rem 0 0; color: #536273; font-size: 0.8rem; }
     .notice { margin: 0; padding: 0.7rem 0.9rem; border-radius: 12px; background: #eef4f8; color: #334155; font-size: 0.9rem; }
+    .notice.warn { background: #fff4e5; color: #9a6700; border: 1px solid #ffe2b2; }
     .diagnostics {
       display: grid;
       gap: 0.6rem;
@@ -296,9 +301,18 @@ export class HandheldPageComponent {
 
   protected readonly cameraSupported = this.scanner.isSupported();
   protected readonly isScanning = computed(() => this.scanTarget() !== null);
+  protected readonly hasProductMatch = computed(() => {
+    const scannedProduct = this.capture().producto;
+    if (!scannedProduct) {
+      return false;
+    }
+
+    const products = this.productsCatalog();
+    return this.findArticleByScan(products, scannedProduct) !== null;
+  });
   protected readonly canSync = computed(() => {
     const current = this.capture();
-    return current.producto !== null && current.etiqueta !== null;
+    return current.producto !== null && current.etiqueta !== null && this.hasProductMatch();
   });
 
   protected readonly state = computed<HandheldState>(() => {
