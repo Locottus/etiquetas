@@ -1,7 +1,7 @@
 const express = require('express');
 const { z } = require('zod');
 
-const { authenticateUser, createUser, changeUserPassword, updateUser, listUsers, listTipoUsuarios } = require('./auth.service');
+const { authenticateUser, getUserProfile, createUser, changeUserPassword, updateUser, listUsers, listTipoUsuarios } = require('./auth.service');
 const { authenticateJwt } = require('../../middlewares/auth.middleware');
 const { requireAdmin } = require('../../middlewares/authorization.middleware');
 
@@ -19,6 +19,22 @@ const createUserSchema = z.object({
   activo: z.boolean().optional(),
   esAdministrador: z.boolean().optional(),
   empresaId: z.string().uuid().nullable().optional()
+});
+
+authRouter.get('/me', authenticateJwt, async (req, res, next) => {
+  try {
+    const profile = await getUserProfile(req.user?.sub);
+
+    if (!profile) {
+      return res.status(404).json({
+        success: false,
+        error: { code: 'USER_NOT_FOUND', message: 'Authenticated user profile not found' },
+        requestId: req.requestId
+      });
+    }
+
+    return res.json({ success: true, data: profile, requestId: req.requestId });
+  } catch (error) { return next(error); }
 });
 
 authRouter.get('/tipo-usuarios', authenticateJwt, requireAdmin, async (req, res, next) => {

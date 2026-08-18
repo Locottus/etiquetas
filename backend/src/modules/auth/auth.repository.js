@@ -14,9 +14,20 @@ async function findUserByEmail(email) {
         tu.id AS tipo_usuario_id,
         tu.descripcion AS tipo_usuario_descripcion,
         e.id AS empresa_id,
+        e.nombre AS empresa_nombre,
+        e.direccion AS empresa_direccion,
+        e.telefono AS empresa_telefono,
+        e.pagina_web AS empresa_pagina_web,
         e.activo AS empresa_activo,
+        e.fecha_creacion AS empresa_fecha_creacion,
         e.fecha_inicio AS empresa_fecha_inicio,
-        e.fecha_expiracion AS empresa_fecha_expiracion
+        e.fecha_expiracion AS empresa_fecha_expiracion,
+        e.zkong_store_id AS empresa_zkong_store_id,
+        e.external_store_id AS empresa_external_store_id,
+        e.agency_id AS empresa_agency_id,
+        e.merchant_id AS empresa_merchant_id,
+        e.merchant_name AS empresa_merchant_name,
+        e.fecha_sincronizacion AS empresa_fecha_sincronizacion
       FROM usuarios u
       INNER JOIN tipo_usuario tu ON tu.id = u.tipo_usuario
       LEFT JOIN empresa e ON e.id = u.empresa
@@ -83,6 +94,46 @@ async function findUserById(id) {
   return result.rows[0] ?? null;
 }
 
+async function findUserProfileById(id) {
+  const result = await query(
+    `
+      SELECT
+        u.id,
+        u.usuario,
+        u.activo,
+        u.es_administrador,
+        u.fecha_creacion,
+        u.fecha_inicio,
+        u.fecha_expiracion,
+        tu.id AS tipo_usuario_id,
+        tu.descripcion AS tipo_usuario_descripcion,
+        e.id AS empresa_id,
+        e.nombre AS empresa_nombre,
+        e.direccion AS empresa_direccion,
+        e.telefono AS empresa_telefono,
+        e.pagina_web AS empresa_pagina_web,
+        e.activo AS empresa_activo,
+        e.fecha_creacion AS empresa_fecha_creacion,
+        e.fecha_inicio AS empresa_fecha_inicio,
+        e.fecha_expiracion AS empresa_fecha_expiracion,
+        e.zkong_store_id AS empresa_zkong_store_id,
+        e.external_store_id AS empresa_external_store_id,
+        e.agency_id AS empresa_agency_id,
+        e.merchant_id AS empresa_merchant_id,
+        e.merchant_name AS empresa_merchant_name,
+        e.fecha_sincronizacion AS empresa_fecha_sincronizacion
+      FROM usuarios u
+      INNER JOIN tipo_usuario tu ON tu.id = u.tipo_usuario
+      LEFT JOIN empresa e ON e.id = u.empresa
+      WHERE u.id = $1
+      LIMIT 1
+    `,
+    [id]
+  );
+
+  return result.rows[0] ?? null;
+}
+
 async function updateUserPassword(id, passwordHash) {
   const result = await query(
     `UPDATE usuarios SET clave = $1 WHERE id = $2 RETURNING id`,
@@ -140,4 +191,4 @@ async function findAllTipoUsuario() {
   return result.rows;
 }
 
-module.exports = { findUserByEmail, findTipoUsuarioIdByDescription, createUserRecord, findUserById, updateUserPassword, updateUserRecord, findAllUsers, findAllTipoUsuario };
+module.exports = { findUserByEmail, findTipoUsuarioIdByDescription, createUserRecord, findUserById, findUserProfileById, updateUserPassword, updateUserRecord, findAllUsers, findAllTipoUsuario };

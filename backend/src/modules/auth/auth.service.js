@@ -1,7 +1,50 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 
-const { findUserByEmail, findTipoUsuarioIdByDescription, createUserRecord, findUserById, updateUserPassword, updateUserRecord, findAllUsers, findAllTipoUsuario } = require('./auth.repository');
+const { findUserByEmail, findTipoUsuarioIdByDescription, createUserRecord, findUserById, findUserProfileById, updateUserPassword, updateUserRecord, findAllUsers, findAllTipoUsuario } = require('./auth.repository');
+
+function toNullableString(value) {
+  return value === null || value === undefined ? null : String(value);
+}
+
+function mapEmpresa(row) {
+  if (!row?.empresa_id) {
+    return null;
+  }
+
+  return {
+    id: row.empresa_id,
+    nombre: row.empresa_nombre,
+    direccion: row.empresa_direccion,
+    telefono: row.empresa_telefono,
+    paginaWeb: row.empresa_pagina_web ?? null,
+    activo: row.empresa_activo,
+    fechaCreacion: row.empresa_fecha_creacion ?? null,
+    fechaInicio: row.empresa_fecha_inicio ?? null,
+    fechaExpiracion: row.empresa_fecha_expiracion ?? null,
+    zkongStoreId: toNullableString(row.empresa_zkong_store_id),
+    externalStoreId: row.empresa_external_store_id ?? null,
+    agencyId: toNullableString(row.empresa_agency_id),
+    merchantId: toNullableString(row.empresa_merchant_id),
+    merchantName: row.empresa_merchant_name ?? null,
+    fechaSincronizacion: row.empresa_fecha_sincronizacion ?? null
+  };
+}
+
+function mapUser(row) {
+  return {
+    id: row.id,
+    usuario: row.usuario,
+    tipoUsuarioId: row.tipo_usuario_id,
+    tipoUsuarioDescripcion: row.tipo_usuario_descripcion,
+    activo: row.activo,
+    esAdministrador: row.es_administrador,
+    empresaId: row.empresa_id ?? null,
+    fechaCreacion: row.fecha_creacion ?? null,
+    fechaInicio: row.fecha_inicio ?? null,
+    fechaExpiracion: row.fecha_expiracion ?? null
+  };
+}
 
 function isUserOutsideValidityWindow(user, now) {
   if (user.fecha_inicio && now < new Date(user.fecha_inicio)) {
@@ -41,9 +84,12 @@ function buildLocalFallbackResponse(email) {
       tipoUsuarioDescripcion: 'administrador',
       activo: true,
       esAdministrador: true,
+      empresaId: null,
+      fechaCreacion: null,
       fechaInicio: null,
       fechaExpiracion: null
-    }
+    },
+    empresa: null
   };
 }
 
@@ -91,17 +137,22 @@ async function authenticateUser(email, password) {
 
   return {
     token,
-    user: {
-      id: user.id,
-      usuario: user.usuario,
-      tipoUsuarioId: user.tipo_usuario_id,
-      tipoUsuarioDescripcion: user.tipo_usuario_descripcion,
-      activo: user.activo,
-      esAdministrador: user.es_administrador,
-      fechaInicio: user.fecha_inicio,
-      fechaExpiracion: user.fecha_expiracion
-    }
+    user: mapUser(user),
+    empresa: mapEmpresa(user)
   };
+}
+
+async function getUserProfile(userId) {
+  if (!userId || userId === 'local-admin') {
+    return null;
+  }
+
+  const row = await findUserProfileById(userId);
+  if (!row) {
+    return null;
+  }
+
+  return { user: mapUser(row), empresa: mapEmpresa(row) };
 }
 
 async function createUser({ usuario, password, tipoUsuarioDescripcion, activo = true, esAdministrador = false, empresaId }) {
@@ -197,4 +248,4 @@ async function listTipoUsuarios() {
   return rows.map((r) => ({ id: r.id, descripcion: r.descripcion }));
 }
 
-module.exports = { authenticateUser, createUser, changeUserPassword, updateUser, listUsers, listTipoUsuarios };
+module.exports = { authenticateUser, getUserProfile, createUser, changeUserPassword, updateUser, listUsers, listTipoUsuarios };
