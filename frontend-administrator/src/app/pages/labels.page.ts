@@ -6,6 +6,7 @@ import { LabelsService, type BulkSyncStatusResult, type LabelRecord, type ZkongS
 import { EmpresaService, type Empresa } from '../core/services/empresa.service';
 import { StoreService, type StoreRecord } from '../core/services/store.service';
 import { AccessPointService, type AccessPointRecord } from '../core/services/access-point.service';
+import { ArticleService, type ArticleRecord } from '../core/services/article.service';
 import { TemplateService, type TemplateBindingRecord } from '../core/services/template.service';
 
 type ImportDraftRow = {
@@ -299,14 +300,14 @@ type ImportDraftRow = {
             <div class="section-header compact">
               <div>
                 <strong>Vinculacion fisica ESL (ZKONG API 4.1 / 4.3)</strong>
-                <p class="helper">Bind usa <code>/zk/bind/bindItemPriceTag/1</code>. Unbind usa <code>/zk/bind/batchUnbind</code>. Selecciona etiqueta local y valida datos antes de ejecutar.</p>
+                <p class="helper">En Portal se opera con Store + Product ID + ESL barcode. Bind usa <code>/zk/bind/bindItemPriceTag/1</code> y Unbind usa <code>/zk/bind/batchUnbind</code>.</p>
               </div>
               <button type="button" class="secondary small" [disabled]="!bindingLabelId()" (click)="prefillBindingDraft()">Autocompletar desde etiqueta</button>
             </div>
 
             <div class="form-row">
               <label>
-                Etiqueta local
+                Etiqueta local (opcional para trazabilidad)
                 <select [ngModel]="bindingLabelId()" (ngModelChange)="onBindingLabelChange($event)">
                   <option [ngValue]="null">Selecciona etiqueta...</option>
                   @for (label of localLabels(); track label.id) {
@@ -316,17 +317,34 @@ type ImportDraftRow = {
               </label>
               <label>
                 Store ID
-                <input [ngModel]="bindingDraft.storeId" (ngModelChange)="bindingDraft.storeId = $event || ''" placeholder="1588041156676" />
+                <select [ngModel]="bindingDraft.storeId" (ngModelChange)="bindingDraft.storeId = $event || ''">
+                  <option value="">Selecciona store...</option>
+                  @for (store of bindingStoreOptions(); track store.storeId) {
+                    <option [value]="store.storeId">{{ store.label }}</option>
+                  }
+                </select>
               </label>
               <label>
-                Item BarCode
-                <input [ngModel]="bindingDraft.itemBarCode" (ngModelChange)="bindingDraft.itemBarCode = $event || ''" placeholder="816753723" />
+                Product ID
+                <input [ngModel]="bindingDraft.itemBarCode" (ngModelChange)="bindingDraft.itemBarCode = $event || ''" placeholder="10001013" list="binding-product-id-options" />
               </label>
               <label>
-                PriceTag Code
-                <input [ngModel]="bindingDraft.priceTagCode" (ngModelChange)="bindingDraft.priceTagCode = $event || ''" placeholder="A0A3B807F374" />
+                ESL barcode
+                <input [ngModel]="bindingDraft.priceTagCode" (ngModelChange)="onBindingPriceTagCodeChange($event)" placeholder="837407A05" list="binding-price-tag-options" />
               </label>
             </div>
+
+            <datalist id="binding-product-id-options">
+              @for (productId of bindingProductOptions(); track productId) {
+                <option [value]="productId"></option>
+              }
+            </datalist>
+
+            <datalist id="binding-price-tag-options">
+              @for (priceTag of bindingPriceTagOptions(); track priceTag) {
+                <option [value]="priceTag"></option>
+              }
+            </datalist>
 
             <div class="form-row">
               <label>
@@ -690,9 +708,11 @@ export class LabelsPageComponent implements OnInit {
   private readonly empresaService = inject(EmpresaService);
   private readonly storeService = inject(StoreService);
   private readonly accessPointService = inject(AccessPointService);
+  private readonly articleService = inject(ArticleService);
   private readonly templateService = inject(TemplateService);
 
   protected readonly labels = signal<LabelRecord[]>([]);
+  protected readonly articles = signal<ArticleRecord[]>([]);
   protected readonly companies = signal<Empresa[]>([]);
   protected readonly stores = signal<StoreRecord[]>([]);
   protected readonly zkongStores = signal<ZkongStoreRecord[]>([]);
@@ -765,6 +785,64 @@ export class LabelsPageComponent implements OnInit {
     });
   });
   protected readonly localLabels = computed(() => this.labels().filter((label) => this.isLocalLabel(label)));
+  protected readonly bindingStoreOptions = computed(() => {
+    const options = new Map<string, string>();
+
+    for (const store of this.destinationStores()) {
+      const zkongStoreId = store.zkongStoreId !== null && store.zkongStoreId !== undefined
+        ? String(store.zkongStoreId).trim()
+        : '';
+      if (!zkongStoreId) {
+        continue;
+      }
+
+      options.set(zkongStoreId, `${store.nombre} (${zkongStoreId})`);
+    }
+
+    for (const store of this.zkongStores()) {
+      const storeId = String(store.storeId || '').trim();
+      if (!storeId || options.has(storeId)) {
+        continue;
+      }
+
+      options.set(storeId, `${store.storeName} (${storeId})`);
+    }
+
+    return Array.from(options.entries())
+      .map(([storeId, label]) => ({ storeId, label }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  });
+  protected readonly bindingProductOptions = computed(() => {
+    const values = new Set<string>();
+
+    for (const article of this.articles()) {
+      const code = (article.productCode || '').trim();
+      if (code) {
+        values.add(code);
+      }
+    }
+
+    for (const label of this.localLabels()) {
+      const code = (label.productCode || '').trim();
+      if (code) {
+        values.add(code);
+      }
+    }
+
+    return Array.from(values).sort((a, b) => a.localeCompare(b));
+  });
+  protected readonly bindingPriceTagOptions = computed(() => {
+    const values = new Set<string>();
+
+    for (const label of this.localLabels()) {
+      const code = (label.priceTagBarCode || '').trim();
+      if (code) {
+        values.add(code);
+      }
+    }
+
+    return Array.from(values).sort((a, b) => a.localeCompare(b));
+  });
 
   protected readonly draggingFile = signal(false);
   protected readonly importing = signal(false);
@@ -861,7 +939,7 @@ export class LabelsPageComponent implements OnInit {
       return;
     }
 
-    await Promise.all([this.loadStores(normalized), this.loadLabels(normalized)]);
+    await Promise.all([this.loadStores(normalized), this.loadLabels(normalized), this.loadArticles(normalized)]);
 
     if (!this.form.tiendaId && this.destinationStores().length === 1) {
       this.onDestinationStoreChange(this.destinationStores()[0].id);
@@ -1162,7 +1240,7 @@ export class LabelsPageComponent implements OnInit {
 
     this.bindingDraft = {
       storeId: selected.zkongStoreId || '',
-      itemBarCode: selected.barCode || selected.productSku || selected.productCode || '',
+      itemBarCode: selected.productCode || selected.productSku || selected.barCode || '',
       priceTagCode: selected.priceTagBarCode || '',
       shelfNum: '',
       apMac: selected.accessPointMac || ''
@@ -1171,33 +1249,31 @@ export class LabelsPageComponent implements OnInit {
 
   protected canRunBind(): boolean {
     const selected = this.getSelectedBindingLabel();
-    if (!selected) {
-      return false;
-    }
 
-    const storeId = this.bindingDraft.storeId.trim() || (selected.zkongStoreId || '').trim();
-    const itemBarCode = this.bindingDraft.itemBarCode.trim() || (selected.barCode || selected.productSku || selected.productCode || '').trim();
-    const priceTagCode = this.bindingDraft.priceTagCode.trim() || (selected.priceTagBarCode || '').trim();
+    const storeId = this.bindingDraft.storeId.trim() || (selected?.zkongStoreId || '').trim();
+    const itemBarCode = this.bindingDraft.itemBarCode.trim() || (selected?.productCode || selected?.productSku || selected?.barCode || '').trim();
+    const priceTagCode = this.bindingDraft.priceTagCode.trim() || (selected?.priceTagBarCode || '').trim();
 
     return Boolean(storeId && itemBarCode && priceTagCode);
   }
 
   protected canRunUnbind(): boolean {
     const selected = this.getSelectedBindingLabel();
-    if (!selected) {
-      return false;
-    }
 
-    const storeId = this.bindingDraft.storeId.trim() || (selected.zkongStoreId || '').trim();
-    const priceTagCode = this.bindingDraft.priceTagCode.trim() || (selected.priceTagBarCode || '').trim();
+    const storeId = this.bindingDraft.storeId.trim() || (selected?.zkongStoreId || '').trim();
+    const priceTagCode = this.bindingDraft.priceTagCode.trim() || (selected?.priceTagBarCode || '').trim();
 
     return Boolean(storeId && priceTagCode);
   }
 
   protected async runBindForSelectedLabel(): Promise<void> {
     const selected = this.getSelectedBindingLabel();
-    if (!selected) {
-      this.bindingStatus.set('Selecciona una etiqueta local para vincular.');
+    const resolvedStoreId = this.bindingDraft.storeId.trim() || (selected?.zkongStoreId || '').trim();
+    const resolvedProductId = this.bindingDraft.itemBarCode.trim() || (selected?.productCode || selected?.productSku || selected?.barCode || '').trim();
+    const resolvedPriceTagCode = this.bindingDraft.priceTagCode.trim() || (selected?.priceTagBarCode || '').trim();
+
+    if (!resolvedStoreId || !resolvedProductId || !resolvedPriceTagCode) {
+      this.bindingStatus.set('Completa Store ID, Product ID y ESL barcode para ejecutar bind.');
       return;
     }
 
@@ -1205,37 +1281,48 @@ export class LabelsPageComponent implements OnInit {
     this.bindingStatus.set('Enviando bind a ZKONG...');
 
     const result = await this.labelsService.bindLabel({
-      labelId: selected.id,
-      storeId: this.bindingDraft.storeId.trim() || null,
-      itemBarCode: this.bindingDraft.itemBarCode.trim() || null,
-      priceTagCode: this.bindingDraft.priceTagCode.trim() || null,
+      labelId: selected?.id || null,
+      storeId: resolvedStoreId,
+      productCode: resolvedProductId,
+      itemBarCode: resolvedProductId,
+      priceTagCode: resolvedPriceTagCode,
       shelfNum: this.bindingDraft.shelfNum.trim() || null,
       apMac: this.bindingDraft.apMac.trim() || null
     });
 
-    this.syncStatuses.update((current) => ({ ...current, [selected.id]: result.success ? 'Sincronizado' : 'Error' }));
-    this.syncDetails.update((current) => ({ ...current, [selected.id]: result.message || '' }));
+    if (selected) {
+      this.syncStatuses.update((current) => ({ ...current, [selected.id]: result.success ? 'Sincronizado' : 'Error' }));
+      this.syncDetails.update((current) => ({ ...current, [selected.id]: result.message || '' }));
+    }
+
+    const statusTarget = selected?.productCode || resolvedProductId;
     this.bindingStatus.set(result.success
-      ? `Bind OK para ${selected.productCode}. ${result.message || ''}`.trim()
-      : `Bind con error para ${selected.productCode}. ${result.message || ''}`.trim());
+      ? `Bind OK para ${statusTarget}. ${result.message || ''}`.trim()
+      : `Bind con error para ${statusTarget}. ${result.message || ''}`.trim());
 
     if (result.success && this.selectedCompanyId()) {
       await this.loadLabels(this.selectedCompanyId());
     }
 
-    await this.loadBindingHistoryForSelectedLabel();
+    if (selected) {
+      await this.loadBindingHistoryForSelectedLabel();
+    }
 
     this.bindingRunning.set(false);
   }
 
   protected async runUnbindForSelectedLabel(): Promise<void> {
     const selected = this.getSelectedBindingLabel();
-    if (!selected) {
-      this.bindingStatus.set('Selecciona una etiqueta local para desvincular.');
+    const resolvedStoreId = this.bindingDraft.storeId.trim() || (selected?.zkongStoreId || '').trim();
+    const resolvedPriceTagCode = this.bindingDraft.priceTagCode.trim() || (selected?.priceTagBarCode || '').trim();
+
+    if (!resolvedStoreId || !resolvedPriceTagCode) {
+      this.bindingStatus.set('Completa Store ID y ESL barcode para ejecutar unbind.');
       return;
     }
 
-    const accepted = window.confirm(`Se desvinculara la etiqueta ${selected.productCode} del priceTag indicado. Deseas continuar?`);
+    const confirmTarget = selected?.productCode || resolvedPriceTagCode;
+    const accepted = window.confirm(`Se desvinculara ${confirmTarget} del ESL indicado. Deseas continuar?`);
     if (!accepted) {
       return;
     }
@@ -1243,26 +1330,49 @@ export class LabelsPageComponent implements OnInit {
     this.bindingRunning.set(true);
     this.bindingStatus.set('Enviando unbind a ZKONG...');
 
-    const fallbackPriceTag = this.bindingDraft.priceTagCode.trim() || selected.priceTagBarCode || '';
     const result = await this.labelsService.unbindLabel({
-      labelId: selected.id,
-      storeId: this.bindingDraft.storeId.trim() || null,
-      priceTagCodes: fallbackPriceTag ? [fallbackPriceTag] : undefined
+      labelId: selected?.id || null,
+      storeId: resolvedStoreId,
+      priceTagCodes: [resolvedPriceTagCode]
     });
 
-    this.syncStatuses.update((current) => ({ ...current, [selected.id]: result.success ? 'Desvinculada' : 'Error' }));
-    this.syncDetails.update((current) => ({ ...current, [selected.id]: result.message || '' }));
+    if (selected) {
+      this.syncStatuses.update((current) => ({ ...current, [selected.id]: result.success ? 'Desvinculada' : 'Error' }));
+      this.syncDetails.update((current) => ({ ...current, [selected.id]: result.message || '' }));
+    }
+
+    const statusTarget = selected?.productCode || resolvedPriceTagCode;
     this.bindingStatus.set(result.success
-      ? `Unbind OK para ${selected.productCode}. ${result.message || ''}`.trim()
-      : `Unbind con error para ${selected.productCode}. ${result.message || ''}`.trim());
+      ? `Unbind OK para ${statusTarget}. ${result.message || ''}`.trim()
+      : `Unbind con error para ${statusTarget}. ${result.message || ''}`.trim());
 
     if (result.success && this.selectedCompanyId()) {
       await this.loadLabels(this.selectedCompanyId());
     }
 
-    await this.loadBindingHistoryForSelectedLabel();
+    if (selected) {
+      await this.loadBindingHistoryForSelectedLabel();
+    }
 
     this.bindingRunning.set(false);
+  }
+
+  protected onBindingPriceTagCodeChange(value: string | null): void {
+    this.bindingDraft.priceTagCode = value || '';
+    const normalized = this.bindingDraft.priceTagCode.trim().toLowerCase();
+
+    if (!normalized) {
+      return;
+    }
+
+    const matched = this.localLabels().find((label) => (label.priceTagBarCode || '').trim().toLowerCase() === normalized);
+    if (!matched || matched.id === this.bindingLabelId()) {
+      return;
+    }
+
+    this.bindingLabelId.set(matched.id);
+    this.prefillBindingDraft();
+    void this.loadBindingHistoryForSelectedLabel();
   }
 
   protected async diagnoseLabel(label: LabelRecord): Promise<void> {
@@ -1567,6 +1677,20 @@ export class LabelsPageComponent implements OnInit {
       this.labels.set([]);
     } finally {
       this.loading.set(false);
+    }
+  }
+
+  private async loadArticles(empresaId: string | null): Promise<void> {
+    if (!empresaId) {
+      this.articles.set([]);
+      return;
+    }
+
+    try {
+      this.articles.set(await this.articleService.list(empresaId));
+    } catch (error) {
+      console.error('Unable to load articles', error);
+      this.articles.set([]);
     }
   }
 

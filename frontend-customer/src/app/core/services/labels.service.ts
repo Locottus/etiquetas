@@ -8,24 +8,59 @@ import { ZkongCredentialsService } from './zkong-credentials.service';
 export type LabelRecord = {
   id: string;
   empresaId: string | null;
+  empresaNombre?: string | null;
   tiendaId: string | null;
+  tiendaNombre?: string | null;
+  tiendaCodigo?: string | null;
+  articuloId?: string | null;
   syncStatus: 'pendiente' | 'sincronizado' | 'error' | 'desvinculada';
   productCode: string;
   productSku: string | null;
   itemTitle: string | null;
+  promotionText?: string | null;
   barCode: string | null;
+  originalPrice?: string | null;
+  price?: string | null;
+  unitName?: number | null;
+  attrCategory?: string | null;
+  attrName?: string | null;
+  custFeature1?: string | null;
+  custFeature2?: string | null;
   zkongStoreId: string | null;
   priceTagBarCode: string | null;
+  isLocal?: boolean;
+  source?: 'local' | 'zkong';
+  fechaSincronizacion?: string | null;
+  fechaCreacion?: string;
+  fechaActualizacion?: string;
   accessPointMac?: string | null;
+  accessPointName?: string | null;
+};
+
+export type LocalSyncFromZkongResult = {
+  empresaId: string;
+  tiendaId: string | null;
+  storesProcessed: number;
+  processed: number;
+  created: number;
+  updated: number;
+  skipped: number;
 };
 
 export type BindLabelPayload = {
-  labelId: string;
+  labelId?: string | null;
   storeId?: string | null;
+  productCode?: string | null;
   itemBarCode?: string | null;
   priceTagCode?: string | null;
   shelfNum?: string | null;
   apMac?: string | null;
+};
+
+export type UnbindLabelPayload = {
+  labelId?: string | null;
+  storeId?: string | null;
+  priceTagCodes?: string[];
 };
 
 @Injectable({ providedIn: 'root' })
@@ -43,6 +78,88 @@ export class LabelsService {
     );
 
     return response.data ?? [];
+  }
+
+  async syncLocalFromZkong(empresaId: string, tiendaId?: string | null): Promise<LocalSyncFromZkongResult> {
+    const response = await firstValueFrom(
+      this.http.post<{ success: boolean; data: LocalSyncFromZkongResult }>(`${API_BASE_URL}/labels/zkong/sync-local`, {
+        empresaId,
+        tiendaId: tiendaId || null
+      }).pipe(timeout(LabelsService.PROVIDER_TIMEOUT_MS))
+    );
+
+    return response.data;
+  }
+
+  async create(payload: Partial<LabelRecord>): Promise<LabelRecord> {
+    const response = await firstValueFrom(
+      this.http.post<{ success: boolean; data: LabelRecord }>(`${API_BASE_URL}/labels`, payload)
+    );
+
+    return response.data;
+  }
+
+  async update(id: string, payload: Partial<LabelRecord>): Promise<LabelRecord> {
+    const response = await firstValueFrom(
+      this.http.patch<{ success: boolean; data: LabelRecord }>(`${API_BASE_URL}/labels/${id}`, payload)
+    );
+
+    return response.data;
+  }
+
+  async remove(id: string): Promise<void> {
+    await firstValueFrom(
+      this.http.delete<{ success: boolean }>(`${API_BASE_URL}/labels/${id}`)
+    );
+  }
+
+  async importFromExcel(
+    rows: Array<Record<string, unknown>>,
+    fallbackCompanyId: string,
+    companyName: string,
+    stores: Array<{ id: string; empresaId: string | null; nombre: string; codigo?: string | null }> = []
+  ): Promise<LabelRecord[]> {
+    const companies = [{ id: fallbackCompanyId, nombre: companyName }];
+
+    const response = await firstValueFrom(
+      this.http.post<{ success: boolean; data: LabelRecord[] }>(`${API_BASE_URL}/labels/import`, {
+        rows,
+        companies,
+        fallbackCompanyId,
+        stores
+      })
+    );
+
+    return response.data ?? [];
+  }
+
+  async syncToZkong(label: LabelRecord): Promise<{ success: boolean; message?: string }> {
+    try {
+      const response = await firstValueFrom(
+        this.http.post<{
+          success: boolean;
+          data?: { warnings?: string[]; batchImport?: { message?: string } };
+          error?: { message?: string };
+          message?: string;
+        }>(
+          `${API_BASE_URL}/providers/zkong/sync-label`,
+          this.zkong.withCredentials({ label }),
+          { timeout: LabelsService.PROVIDER_TIMEOUT_MS }
+        ).pipe(timeout(LabelsService.PROVIDER_TIMEOUT_MS))
+      );
+
+      if (!response.success) {
+        return { success: false, message: this.extractMessage(response) || 'No se pudo sincronizar la etiqueta.' };
+      }
+
+      const warningMessage = response.data?.warnings?.length
+        ? response.data.warnings.join(' | ')
+        : response.data?.batchImport?.message;
+
+      return { success: true, message: warningMessage || 'Sincronizacion enviada a ZKONG.' };
+    } catch (error) {
+      return { success: false, message: this.extractMessage(error) || 'No se pudo sincronizar la etiqueta.' };
+    }
   }
 
   async bindLabel(payload: BindLabelPayload): Promise<{ success: boolean; message?: string }> {
@@ -67,6 +184,31 @@ export class LabelsService {
       return { success: true, message: response.data?.response?.message || 'Vinculacion enviada a ZKONG.' };
     } catch (error) {
       return { success: false, message: this.extractMessage(error) || 'No se pudo vincular la etiqueta.' };
+    }
+  }
+
+  async unbindLabel(payload: UnbindLabelPayload): Promise<{ success: boolean; message?: string }> {
+    try {
+      const response = await firstValueFrom(
+        this.http.post<{
+          success: boolean;
+          data?: { response?: { message?: string } };
+          error?: { message?: string };
+          message?: string;
+        }>(
+          `${API_BASE_URL}/providers/zkong/unbind-label`,
+          this.zkong.withCredentials(payload),
+          { timeout: LabelsService.PROVIDER_TIMEOUT_MS }
+        ).pipe(timeout(LabelsService.PROVIDER_TIMEOUT_MS))
+      );
+
+      if (!response.success) {
+        return { success: false, message: this.extractMessage(response) || 'No se pudo desvincular la etiqueta.' };
+      }
+
+      return { success: true, message: response.data?.response?.message || 'Desvinculacion enviada a ZKONG.' };
+    } catch (error) {
+      return { success: false, message: this.extractMessage(error) || 'No se pudo desvincular la etiqueta.' };
     }
   }
 

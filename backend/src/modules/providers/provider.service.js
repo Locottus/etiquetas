@@ -299,7 +299,7 @@ function buildOptionalBindingPayload(label = {}, defaultStoreId = null, options 
   const priceTagCode = asStringOrNull(
     label?.priceTagBarCode || null
   );
-  const itemBarCode = asStringOrNull(label?.barCode || label?.productSku || label?.productCode || null);
+  const itemBarCode = asStringOrNull(label?.productCode || label?.productSku || label?.barCode || null);
   const storeIdValue = label?.zkongStoreId || defaultStoreId;
   const numericStoreId = toNumericStringOrNull(storeIdValue);
   const normalizedApMac = normalizeApMac(options?.apMac || label?.apMac || null);
@@ -900,11 +900,14 @@ async function bindZkongItemPriceTag(credentials = {}, payload = {}, options = {
     requestUrl.searchParams.set('externalStoreId', String(options.externalStoreId));
   }
 
+  const apMac = normalizeApMac(payload?.apMac || null);
+
   const requestBody = {
     storeId: Number(storeId),
     itemBarCode,
     priceTagCode,
-    shelfNum: asStringOrNull(payload?.shelfNum) || ''
+    shelfNum: asStringOrNull(payload?.shelfNum) || '',
+    ...(apMac ? { apMac } : {})
   };
 
   const response = await executeZkongRequest(requestUrl.toString(), token, language, requestBody, fetcher, 'POST');
@@ -921,9 +924,9 @@ async function bindZkongLabel(credentials = {}, label = {}, payload = {}, option
   const itemBarCode = asStringOrNull(
     payload?.itemBarCode
     || payload?.productCode
-    || label?.barCode
-    || label?.productSku
     || label?.productCode
+    || label?.productSku
+    || label?.barCode
     || null
   );
 

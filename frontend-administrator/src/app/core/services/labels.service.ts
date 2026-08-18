@@ -103,8 +103,9 @@ export type LocalSyncFromZkongResult = {
 };
 
 export type BindLabelPayload = {
-  labelId: string;
+  labelId?: string | null;
   storeId?: string | null;
+  productCode?: string | null;
   itemBarCode?: string | null;
   priceTagCode?: string | null;
   shelfNum?: string | null;
@@ -112,7 +113,7 @@ export type BindLabelPayload = {
 };
 
 export type UnbindLabelPayload = {
-  labelId: string;
+  labelId?: string | null;
   storeId?: string | null;
   priceTagCodes?: string[];
 };
