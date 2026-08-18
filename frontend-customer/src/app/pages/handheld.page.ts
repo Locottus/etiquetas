@@ -1,8 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 
+import { ArticleRecord, ArticleService } from '../core/services/article.service';
 import { BarcodeScannerComponent } from '../shared/barcode-scanner.component';
 import { BarcodeScannerService } from '../core/services/barcode-scanner.service';
+import { AuthService } from '../core/services/auth.service';
+import { BindLabelPayload, LabelRecord, LabelsService } from '../core/services/labels.service';
 import { LocalizationService } from '../core/services/localization.service';
+import { ZkongCredentialsService } from '../core/services/zkong-credentials.service';
 import { HandheldCapture, HandheldCaptureTarget, normalizeCode } from '../core/models/handheld-capture.model';
 
 type HandheldState =
@@ -12,6 +16,26 @@ type HandheldState =
   | 'scanning-label'
   | 'label-captured'
   | 'ready-to-sync';
+
+type HandheldProvisionDiagnostics = {
+  scannedProductCode: string;
+  scannedLabelCode: string;
+  empresaId: string | null;
+  catalogProducts: number;
+  catalogLabels: number;
+  resolvedArticleId: string | null;
+  resolvedArticleCode: string | null;
+  resolvedArticleSku: string | null;
+  resolvedArticleBarCode: string | null;
+  resolvedLabelId: string | null;
+  resolvedProductCode: string | null;
+  resolvedStoreId: string | null;
+  resolvedItemBarCode: string | null;
+  resolvedPriceTagCode: string | null;
+  resolvedApMac: string | null;
+  result: 'pending' | 'success' | 'error';
+  message: string;
+};
 
 @Component({
   selector: 'app-handheld-page',
@@ -86,8 +110,56 @@ type HandheldState =
         {{ syncing() ? locale.t('handheldSyncing') : locale.t('handheldSync') }}
       </button>
 
+      <article class="catalog-state">
+        <div>
+          <strong>Catalogo local</strong>
+          <p>{{ productsCatalog().length }} productos | {{ labelsCatalog().length }} etiquetas</p>
+        </div>
+        <button type="button" class="ghost" [disabled]="syncing() || loadingCatalog()" (click)="reloadCatalog()">
+          {{ loadingCatalog() ? 'Cargando...' : 'Recargar catalogo' }}
+        </button>
+      </article>
+
       @if (feedback(); as message) {
         <p class="notice" role="status">{{ message }}</p>
+      }
+
+      @if (diagnostics(); as debug) {
+        <article class="diagnostics" aria-label="Diagnostico de provisioning handheld">
+          <div class="diagnostics-head">
+            <h3>Diagnostico de provisioning</h3>
+            <span class="badge" [class.badge-ok]="debug.result === 'success'" [class.badge-err]="debug.result === 'error'">
+              {{ debug.result === 'pending' ? 'Pendiente' : (debug.result === 'success' ? 'OK' : 'Error') }}
+            </span>
+          </div>
+
+          <dl>
+            <div><dt>Producto escaneado</dt><dd>{{ debug.scannedProductCode }}</dd></div>
+            <div><dt>Etiqueta escaneada</dt><dd>{{ debug.scannedLabelCode }}</dd></div>
+            <div><dt>Empresa</dt><dd>{{ debug.empresaId || '-' }}</dd></div>
+            <div><dt>Catalogo productos</dt><dd>{{ debug.catalogProducts }}</dd></div>
+            <div><dt>Catalogo etiquetas</dt><dd>{{ debug.catalogLabels }}</dd></div>
+            <div><dt>Articulo ID resuelto</dt><dd>{{ debug.resolvedArticleId || '-' }}</dd></div>
+            <div><dt>Articulo code</dt><dd>{{ debug.resolvedArticleCode || '-' }}</dd></div>
+            <div><dt>Articulo sku</dt><dd>{{ debug.resolvedArticleSku || '-' }}</dd></div>
+            <div><dt>Articulo barCode</dt><dd>{{ debug.resolvedArticleBarCode || '-' }}</dd></div>
+            <div><dt>Label ID resuelto</dt><dd>{{ debug.resolvedLabelId || '-' }}</dd></div>
+            <div><dt>Product code resuelto</dt><dd>{{ debug.resolvedProductCode || '-' }}</dd></div>
+            <div><dt>Store ID resuelto</dt><dd>{{ debug.resolvedStoreId || '-' }}</dd></div>
+            <div><dt>itemBarCode enviado</dt><dd>{{ debug.resolvedItemBarCode || '-' }}</dd></div>
+            <div><dt>priceTagCode enviado</dt><dd>{{ debug.resolvedPriceTagCode || '-' }}</dd></div>
+            <div><dt>apMac enviado</dt><dd>{{ debug.resolvedApMac || '-' }}</dd></div>
+          </dl>
+
+          <p class="diag-message">{{ debug.message }}</p>
+
+          <div class="diag-actions">
+            <button type="button" class="ghost" (click)="clearDiagnostics()">Limpiar diagnostico</button>
+            <button type="button" class="primary" [disabled]="!lastBindPayload() || syncing()" (click)="retryLastBind()">
+              Reintentar ultimo bind
+            </button>
+          </div>
+        </article>
       }
     </section>
 
@@ -155,21 +227,72 @@ type HandheldState =
       min-height: 60px;
     }
     .sync:disabled { background: #7d8b99; }
+    .catalog-state {
+      border: 1px solid #d8e4ee;
+      background: #ffffff;
+      border-radius: 12px;
+      padding: 0.65rem 0.8rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.6rem;
+      flex-wrap: wrap;
+    }
+    .catalog-state strong { color: #0f2238; font-size: 0.88rem; }
+    .catalog-state p { margin: 0.12rem 0 0; color: #536273; font-size: 0.8rem; }
     .notice { margin: 0; padding: 0.7rem 0.9rem; border-radius: 12px; background: #eef4f8; color: #334155; font-size: 0.9rem; }
+    .diagnostics {
+      display: grid;
+      gap: 0.6rem;
+      border: 1px dashed #adc5d6;
+      border-radius: 12px;
+      background: #f8fbfd;
+      padding: 0.8rem;
+    }
+    .diagnostics-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+    .diagnostics h3 { margin: 0; font-size: 0.95rem; color: #0f2238; }
+    .badge { border-radius: 999px; padding: 0.15rem 0.55rem; font-size: 0.76rem; background: #e2e8f0; color: #334155; }
+    .badge-ok { background: #d1fadf; color: #05603a; }
+    .badge-err { background: #fee4e2; color: #b42318; }
+    .diagnostics dl { margin: 0; display: grid; gap: 0.35rem; }
+    .diagnostics dl div { display: grid; grid-template-columns: minmax(140px, 45%) 1fr; gap: 0.45rem; }
+    .diagnostics dt { color: #536273; font-size: 0.8rem; }
+    .diagnostics dd { margin: 0; color: #0f2238; font-size: 0.83rem; word-break: break-word; }
+    .diag-message { margin: 0; color: #334155; font-size: 0.84rem; }
+    .diag-actions { display: flex; gap: 0.55rem; flex-wrap: wrap; }
+    .ghost {
+      border: 1px solid #cad8e1;
+      background: #ffffff;
+      color: #0f2238;
+      min-height: 44px;
+      padding: 0.45rem 0.8rem;
+      font-size: 0.9rem;
+    }
     @media (max-width: 480px) {
       h1 { font-size: 1.3rem; }
       .capture { padding: 0.85rem; }
+      .diagnostics dl div { grid-template-columns: 1fr; }
+      .diag-actions button { width: 100%; }
     }
   `
 })
 export class HandheldPageComponent {
   protected readonly locale = inject(LocalizationService);
   private readonly scanner = inject(BarcodeScannerService);
+  private readonly articleService = inject(ArticleService);
+  private readonly auth = inject(AuthService);
+  private readonly labels = inject(LabelsService);
+  private readonly zkong = inject(ZkongCredentialsService);
 
   protected readonly capture = signal<HandheldCapture>({ producto: null, etiqueta: null });
   protected readonly scanTarget = signal<HandheldCaptureTarget | null>(null);
   protected readonly syncing = signal(false);
   protected readonly feedback = signal<string | null>(null);
+  protected readonly diagnostics = signal<HandheldProvisionDiagnostics | null>(null);
+  protected readonly loadingCatalog = signal(false);
+  protected readonly productsCatalog = signal<ArticleRecord[]>([]);
+  protected readonly labelsCatalog = signal<LabelRecord[]>([]);
+  protected readonly lastBindPayload = signal<BindLabelPayload | null>(null);
 
   protected readonly cameraSupported = this.scanner.isSupported();
   protected readonly isScanning = computed(() => this.scanTarget() !== null);
@@ -189,6 +312,10 @@ export class HandheldPageComponent {
     if (current.producto !== null) return 'product-captured';
     return 'idle';
   });
+
+  constructor() {
+    void this.reloadCatalog();
+  }
 
   protected openScanner(target: HandheldCaptureTarget): void {
     if (this.isScanning()) {
@@ -223,12 +350,269 @@ export class HandheldPageComponent {
     this.capture.update((current) => ({ ...current, [target]: value }));
   }
 
-  protected sync(): void {
+  protected clearDiagnostics(): void {
+    this.diagnostics.set(null);
+    this.feedback.set(null);
+  }
+
+  protected async retryLastBind(): Promise<void> {
+    const payload = this.lastBindPayload();
+    if (!payload || this.syncing()) {
+      return;
+    }
+
+    this.syncing.set(true);
+    this.feedback.set('Reintentando bind con ultimo payload...');
+
+    try {
+      const bindResult = await this.labels.bindLabel(payload);
+      this.feedback.set(
+        bindResult.success
+          ? `Provision OK (reintento). ${bindResult.message || ''}`.trim()
+          : `Provision con error (reintento): ${bindResult.message || 'No se pudo completar el bind.'}`
+      );
+
+      this.diagnostics.update((current) =>
+        current
+          ? {
+            ...current,
+            result: bindResult.success ? 'success' : 'error',
+            message: bindResult.message || (bindResult.success ? 'Bind completado en reintento.' : 'Bind fallido en reintento.')
+          }
+          : current
+      );
+    } finally {
+      this.syncing.set(false);
+    }
+  }
+
+  protected async reloadCatalog(): Promise<void> {
+    const empresaId = this.auth.currentEmpresa()?.id ?? null;
+    if (!empresaId) {
+      return;
+    }
+
+    this.loadingCatalog.set(true);
+
+    try {
+      const [products, labels] = await Promise.all([
+        this.articleService.list(empresaId),
+        this.labels.list(empresaId)
+      ]);
+
+      this.productsCatalog.set(products.filter((product) => product.activo !== false));
+      this.labelsCatalog.set(labels);
+    } catch {
+      this.feedback.set('No se pudo precargar el catalogo local de productos y etiquetas.');
+    } finally {
+      this.loadingCatalog.set(false);
+    }
+  }
+
+  protected async sync(): Promise<void> {
     if (!this.canSync()) {
       return;
     }
 
-    // TODO: Integrar endpoint de sincronizacion con el backend.
-    this.feedback.set(this.locale.t('handheldSyncPending'));
+    await this.zkong.hydrateFromProviderSettings();
+
+    if (!this.zkong.isConfigured()) {
+      this.feedback.set(`${this.locale.t('zkongNotConfigured')}. ${this.locale.t('zkongGoToSettings')}.`);
+      return;
+    }
+
+    const currentCapture = this.capture();
+    const scannedProductCode = currentCapture.producto;
+    const scannedLabelCode = currentCapture.etiqueta;
+
+    if (!scannedProductCode || !scannedLabelCode) {
+      return;
+    }
+
+    const empresaId = this.auth.currentEmpresa()?.id ?? null;
+    const cachedProducts = this.productsCatalog();
+    const cachedLabels = this.labelsCatalog();
+    this.diagnostics.set({
+      scannedProductCode,
+      scannedLabelCode,
+      empresaId,
+      catalogProducts: cachedProducts.length,
+      catalogLabels: cachedLabels.length,
+      resolvedArticleId: null,
+      resolvedArticleCode: null,
+      resolvedArticleSku: null,
+      resolvedArticleBarCode: null,
+      resolvedLabelId: null,
+      resolvedProductCode: null,
+      resolvedStoreId: null,
+      resolvedItemBarCode: scannedProductCode,
+      resolvedPriceTagCode: scannedLabelCode,
+      resolvedApMac: null,
+      result: 'pending',
+      message: 'Pendiente de resolver etiqueta local para el producto escaneado.'
+    });
+
+    if (!empresaId) {
+      this.feedback.set(this.locale.t('noCompany'));
+      this.diagnostics.update((current) =>
+        current
+          ? { ...current, result: 'error', message: this.locale.t('noCompany') }
+          : current
+      );
+      return;
+    }
+
+    this.syncing.set(true);
+    this.feedback.set('Buscando producto para provisionar...');
+
+    try {
+      if (cachedProducts.length === 0 || cachedLabels.length === 0) {
+        await this.reloadCatalog();
+      }
+
+      const products = this.productsCatalog();
+      const labels = this.labelsCatalog();
+      const selectedArticle = this.findArticleByScan(products, scannedProductCode);
+
+      if (!selectedArticle) {
+        this.feedback.set(`No encontramos producto local para el codigo escaneado: ${scannedProductCode}.`);
+        this.diagnostics.update((current) =>
+          current
+            ? { ...current, result: 'error', message: `No se encontro producto local para ${scannedProductCode}.` }
+            : current
+        );
+        return;
+      }
+
+      const selectedLabel = this.findLabelForArticle(labels, selectedArticle, scannedProductCode);
+
+      if (!selectedLabel) {
+        this.feedback.set(`No encontramos etiqueta local para el producto ${selectedArticle.productCode}.`);
+        this.diagnostics.update((current) =>
+          current
+            ? {
+              ...current,
+              result: 'error',
+              resolvedArticleId: selectedArticle.id,
+              resolvedArticleCode: selectedArticle.productCode,
+              resolvedArticleSku: selectedArticle.productSku,
+              resolvedArticleBarCode: selectedArticle.barCode,
+              message: `No se encontro etiqueta local para producto ${selectedArticle.productCode}.`
+            }
+            : current
+        );
+        return;
+      }
+
+      const itemBarCode = selectedArticle.barCode || selectedArticle.productSku || selectedArticle.productCode || scannedProductCode;
+      const storeId = selectedLabel.zkongStoreId || selectedArticle.zkongStoreId || this.auth.currentEmpresa()?.zkongStoreId || this.zkong.credentials().storeId || null;
+      this.diagnostics.update((current) =>
+        current
+          ? {
+            ...current,
+            catalogProducts: products.length,
+            catalogLabels: labels.length,
+            resolvedArticleId: selectedArticle.id,
+            resolvedArticleCode: selectedArticle.productCode,
+            resolvedArticleSku: selectedArticle.productSku,
+            resolvedArticleBarCode: selectedArticle.barCode,
+            resolvedLabelId: selectedLabel.id,
+            resolvedProductCode: selectedLabel.productCode,
+            resolvedStoreId: storeId,
+            resolvedItemBarCode: itemBarCode,
+            resolvedPriceTagCode: scannedLabelCode,
+            resolvedApMac: selectedLabel.accessPointMac ?? null,
+            message: 'Producto y etiqueta locales encontrados. Preparando payload de bind.'
+          }
+          : current
+      );
+
+      if (!storeId) {
+        this.feedback.set('Falta Store ID para ejecutar el provisioning. Configura zkongStoreId en la empresa o en Settings.');
+        this.diagnostics.update((current) =>
+          current
+            ? {
+              ...current,
+              result: 'error',
+              message: 'No se pudo resolver Store ID para bind.'
+            }
+            : current
+        );
+        return;
+      }
+
+      this.feedback.set(`Provisionando producto ${selectedLabel.productCode} en etiqueta ${scannedLabelCode}...`);
+
+      const bindPayload: BindLabelPayload = {
+        labelId: selectedLabel.id,
+        storeId,
+        itemBarCode,
+        priceTagCode: scannedLabelCode,
+        shelfNum: null,
+        apMac: selectedLabel.accessPointMac ?? null
+      };
+
+      this.lastBindPayload.set(bindPayload);
+
+      const bindResult = await this.labels.bindLabel(bindPayload);
+
+      this.feedback.set(
+        bindResult.success
+          ? `Provision OK: producto ${selectedLabel.productCode} vinculado a etiqueta ${scannedLabelCode}. ${bindResult.message || ''}`.trim()
+          : `Provision con error: ${bindResult.message || 'No se pudo completar el bind.'}`
+      );
+      this.diagnostics.update((current) =>
+        current
+          ? {
+            ...current,
+            result: bindResult.success ? 'success' : 'error',
+            message: bindResult.message || (bindResult.success ? 'Bind completado.' : 'Bind fallido.')
+          }
+          : current
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'No se pudo completar la provision handheld.';
+      this.feedback.set(message);
+      this.diagnostics.update((current) =>
+        current
+          ? { ...current, result: 'error', message }
+          : current
+      );
+    } finally {
+      this.syncing.set(false);
+    }
   }
+
+  private findArticleByScan(products: ArticleRecord[], scannedCode: string): ArticleRecord | null {
+    const target = normalizeSearch(scannedCode);
+    if (!target) {
+      return null;
+    }
+
+    return products.find((product) => {
+      const candidates = [product.productCode, product.productSku, product.barCode];
+      return candidates.some((candidate) => normalizeSearch(candidate) === target);
+    }) ?? null;
+  }
+
+  private findLabelForArticle(labels: LabelRecord[], article: ArticleRecord, scannedCode: string): LabelRecord | null {
+    const byProductCode = labels.find((label) => normalizeSearch(label.productCode) === normalizeSearch(article.productCode));
+    if (byProductCode) {
+      return byProductCode;
+    }
+
+    const bySku = article.productSku
+      ? labels.find((label) => normalizeSearch(label.productSku) === normalizeSearch(article.productSku))
+      : null;
+
+    if (bySku) {
+      return bySku;
+    }
+
+    return this.labels.findByScannedProduct(labels, scannedCode);
+  }
+}
+
+function normalizeSearch(value: string | null | undefined): string {
+  return (value ?? '').trim().toLowerCase();
 }

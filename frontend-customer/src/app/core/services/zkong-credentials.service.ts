@@ -21,6 +21,15 @@ type ZkongAuthResponse = {
   error?: { code: string; message: string };
 };
 
+type ProviderSettingResponse = {
+  success: boolean;
+  data?: {
+    id: string;
+    name: string;
+    value: string | null;
+  };
+};
+
 function emptyCredentials(): ZkongCredentials {
   return { account: '', password: '', baseUrl: '', language: 'en', storeId: null, agencyId: null, merchantId: null };
 }
@@ -56,12 +65,26 @@ function readStorage(): ZkongCredentials | null {
 export class ZkongCredentialsService {
   private readonly http = inject(HttpClient);
   private readonly credentialsSignal = signal<ZkongCredentials>(readStorage() ?? emptyCredentials());
+  private hydratePromise: Promise<void> | null = null;
 
   readonly credentials = computed(() => this.credentialsSignal());
   readonly isConfigured = computed(() => {
     const current = this.credentialsSignal();
     return current.account.length > 0 && current.password.length > 0;
   });
+
+  async hydrateFromProviderSettings(force = false): Promise<void> {
+    if (!force && this.hydratePromise) {
+      return this.hydratePromise;
+    }
+
+    this.hydratePromise = this.loadProviderSettings(force)
+      .finally(() => {
+        this.hydratePromise = null;
+      });
+
+    return this.hydratePromise;
+  }
 
   save(credentials: Partial<ZkongCredentials>): void {
     const merged: ZkongCredentials = {
@@ -112,6 +135,8 @@ export class ZkongCredentialsService {
   }
 
   async testConnection(): Promise<{ success: boolean; message: string }> {
+    await this.hydrateFromProviderSettings();
+
     if (!this.isConfigured()) {
       return { success: false, message: 'ZKONG account and password are required.' };
     }
@@ -131,6 +156,62 @@ export class ZkongCredentialsService {
           : 'ZKONG connection failed.';
 
       return { success: false, message };
+    }
+  }
+
+  private async loadProviderSettings(force = false): Promise<void> {
+    const local = this.credentialsSignal();
+    const localReady = local.account.length > 0 && local.password.length > 0;
+
+    if (localReady && !force) {
+      return;
+    }
+
+    const [account, password, baseUrl, language] = await Promise.all([
+      this.loadProviderSettingValue('zkong.account'),
+      this.loadProviderSettingValue('zkong.password'),
+      this.loadProviderSettingValue('zkong.baseUrl'),
+      this.loadProviderSettingValue('zkong.language')
+    ]);
+
+    const merged: ZkongCredentials = {
+      account: account ?? local.account,
+      password: password ?? local.password,
+      baseUrl: baseUrl ?? local.baseUrl,
+      language: (language ?? local.language) || 'en',
+      storeId: local.storeId,
+      agencyId: local.agencyId,
+      merchantId: local.merchantId
+    };
+
+    const changed =
+      merged.account !== local.account ||
+      merged.password !== local.password ||
+      merged.baseUrl !== local.baseUrl ||
+      merged.language !== local.language;
+
+    if (!changed) {
+      return;
+    }
+
+    this.credentialsSignal.set(merged);
+
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+    } catch {
+      // Keep runtime credentials even if storage fails.
+    }
+  }
+
+  private async loadProviderSettingValue(name: string): Promise<string | null> {
+    try {
+      const response = await firstValueFrom(
+        this.http.get<ProviderSettingResponse>(`${API_BASE_URL}/provider-settings/${name}`)
+      );
+
+      return normalize(response.data?.value);
+    } catch {
+      return null;
     }
   }
 }
