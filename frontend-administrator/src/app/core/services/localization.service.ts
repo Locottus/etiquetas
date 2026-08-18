@@ -362,10 +362,25 @@ const translations = {
 } as const;
 
 type TranslationKey = keyof (typeof translations)['es'];
+const LANGUAGE_STORAGE_KEY = 'esl.language';
+
+function isLanguageCode(value: string | null): value is LanguageCode {
+  return value === 'en' || value === 'es' || value === 'fr' || value === 'pt';
+}
+
+function resolveInitialLanguage(): LanguageCode {
+  const storedLanguage = globalThis.localStorage?.getItem(LANGUAGE_STORAGE_KEY) ?? null;
+  if (isLanguageCode(storedLanguage)) {
+    return storedLanguage;
+  }
+
+  const browserLanguage = globalThis.navigator?.language?.slice(0, 2).toLowerCase() ?? '';
+  return isLanguageCode(browserLanguage) ? browserLanguage : 'es';
+}
 
 @Injectable({ providedIn: 'root' })
 export class LocalizationService {
-  private readonly currentLanguageSignal = signal<LanguageCode>('es');
+  private readonly currentLanguageSignal = signal<LanguageCode>(resolveInitialLanguage());
 
   readonly currentLanguage = computed(() => this.currentLanguageSignal());
   readonly availableLanguages = [
@@ -375,8 +390,17 @@ export class LocalizationService {
     { code: 'pt' as const, label: 'Portugues' }
   ];
 
+  constructor() {
+    document.documentElement.lang = this.currentLanguageSignal();
+  }
+
   setLanguage(language: LanguageCode): void {
+    if (this.currentLanguageSignal() === language) {
+      return;
+    }
+
     this.currentLanguageSignal.set(language);
+    globalThis.localStorage?.setItem(LANGUAGE_STORAGE_KEY, language);
     document.documentElement.lang = language;
   }
 

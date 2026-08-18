@@ -46,17 +46,20 @@
   <section class="auth-layout">
     <header class="topbar auth-topbar">
       <div>
-        <h2>{{ title() }}</h2>
-        <p>{{ locale.t('brandSubtitle') }}</p>
+        <h2>fast-price.com</h2>
+        <p>Electronic Shelf Label</p>
       </div>
-      <label class="language-switcher">
-        <span>{{ locale.t('languageLabel') }}</span>
-        <select #publicLanguage [value]="locale.currentLanguage()" (change)="changeLanguage(publicLanguage.value)">
-          @for (language of locale.availableLanguages; track language.code) {
-            <option [value]="language.code">{{ language.label }}</option>
-          }
-        </select>
-      </label>
+      <div class="topbar-actions">
+        <label class="language-switcher">
+          <span>{{ locale.t('languageLabel') }}</span>
+          <select #publicLanguage [value]="locale.currentLanguage()" (change)="changeLanguage(publicLanguage.value)">
+            @for (language of locale.availableLanguages; track language.code) {
+              <option [value]="language.code">{{ language.label }}</option>
+            }
+          </select>
+        </label>
+        <a class="login-link" routerLink="/login">{{ locale.t('login') }}</a>
+      </div>
     </header>
 
     <main class="view-card auth-card">

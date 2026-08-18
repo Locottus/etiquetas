@@ -10,9 +10,10 @@ import { AuditPageComponent } from './pages/audit.page';
 import { SettingsPageComponent } from './pages/settings.page';
 import { LoginPageComponent } from './pages/login.page';
 import { NotFoundPageComponent } from './pages/not-found.page';
+import { WelcomePageComponent } from './pages/welcome.page';
 
 export const routes: Routes = [
-  { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
+  { path: '', component: WelcomePageComponent },
   { path: 'login', component: LoginPageComponent },
   { path: 'dashboard', component: DashboardPageComponent, canActivate: [authGuard] },
   { path: 'labels', component: LabelsPageComponent, canActivate: [authGuard] },

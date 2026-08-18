@@ -182,8 +182,7 @@
   max-width: 1100px;
   width: 100%;
   margin: 0 auto;
-  display: grid;
-  place-items: center;
+  padding: 1.4rem;
 }
 
 .view-card {
@@ -230,6 +229,10 @@
   .topbar-actions,
   .language-switcher {
     width: 100%;
+  }
+
+  .topbar-actions {
+    justify-content: flex-start;
   }
 
   .language-switcher select,

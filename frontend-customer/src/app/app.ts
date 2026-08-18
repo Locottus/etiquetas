@@ -1,4 +1,4 @@
-﻿import { Component, computed, inject, signal } from '@angular/core';
+﻿import { Component, computed, inject } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 
 import { AuthService } from './core/services/auth.service';
@@ -15,7 +15,6 @@ export class App {
   private readonly router = inject(Router);
   protected readonly locale = inject(LocalizationService);
 
-  protected readonly title = signal('Buenvenido');
   protected readonly isAuthenticated = this.authService.isAuthenticated;
   protected readonly nav = computed(() => [
     { label: this.locale.t('navDashboard'), path: '/dashboard' },
