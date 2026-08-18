@@ -21,6 +21,11 @@ export const routes: Routes = [
   { path: 'users', component: UsersPageComponent, canActivate: [authGuard] },
   { path: 'files', component: FilesPageComponent, canActivate: [authGuard] },
   { path: 'audit', component: AuditPageComponent, canActivate: [authGuard] },
+  {
+    path: 'handheld',
+    loadComponent: () => import('./pages/handheld.page').then((m) => m.HandheldPageComponent),
+    canActivate: [authGuard]
+  },
   { path: 'settings', component: SettingsPageComponent, canActivate: [authGuard] },
   { path: '**', component: NotFoundPageComponent }
 ];
