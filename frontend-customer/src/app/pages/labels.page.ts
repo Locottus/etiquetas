@@ -210,7 +210,7 @@ type ImportDraftRow = {
           <div class="binding-card">
             <div class="section-header compact">
               <div>
-                <strong>Vinculacion fisica ESL (ZKONG API 4.1 / 4.3)</strong>
+                <strong>Vinculacion fisica ESL </strong>
                 <p class="helper">Store + Product ID + ESL barcode. Bind usa <code>/zk/bind/bindItemPriceTag/1</code> y Unbind usa <code>/zk/bind/batchUnbind</code>.</p>
               </div>
             </div>
