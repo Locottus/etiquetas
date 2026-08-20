@@ -1,4 +1,4 @@
-﻿import { Component, computed, inject } from '@angular/core';
+﻿import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 
 import { AuthService } from './core/services/auth.service';
@@ -16,6 +16,7 @@ export class App {
   protected readonly locale = inject(LocalizationService);
 
   protected readonly isAuthenticated = this.authService.isAuthenticated;
+  protected readonly mobileMenuOpen = signal(false);
   protected readonly nav = computed(() => [
     { label: this.locale.t('navDashboard'), path: '/dashboard' },
     { label: this.locale.t('navLabels'), path: '/labels' },
@@ -23,7 +24,16 @@ export class App {
     { label: this.locale.t('navHandheld'), path: '/handheld' }
   ]);
 
+  protected toggleMobileMenu(): void {
+    this.mobileMenuOpen.update((current) => !current);
+  }
+
+  protected closeMobileMenu(): void {
+    this.mobileMenuOpen.set(false);
+  }
+
   protected logout(): void {
+    this.closeMobileMenu();
     this.authService.logout();
     void this.router.navigate(['/login']);
   }

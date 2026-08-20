@@ -163,26 +163,28 @@ type ImportDraftRow = {
                   <span>{{ importSummary() }}</span>
                 </div>
               </div>
-              <table class="preview-table">
-                <thead>
-                  <tr>
-                    <th>Product Code</th>
-                    <th>Item Title</th>
-                    <th>Price</th>
-                    <th>Sync Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (row of importPreview(); track row.productCode + row.productSku) {
+              <div class="table-scroll">
+                <table class="preview-table">
+                  <thead>
                     <tr>
-                      <td>{{ row.productCode }}</td>
-                      <td>{{ row.itemTitle || '-' }}</td>
-                      <td>{{ row.price || '-' }}</td>
-                      <td>{{ row.syncStatus || 'pendiente' }}</td>
+                      <th>Product Code</th>
+                      <th>Item Title</th>
+                      <th>Price</th>
+                      <th>Sync Status</th>
                     </tr>
-                  }
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    @for (row of importPreview(); track row.productCode + row.productSku) {
+                      <tr>
+                        <td>{{ row.productCode }}</td>
+                        <td>{{ row.itemTitle || '-' }}</td>
+                        <td>{{ row.price || '-' }}</td>
+                        <td>{{ row.syncStatus || 'pendiente' }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
             </div>
           }
         </div>
@@ -196,35 +198,37 @@ type ImportDraftRow = {
             <div class="toolbar">
               <input [ngModel]="searchText()" (ngModelChange)="searchText.set($event || '')" placeholder="Buscar codigo, SKU o nombre" />
             </div>
-            <table>
-              <thead>
-                <tr>
-                  <th>Product Code</th>
-                  <th>SKU</th>
-                  <th>Item Title</th>
-                  <th>Price</th>
-                  <th>Sync</th>
-                  <th>Activo</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (article of filteredArticles(); track article.id) {
+            <div class="table-scroll">
+              <table>
+                <thead>
                   <tr>
-                    <td>{{ article.productCode }}</td>
-                    <td>{{ article.productSku || '-' }}</td>
-                    <td>{{ article.itemTitle || '-' }}</td>
-                    <td>{{ article.price || '-' }}</td>
-                    <td><span class="badge" [class.ok]="article.syncStatus === 'sincronizado'">{{ article.syncStatus || 'pendiente' }}</span></td>
-                    <td>{{ article.activo ? 'Si' : 'No' }}</td>
-                    <td>
-                      <button type="button" class="secondary small" (click)="edit(article)">Editar</button>
-                      <button type="button" class="danger small" (click)="deactivate(article)">Baja</button>
-                    </td>
+                    <th>Product Code</th>
+                    <th>SKU</th>
+                    <th>Item Title</th>
+                    <th>Price</th>
+                    <th>Sync</th>
+                    <th>Activo</th>
+                    <th></th>
                   </tr>
-                }
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  @for (article of filteredArticles(); track article.id) {
+                    <tr>
+                      <td>{{ article.productCode }}</td>
+                      <td>{{ article.productSku || '-' }}</td>
+                      <td>{{ article.itemTitle || '-' }}</td>
+                      <td>{{ article.price || '-' }}</td>
+                      <td><span class="badge" [class.ok]="article.syncStatus === 'sincronizado'">{{ article.syncStatus || 'pendiente' }}</span></td>
+                      <td>{{ article.activo ? 'Si' : 'No' }}</td>
+                      <td>
+                        <button type="button" class="secondary small" (click)="edit(article)">Editar</button>
+                        <button type="button" class="danger small" (click)="deactivate(article)">Baja</button>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
           }
         </div>
       }
@@ -265,10 +269,14 @@ th, td { padding: 0.65rem 0.45rem; border-bottom: 1px solid #e8edf2; text-align:
 .preview-card { margin-top: 0.75rem; padding: 0.75rem; border: 1px solid #e8edf2; border-radius: 10px; background: #f9fbfd; }
 .preview-header { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.5rem; color: #23313f; }
 .preview-header span { display: block; color: #536273; font-size: 0.92rem; }
+.table-scroll { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .preview-table { width: 100%; border-collapse: collapse; }
 .preview-table th, .preview-table td { padding: 0.55rem 0.4rem; border-bottom: 1px solid #e8edf2; text-align: left; }
 @media (max-width: 900px) {
   .hero { flex-direction: column; align-items: flex-start; }
+  .preview-table, table { min-width: 700px; }
+  .actions button { width: 100%; }
+  .import-actions { justify-content: stretch; }
 }`
 })
 export class ProductsPageComponent implements OnInit {

@@ -2,18 +2,23 @@
 
 @if (isAuthenticated()) {
   <div class="layout">
-    <aside class="sidebar">
+    @if (mobileMenuOpen()) {
+      <button type="button" class="mobile-backdrop" (click)="closeMobileMenu()" aria-label="Cerrar menu"></button>
+    }
+
+    <aside class="sidebar" [class.sidebar-open]="mobileMenuOpen()">
       <div class="brand">
         <div class="brand-chip">ESL</div>
         <div>
           <h1>{{ locale.t('brandTitle') }}</h1>
           <p>{{ locale.t('brandSubtitle') }}</p>
         </div>
+        <button type="button" class="mobile-close" (click)="closeMobileMenu()" aria-label="Cerrar menu">Cerrar</button>
       </div>
 
       <nav class="menu" [attr.aria-label]="locale.t('primaryNavigation')">
         @for (item of nav(); track item.path) {
-          <a [routerLink]="item.path" routerLinkActive="active">{{ item.label }}</a>
+          <a [routerLink]="item.path" routerLinkActive="active" (click)="closeMobileMenu()">{{ item.label }}</a>
         }
       </nav>
     </aside>
@@ -21,6 +26,7 @@
     <section class="content">
       <header class="topbar">
         <div>
+          <button type="button" class="mobile-menu-trigger" (click)="toggleMobileMenu()" aria-label="Abrir menu">Menu</button>
           <h2>{{ locale.t('topbarTitle') }}</h2>
           <p>{{ locale.t('topbarSubtitle') }}</p>
         </div>

@@ -182,26 +182,28 @@ type ImportDraftRow = {
                   </button>
                 </div>
               </div>
-              <table class="preview-table">
-                <thead>
-                  <tr>
-                    <th>Product Code</th>
-                    <th>Item Title</th>
-                    <th>Price</th>
-                    <th>Sync Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (row of importPreview(); track row.productCode + row.productSku) {
+              <div class="table-scroll">
+                <table class="preview-table">
+                  <thead>
                     <tr>
-                      <td>{{ row.productCode }}</td>
-                      <td>{{ row.itemTitle || '-' }}</td>
-                      <td>{{ row.price || '-' }}</td>
-                      <td>{{ row.syncStatus || 'pendiente' }}</td>
+                      <th>Product Code</th>
+                      <th>Item Title</th>
+                      <th>Price</th>
+                      <th>Sync Status</th>
                     </tr>
-                  }
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    @for (row of importPreview(); track row.productCode + row.productSku) {
+                      <tr>
+                        <td>{{ row.productCode }}</td>
+                        <td>{{ row.itemTitle || '-' }}</td>
+                        <td>{{ row.price || '-' }}</td>
+                        <td>{{ row.syncStatus || 'pendiente' }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
             </div>
           }
         </div>
@@ -291,42 +293,44 @@ type ImportDraftRow = {
               </label>
             </div>
 
-            <table>
-              <thead>
-                <tr>
-                  <th>Product Code</th>
-                  <th>Item Title</th>
-                  <th>Price</th>
-                  <th>Sync Status</th>
-                  <th>Tienda</th>
-                  <th>Acciones</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (label of filteredLabels(); track label.id) {
+            <div class="table-scroll">
+              <table>
+                <thead>
                   <tr>
-                    <td>{{ label.productCode }}</td>
-                    <td>{{ label.itemTitle || '-' }}</td>
-                    <td>{{ label.price || '-' }}</td>
-                    <td>{{ label.syncStatus || 'pendiente' }}</td>
-                    <td>{{ label.tiendaNombre || 'Sin tienda' }}</td>
-                    <td>
-                      <div class="row-actions">
-                        <button type="button" class="secondary small" (click)="editLabel(label)">Editar</button>
-                        <button type="button" class="secondary small" (click)="syncLabel(label)">Sincronizar</button>
-                        <button type="button" class="secondary small" (click)="prepareBindingFromRow(label)">Preparar bind</button>
-                        <button type="button" class="danger small" [disabled]="deletingId() === label.id" (click)="deleteLabel(label)">
-                          {{ deletingId() === label.id ? 'Eliminando...' : 'Baja' }}
-                        </button>
-                      </div>
-                      @if (syncDetails()[label.id]) {
-                        <p class="helper row-message">{{ syncDetails()[label.id] }}</p>
-                      }
-                    </td>
+                    <th>Product Code</th>
+                    <th>Item Title</th>
+                    <th>Price</th>
+                    <th>Sync Status</th>
+                    <th>Tienda</th>
+                    <th>Acciones</th>
                   </tr>
-                }
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  @for (label of filteredLabels(); track label.id) {
+                    <tr>
+                      <td>{{ label.productCode }}</td>
+                      <td>{{ label.itemTitle || '-' }}</td>
+                      <td>{{ label.price || '-' }}</td>
+                      <td>{{ label.syncStatus || 'pendiente' }}</td>
+                      <td>{{ label.tiendaNombre || 'Sin tienda' }}</td>
+                      <td>
+                        <div class="row-actions">
+                          <button type="button" class="secondary small" (click)="editLabel(label)">Editar</button>
+                          <button type="button" class="secondary small" (click)="syncLabel(label)">Sincronizar</button>
+                          <button type="button" class="secondary small" (click)="prepareBindingFromRow(label)">Preparar bind</button>
+                          <button type="button" class="danger small" [disabled]="deletingId() === label.id" (click)="deleteLabel(label)">
+                            {{ deletingId() === label.id ? 'Eliminando...' : 'Baja' }}
+                          </button>
+                        </div>
+                        @if (syncDetails()[label.id]) {
+                          <p class="helper row-message">{{ syncDetails()[label.id] }}</p>
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
           }
         </div>
       }
@@ -360,6 +364,7 @@ button:disabled { opacity: 0.7; cursor: not-allowed; }
 .preview-card { margin-top: 0.75rem; padding: 0.75rem; border: 1px solid #e8edf2; border-radius: 10px; background: #f9fbfd; }
 .preview-header { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.5rem; color: #23313f; }
 .preview-header span { display: block; color: #536273; font-size: 0.92rem; }
+.table-scroll { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .preview-table, table { width: 100%; border-collapse: collapse; }
 .preview-table th, .preview-table td, th, td { padding: 0.65rem 0.45rem; border-bottom: 1px solid #e8edf2; text-align: left; }
 .filter-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.65rem; align-items: end; margin-bottom: 0.85rem; }
@@ -371,6 +376,9 @@ button:disabled { opacity: 0.7; cursor: not-allowed; }
 .row-message { margin-top: 0.35rem; max-width: 44ch; }
 @media (max-width: 900px) {
   .hero { flex-direction: column; align-items: flex-start; }
+  .preview-table, table { min-width: 680px; }
+  .actions button { width: 100%; }
+  .preview-header .actions { width: 100%; }
 }`
 })
 export class LabelsPageComponent implements OnInit {
