@@ -155,6 +155,66 @@ function toNumericText(value) {
   return text && /^\d+$/.test(text) ? text : null;
 }
 
+function normalizeComparableText(value) {
+  if (value === null || value === undefined) {
+    return null;
+  }
+
+  const text = String(value).trim();
+  return text.length > 0 ? text : null;
+}
+
+function hasArticuloDifferences(existing = {}, normalized = {}, context = {}) {
+  const expected = {
+    productCode: normalizeComparableText(normalized.productCode),
+    productSku: normalizeComparableText(normalized.productSku),
+    itemTitle: normalizeComparableText(normalized.itemTitle),
+    promotionText: normalizeComparableText(normalized.promotionText),
+    barCode: normalizeComparableText(normalized.barCode),
+    originalPrice: normalizeComparableText(normalized.originalPrice),
+    price: normalizeComparableText(normalized.price),
+    unitName: normalized.unitName !== null && normalized.unitName !== undefined && normalized.unitName !== '' ? Number(normalized.unitName) : null,
+    attrCategory: normalizeComparableText(normalized.attrCategory),
+    attrName: normalizeComparableText(normalized.attrName),
+    custFeature1: normalizeComparableText(normalized.custFeature1),
+    custFeature2: normalizeComparableText(normalized.custFeature2),
+    zkongStoreId: normalizeComparableText(normalized.zkongStoreId || context.zkongStoreId),
+    priceTagBarCode: normalizeComparableText(normalized.priceTagBarCode),
+    zkongTemplateId: normalized.zkongTemplateId !== null && normalized.zkongTemplateId !== undefined && normalized.zkongTemplateId !== ''
+      ? Number(normalized.zkongTemplateId)
+      : null,
+    zkongTemplateName: normalizeComparableText(normalized.zkongTemplateName),
+    syncStatus: 'sincronizado',
+    activo: true
+  };
+
+  const current = {
+    productCode: normalizeComparableText(existing.productCode),
+    productSku: normalizeComparableText(existing.productSku),
+    itemTitle: normalizeComparableText(existing.itemTitle),
+    promotionText: normalizeComparableText(existing.promotionText),
+    barCode: normalizeComparableText(existing.barCode),
+    originalPrice: normalizeComparableText(existing.originalPrice),
+    price: normalizeComparableText(existing.price),
+    unitName: existing.unitName !== null && existing.unitName !== undefined && existing.unitName !== '' ? Number(existing.unitName) : null,
+    attrCategory: normalizeComparableText(existing.attrCategory),
+    attrName: normalizeComparableText(existing.attrName),
+    custFeature1: normalizeComparableText(existing.custFeature1),
+    custFeature2: normalizeComparableText(existing.custFeature2),
+    zkongStoreId: normalizeComparableText(existing.zkongStoreId),
+    priceTagBarCode: normalizeComparableText(existing.priceTagBarCode),
+    zkongTemplateId: existing.zkongTemplateId !== null && existing.zkongTemplateId !== undefined && existing.zkongTemplateId !== ''
+      ? Number(existing.zkongTemplateId)
+      : null,
+    zkongTemplateName: normalizeComparableText(existing.zkongTemplateName),
+    syncStatus: normalizeComparableText(existing.syncStatus) || 'pendiente',
+    activo: existing.activo !== false
+  };
+
+  const fields = Object.keys(expected);
+  return fields.some((field) => expected[field] !== current[field]);
+}
+
 function buildItemFromZkong(item = {}, context = {}) {
   const productCode = toNullableString(item.productCode || item.barCode || item.productSku);
   if (!productCode) {
@@ -260,7 +320,15 @@ async function syncArticulosFromZkongToLocal(options = {}) {
   }
 
   const stores = await resolveZkongStoresByEmpresa(empresaId, tiendaId);
+  const localItems = await listArticulos(empresaId);
   const synced = [];
+  const remoteKeys = new Set();
+  const scopedStoreIds = new Set(stores.map((store) => String(store.zkongStoreId)));
+  const byProductCode = new Map(localItems.map((item) => [item.productCode, item]));
+  let created = 0;
+  let updated = 0;
+  let unchanged = 0;
+  let deactivated = 0;
   let skipped = 0;
 
   for (const store of stores) {
@@ -283,13 +351,50 @@ async function syncArticulosFromZkongToLocal(options = {}) {
         continue;
       }
 
+      remoteKeys.add(normalized.productCode);
+
+      const existing = byProductCode.get(normalized.productCode) || null;
+      if (existing && !hasArticuloDifferences(existing, normalized, { zkongStoreId: store.zkongStoreId })) {
+        unchanged += 1;
+        synced.push(existing);
+        continue;
+      }
+
       const saved = await upsertArticuloByEmpresaAndProductCode(normalized);
       if (!saved) {
         skipped += 1;
         continue;
       }
 
-      synced.push(mapArticulo(saved));
+      const mapped = mapArticulo(saved);
+      synced.push(mapped);
+      byProductCode.set(mapped.productCode, mapped);
+      if (existing) {
+        updated += 1;
+      } else {
+        created += 1;
+      }
+    }
+  }
+
+  const scopedLocals = localItems.filter((item) => scopedStoreIds.has(String(item.zkongStoreId || '')));
+  for (const local of scopedLocals) {
+    if (remoteKeys.has(local.productCode)) {
+      continue;
+    }
+
+    if (local.syncStatus === 'desvinculada' || local.activo === false) {
+      continue;
+    }
+
+    const deactivatedRow = await updateArticuloRecord(local.id, {
+      syncStatus: 'desvinculada',
+      activo: false,
+      fechaSincronizacion: null
+    });
+
+    if (deactivatedRow) {
+      deactivated += 1;
     }
   }
 
@@ -297,8 +402,13 @@ async function syncArticulosFromZkongToLocal(options = {}) {
     empresaId,
     tiendaId,
     storesProcessed: stores.length,
-    processed: synced.length + skipped,
-    createdOrUpdated: synced.length,
+    processed: synced.length + skipped + deactivated,
+    remoteProcessed: synced.length + skipped,
+    created,
+    updated,
+    unchanged,
+    deactivated,
+    createdOrUpdated: created + updated,
     skipped,
     items: synced
   };

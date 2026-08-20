@@ -492,7 +492,9 @@ export class ProductsPageComponent implements OnInit {
     this.statusMessage.set('Sincronizando items desde ZKONG...');
     try {
       const result = await this.articleService.syncLocalFromZkong(empresaId, this.selectedStoreId());
-      this.statusMessage.set(`Sync OK: procesados ${result.processed}, creados/actualizados ${result.createdOrUpdated}, omitidos ${result.skipped}.`);
+      this.statusMessage.set(
+        `Sync OK: remotos procesados ${result.remoteProcessed ?? (result.created + result.updated + (result.unchanged ?? 0) + result.skipped)}, creados ${result.created}, actualizados ${result.updated}, sin cambios ${result.unchanged ?? 0}, desactivados localmente ${result.deactivated ?? 0}, omitidos ${result.skipped}.`
+      );
       await this.loadArticles(empresaId);
     } catch {
       this.statusMessage.set('No se pudo sincronizar items desde ZKONG. Revisa credenciales/configuracion.');

@@ -72,10 +72,28 @@ export class ArticleService {
     return response.data ?? [];
   }
 
-  async syncLocalFromZkong(empresaId: string, tiendaId?: string | null): Promise<{ processed: number; createdOrUpdated: number; skipped: number }> {
+  async syncLocalFromZkong(empresaId: string, tiendaId?: string | null): Promise<{
+    processed: number;
+    remoteProcessed?: number;
+    created: number;
+    updated: number;
+    unchanged?: number;
+    deactivated?: number;
+    createdOrUpdated: number;
+    skipped: number;
+  }> {
     const token = this.authService.getToken();
     const response = await firstValueFrom(
-      this.http.post<{ success: boolean; data: { processed: number; createdOrUpdated: number; skipped: number } }>(`${API_BASE_URL}/articles/zkong/sync-local`, {
+      this.http.post<{ success: boolean; data: {
+        processed: number;
+        remoteProcessed?: number;
+        created: number;
+        updated: number;
+        unchanged?: number;
+        deactivated?: number;
+        createdOrUpdated: number;
+        skipped: number;
+      } }>(`${API_BASE_URL}/articles/zkong/sync-local`, {
         empresaId,
         tiendaId: tiendaId ?? null
       }, {
