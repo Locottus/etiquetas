@@ -97,8 +97,11 @@ export type LocalSyncFromZkongResult = {
   tiendaId: string | null;
   storesProcessed: number;
   processed: number;
+  remoteProcessed?: number;
   created: number;
   updated: number;
+  unchanged?: number;
+  deactivated?: number;
   skipped: number;
 };
 
@@ -248,12 +251,19 @@ export class LabelsService {
     rows: Array<Record<string, unknown>>,
     companies: Array<{ id: string; nombre: string }>,
     fallbackCompanyId?: string | null,
-    stores: Array<{ id: string; empresaId: string | null; nombre: string; codigo?: string | null }> = []
+    stores: Array<{ id: string; empresaId: string | null; nombre: string; codigo?: string | null }> = [],
+    syncToZkong = true
   ): Promise<LabelRecord[]> {
     const token = this.authService.getToken();
 
     const response = await firstValueFrom(
-      this.http.post<{ success: boolean; data: LabelRecord[] }>(`${API_BASE_URL}/labels/import`, { rows, companies, fallbackCompanyId, stores }, {
+      this.http.post<{ success: boolean; data: LabelRecord[] }>(`${API_BASE_URL}/labels/import`, {
+        rows,
+        companies,
+        fallbackCompanyId,
+        stores,
+        syncToZkong
+      }, {
         headers: token ? { Authorization: `Bearer ${token}` } : undefined
       })
     );

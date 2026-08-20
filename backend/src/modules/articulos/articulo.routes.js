@@ -214,7 +214,7 @@ articuloRouter.post('/import', authenticateJwt, requireAdmin, async (req, res) =
   }
 
   try {
-    const shouldSync = Boolean(parsed.data.syncToZkong);
+    const shouldSync = parsed.data.syncToZkong !== false;
     const credentials = shouldSync
       ? await resolveZkongCredentials(parsed.data.credentials || {})
       : {};
@@ -270,8 +270,50 @@ articuloRouter.post('/', authenticateJwt, requireAdmin, async (req, res, next) =
   }
 
   try {
-    const data = await createArticulo(parsed.data);
-    return res.status(201).json({ success: true, data, requestId: req.requestId });
+    const created = await createArticulo(parsed.data);
+
+    let data = created;
+    let sync = {
+      attempted: false,
+      success: false,
+      message: null,
+      errorCode: null
+    };
+
+    try {
+      const credentials = await resolveZkongCredentials({});
+      sync.attempted = true;
+
+      await syncLabelToZkong(
+        created,
+        credentials,
+        null,
+        async (innerCredentials) => authenticateZkongProvider(innerCredentials)
+      );
+
+      const synced = await updateArticulo(created.id, {
+        syncStatus: 'sincronizado',
+        fechaSincronizacion: new Date().toISOString()
+      });
+
+      data = synced || created;
+      sync.success = true;
+      sync.message = 'Item synced to ZKONG after local creation.';
+    } catch (syncError) {
+      sync.attempted = true;
+      sync.success = false;
+      sync.errorCode = syncError?.code || 'ARTICLE_SYNC_FAILED';
+      sync.message = syncError?.message || 'Local item was created but sync to ZKONG failed.';
+
+      const failedSync = await updateArticulo(created.id, {
+        syncStatus: 'error',
+        fechaSincronizacion: null
+      });
+
+      data = failedSync || created;
+    }
+
+    return res.status(201).json({ success: true, data, sync, requestId: req.requestId });
   } catch (error) {
     return res.status(400).json({
       success: false,
@@ -292,8 +334,8 @@ articuloRouter.patch('/:id', authenticateJwt, requireAdmin, async (req, res, nex
   }
 
   try {
-    const data = await updateArticulo(req.params.id, parsed.data);
-    if (!data) {
+    const updated = await updateArticulo(req.params.id, parsed.data);
+    if (!updated) {
       return res.status(404).json({
         success: false,
         error: { code: 'ARTICLE_NOT_FOUND', message: 'Article not found' },
@@ -301,7 +343,48 @@ articuloRouter.patch('/:id', authenticateJwt, requireAdmin, async (req, res, nex
       });
     }
 
-    return res.json({ success: true, data, requestId: req.requestId });
+    let data = updated;
+    let sync = {
+      attempted: false,
+      success: false,
+      message: null,
+      errorCode: null
+    };
+
+    try {
+      const credentials = await resolveZkongCredentials({});
+      sync.attempted = true;
+
+      await syncLabelToZkong(
+        updated,
+        credentials,
+        null,
+        async (innerCredentials) => authenticateZkongProvider(innerCredentials)
+      );
+
+      const synced = await updateArticulo(updated.id, {
+        syncStatus: 'sincronizado',
+        fechaSincronizacion: new Date().toISOString()
+      });
+
+      data = synced || updated;
+      sync.success = true;
+      sync.message = 'Item synced to ZKONG after local update.';
+    } catch (syncError) {
+      sync.attempted = true;
+      sync.success = false;
+      sync.errorCode = syncError?.code || 'ARTICLE_SYNC_FAILED';
+      sync.message = syncError?.message || 'Local item was updated but sync to ZKONG failed.';
+
+      const failedSync = await updateArticulo(updated.id, {
+        syncStatus: 'error',
+        fechaSincronizacion: null
+      });
+
+      data = failedSync || updated;
+    }
+
+    return res.json({ success: true, data, sync, requestId: req.requestId });
   } catch (error) {
     return res.status(400).json({
       success: false,

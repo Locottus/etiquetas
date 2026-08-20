@@ -307,7 +307,7 @@ type ImportDraftRow = {
 
             <div class="form-row">
               <label>
-                Etiqueta local (opcional para trazabilidad)
+                Etiqueta local
                 <select [ngModel]="bindingLabelId()" (ngModelChange)="onBindingLabelChange($event)">
                   <option [ngValue]="null">Selecciona etiqueta...</option>
                   @for (label of localLabels(); track label.id) {
@@ -1768,7 +1768,9 @@ export class LabelsPageComponent implements OnInit {
     try {
       const tiendaId = this.form.tiendaId || null;
       const result = await this.labelsService.syncLocalFromZkong(empresaId, tiendaId);
-      this.bulkSyncStatus.set(`Sincronizacion local OK: procesadas ${result.processed}, creadas ${result.created}, actualizadas ${result.updated}, omitidas ${result.skipped}.`);
+      this.bulkSyncStatus.set(
+        `Sincronizacion local OK: remotas procesadas ${result.remoteProcessed ?? (result.created + result.updated + (result.unchanged ?? 0) + result.skipped)}, creadas ${result.created}, actualizadas ${result.updated}, sin cambios ${result.unchanged ?? 0}, desvinculadas localmente ${result.deactivated ?? 0}, omitidas ${result.skipped}.`
+      );
       await this.loadLabels(empresaId);
     } catch (error) {
       console.error('Unable to sync local labels from ZKONG', error);

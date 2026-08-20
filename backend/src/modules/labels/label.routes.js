@@ -3,7 +3,7 @@ const z = require('zod');
 const { authenticateJwt } = require('../../middlewares/auth.middleware');
 const { requireAdmin } = require('../../middlewares/authorization.middleware');
 const { getSetting } = require('../providers/provider-setting.service');
-const { authenticateZkongProvider } = require('../providers/provider.service');
+const { authenticateZkongProvider, syncLabelToZkong } = require('../providers/provider.service');
 const { listLabels, getLabel, createLabel, updateLabel, deleteLabel, getLabelsByCodes, listLabelsFromZkong, syncLabelsFromZkongToLocal } = require('./label.service');
 const { importLabelsFromRows } = require('./label-import');
 const { processBatchBindings } = require('./label-batch-bind');
@@ -99,6 +99,59 @@ async function resolveZkongCredentials(overrides = {}) {
   }
 
   return merged;
+}
+
+async function syncLabelRecordWithZkong(record, credentials) {
+  if (!record?.id) {
+    return {
+      data: record,
+      sync: {
+        attempted: false,
+        success: false,
+        message: 'Local label has no id; sync was skipped.',
+        errorCode: 'LABEL_ID_MISSING'
+      }
+    };
+  }
+
+  try {
+    await syncLabelToZkong(
+      record,
+      credentials,
+      null,
+      async (innerCredentials) => authenticateZkongProvider(innerCredentials)
+    );
+
+    const synced = await updateLabel(record.id, {
+      syncStatus: 'sincronizado',
+      fechaSincronizacion: new Date().toISOString()
+    });
+
+    return {
+      data: synced || record,
+      sync: {
+        attempted: true,
+        success: true,
+        message: 'Label synced to ZKONG.',
+        errorCode: null
+      }
+    };
+  } catch (syncError) {
+    const failedSync = await updateLabel(record.id, {
+      syncStatus: 'error',
+      fechaSincronizacion: null
+    });
+
+    return {
+      data: failedSync || record,
+      sync: {
+        attempted: true,
+        success: false,
+        message: syncError?.message || 'Local label was saved but sync to ZKONG failed.',
+        errorCode: syncError?.code || 'LABEL_SYNC_FAILED'
+      }
+    };
+  }
 }
 
 labelRouter.get('/', authenticateJwt, async (req, res, next) => {
@@ -202,7 +255,31 @@ labelRouter.post('/', authenticateJwt, requireAdmin, async (req, res, next) => {
     if (!parsed.success) {
       return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: parsed.error.message }, requestId: req.requestId });
     }
-    return res.status(201).json({ success: true, data: await createLabel(parsed.data), requestId: req.requestId });
+
+    const created = await createLabel(parsed.data);
+
+    try {
+      const credentials = await resolveZkongCredentials({});
+      const synced = await syncLabelRecordWithZkong(created, credentials);
+      return res.status(201).json({ success: true, data: synced.data, sync: synced.sync, requestId: req.requestId });
+    } catch (credentialsError) {
+      const failedSync = await updateLabel(created.id, {
+        syncStatus: 'error',
+        fechaSincronizacion: null
+      });
+
+      return res.status(201).json({
+        success: true,
+        data: failedSync || created,
+        sync: {
+          attempted: false,
+          success: false,
+          message: credentialsError?.message || 'Local label was created but ZKONG credentials are missing.',
+          errorCode: credentialsError?.code || 'ZKONG_CREDENTIALS_MISSING'
+        },
+        requestId: req.requestId
+      });
+    }
   } catch (error) {
     return res.status(400).json({
       success: false,
@@ -218,6 +295,26 @@ labelRouter.post('/import', authenticateJwt, requireAdmin, async (req, res, next
     const companies = Array.isArray(req.body?.companies) ? req.body.companies : [];
     const stores = Array.isArray(req.body?.stores) ? req.body.stores : [];
     const fallbackCompanyId = typeof req.body?.fallbackCompanyId === 'string' ? req.body.fallbackCompanyId : null;
+    const shouldSyncToZkong = req.body?.syncToZkong !== false;
+
+    let credentials = null;
+    let credentialsError = null;
+    if (shouldSyncToZkong) {
+      try {
+        credentials = await resolveZkongCredentials(req.body?.credentials || {});
+      } catch (error) {
+        credentialsError = error;
+      }
+    }
+
+    const syncSummary = {
+      enabled: shouldSyncToZkong,
+      attempted: 0,
+      success: 0,
+      failed: 0,
+      skipped: 0,
+      credentialsError: credentialsError?.message || null
+    };
 
     const normalizedRows = await importLabelsFromRows(rows, companies, stores, fallbackCompanyId, async (row) => row);
     const existingLabels = await getLabelsByCodes(normalizedRows.map((row) => row.productCode));
@@ -232,8 +329,10 @@ labelRouter.post('/import', authenticateJwt, requireAdmin, async (req, res, next
         || existingByCompanyAndCode.get(`null|${row.productCode}`)
         || null;
 
+      let savedLabel = null;
+
       if (existingLabel) {
-        imported.push(await updateLabel(existingLabel.id, {
+        savedLabel = await updateLabel(existingLabel.id, {
           empresaId: row.empresaId ?? existingLabel.empresaId ?? fallbackCompanyId ?? null,
           tiendaId: row.tiendaId ?? existingLabel.tiendaId ?? null,
           syncStatus: row.syncStatus ?? existingLabel.syncStatus ?? 'pendiente',
@@ -253,7 +352,7 @@ labelRouter.post('/import', authenticateJwt, requireAdmin, async (req, res, next
           priceTagBarCode: row.priceTagBarCode ?? existingLabel.priceTagBarCode ?? null,
           zkongTemplateId: row.zkongTemplateId ?? existingLabel.zkongTemplateId ?? null,
           zkongTemplateName: row.zkongTemplateName ?? existingLabel.zkongTemplateName ?? null
-        }));
+        });
       } else {
         const createPayload = {
           ...row,
@@ -262,7 +361,7 @@ labelRouter.post('/import', authenticateJwt, requireAdmin, async (req, res, next
         };
 
         try {
-          imported.push(await createLabel(createPayload));
+          savedLabel = await createLabel(createPayload);
         } catch (error) {
           const duplicateDetected = typeof error?.message === 'string' && error.message.toLowerCase().includes('duplicate key value');
           if (!duplicateDetected) {
@@ -280,7 +379,7 @@ labelRouter.post('/import', authenticateJwt, requireAdmin, async (req, res, next
             throw error;
           }
 
-          imported.push(await updateLabel(conflictLabel.id, {
+          savedLabel = await updateLabel(conflictLabel.id, {
             empresaId: createPayload.empresaId ?? conflictLabel.empresaId ?? null,
             tiendaId: createPayload.tiendaId ?? conflictLabel.tiendaId ?? null,
             syncStatus: row.syncStatus ?? conflictLabel.syncStatus ?? 'pendiente',
@@ -300,12 +399,42 @@ labelRouter.post('/import', authenticateJwt, requireAdmin, async (req, res, next
             priceTagBarCode: row.priceTagBarCode ?? conflictLabel.priceTagBarCode ?? null,
             zkongTemplateId: row.zkongTemplateId ?? conflictLabel.zkongTemplateId ?? null,
             zkongTemplateName: row.zkongTemplateName ?? conflictLabel.zkongTemplateName ?? null
-          }));
+          });
         }
       }
+
+      if (!savedLabel) {
+        continue;
+      }
+
+      if (!shouldSyncToZkong) {
+        syncSummary.skipped += 1;
+        imported.push(savedLabel);
+        continue;
+      }
+
+      if (!credentials) {
+        syncSummary.failed += 1;
+        const failedSync = await updateLabel(savedLabel.id, {
+          syncStatus: 'error',
+          fechaSincronizacion: null
+        });
+
+        imported.push(failedSync || savedLabel);
+        continue;
+      }
+
+      syncSummary.attempted += 1;
+      const synced = await syncLabelRecordWithZkong(savedLabel, credentials);
+      if (synced.sync.success) {
+        syncSummary.success += 1;
+      } else {
+        syncSummary.failed += 1;
+      }
+      imported.push(synced.data);
     }
 
-    return res.status(201).json({ success: true, data: imported, requestId: req.requestId });
+    return res.status(201).json({ success: true, data: imported, sync: syncSummary, requestId: req.requestId });
   } catch (error) {
     return res.status(400).json({
       success: false,
@@ -321,11 +450,34 @@ labelRouter.patch('/:id', authenticateJwt, requireAdmin, async (req, res, next) 
     if (!parsed.success) {
       return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: parsed.error.message }, requestId: req.requestId });
     }
-    const data = await updateLabel(req.params.id, parsed.data);
-    if (!data) {
+
+    const updated = await updateLabel(req.params.id, parsed.data);
+    if (!updated) {
       return res.status(404).json({ success: false, error: { code: 'LABEL_NOT_FOUND', message: 'Label not found' }, requestId: req.requestId });
     }
-    return res.json({ success: true, data, requestId: req.requestId });
+
+    try {
+      const credentials = await resolveZkongCredentials({});
+      const synced = await syncLabelRecordWithZkong(updated, credentials);
+      return res.json({ success: true, data: synced.data, sync: synced.sync, requestId: req.requestId });
+    } catch (credentialsError) {
+      const failedSync = await updateLabel(updated.id, {
+        syncStatus: 'error',
+        fechaSincronizacion: null
+      });
+
+      return res.json({
+        success: true,
+        data: failedSync || updated,
+        sync: {
+          attempted: false,
+          success: false,
+          message: credentialsError?.message || 'Local label was updated but ZKONG credentials are missing.',
+          errorCode: credentialsError?.code || 'ZKONG_CREDENTIALS_MISSING'
+        },
+        requestId: req.requestId
+      });
+    }
   } catch (error) {
     next(error);
   }

@@ -736,7 +736,9 @@ export class LabelsPageComponent implements OnInit {
     this.statusMessage.set('Sincronizando etiquetas desde ZKONG hacia base local...');
     try {
       const result = await this.labelsService.syncLocalFromZkong(empresaId, this.selectedStoreId() || null);
-      this.statusMessage.set(`Sincronizacion local OK: procesadas ${result.processed}, creadas ${result.created}, actualizadas ${result.updated}, omitidas ${result.skipped}.`);
+      this.statusMessage.set(
+        `Sincronizacion local OK: remotas procesadas ${result.remoteProcessed ?? (result.created + result.updated + (result.unchanged ?? 0) + result.skipped)}, creadas ${result.created}, actualizadas ${result.updated}, sin cambios ${result.unchanged ?? 0}, desvinculadas localmente ${result.deactivated ?? 0}, omitidas ${result.skipped}.`
+      );
       await this.loadLabels(empresaId);
     } catch {
       this.statusMessage.set('No se pudo sincronizar localmente desde ZKONG.');

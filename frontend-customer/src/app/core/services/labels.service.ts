@@ -42,8 +42,11 @@ export type LocalSyncFromZkongResult = {
   tiendaId: string | null;
   storesProcessed: number;
   processed: number;
+  remoteProcessed?: number;
   created: number;
   updated: number;
+  unchanged?: number;
+  deactivated?: number;
   skipped: number;
 };
 
@@ -117,7 +120,8 @@ export class LabelsService {
     rows: Array<Record<string, unknown>>,
     fallbackCompanyId: string,
     companyName: string,
-    stores: Array<{ id: string; empresaId: string | null; nombre: string; codigo?: string | null }> = []
+    stores: Array<{ id: string; empresaId: string | null; nombre: string; codigo?: string | null }> = [],
+    syncToZkong = true
   ): Promise<LabelRecord[]> {
     const companies = [{ id: fallbackCompanyId, nombre: companyName }];
 
@@ -126,7 +130,8 @@ export class LabelsService {
         rows,
         companies,
         fallbackCompanyId,
-        stores
+        stores,
+        syncToZkong
       })
     );
 
