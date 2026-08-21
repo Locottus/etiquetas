@@ -21,7 +21,6 @@ export class App {
     { label: this.locale.t('navDashboard'), path: '/dashboard' },
     { label: this.locale.t('navLabels'), path: '/labels' },
     { label: this.locale.t('navProducts'), path: '/products' },
-    { label: this.locale.t('navStores'), path: '/stores' },
     { label: this.locale.t('navHandheld'), path: '/handheld' }
   ]);
 
