@@ -43,6 +43,12 @@ export interface ZkongStoreUpdatePayload {
   comment?: string | null;
 }
 
+export interface ZkongStoreLocalSyncResult {
+  storesProcessed: number;
+  storesSynchronized: number;
+  stores: ZkongStore[];
+}
+
 @Injectable({ providedIn: 'root' })
 export class ZkongStoreAdminService {
   private readonly http = inject(HttpClient);
@@ -57,9 +63,13 @@ export class ZkongStoreAdminService {
     return response.data ?? [];
   }
 
-  async syncLocalCompaniesFromZkong(): Promise<ZkongStore[]> {
-    // This endpoint also upserts local empresa/tienda records from ZKONG stores.
-    return this.list();
+  async syncLocalCompaniesFromZkong(): Promise<ZkongStoreLocalSyncResult> {
+    const token = this.authService.getToken();
+    const response = await firstValueFrom(this.http.post<{ success: boolean; data: Omit<ZkongStoreLocalSyncResult, 'stores'> }>(`${API_BASE_URL}/providers/zkong/stores/sync-local`, {}, {
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined
+    }));
+
+    return { ...response.data, stores: await this.list() };
   }
 
   async create(payload: ZkongStoreCreatePayload): Promise<ZkongStore> {

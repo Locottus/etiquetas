@@ -25,7 +25,7 @@ import { DrawerComponent } from '../shared/drawer.component';
         </div>
         <div class="header-actions">
           <button class="btn-ghost" [disabled]="syncingCompanies()" (click)="syncCompaniesFromZkong()">
-            {{ syncingCompanies() ? 'Sincronizando empresas...' : 'Sincronizar empresas desde ZKONG' }}
+            {{ syncingCompanies() ? 'Sincronizando BD local...' : 'Sincronizar BD local desde ZKONG' }}
           </button>
           <button class="btn-primary" (click)="openCreate()">+ Alta de store</button>
         </div>
@@ -453,8 +453,8 @@ export class CompaniesPageComponent implements OnInit {
     this.error.set('');
 
     try {
-      const stores = await this.zkongStoreService.syncLocalCompaniesFromZkong();
-      this.stores.set(stores.sort((a, b) => a.storeName.localeCompare(b.storeName)));
+      const result = await this.zkongStoreService.syncLocalCompaniesFromZkong();
+      this.stores.set(result.stores.sort((a, b) => a.storeName.localeCompare(b.storeName)));
       this.companies.set(await this.empresaService.list());
     } catch {
       this.error.set('No fue posible sincronizar empresas desde ZKONG.');

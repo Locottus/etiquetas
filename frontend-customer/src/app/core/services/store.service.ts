@@ -14,8 +14,20 @@ export interface StoreRecord {
   direccion: string | null;
   activo: boolean;
   zkongStoreId?: string | number | null;
+  externalStoreId?: string | null;
+  contacts?: string | null;
+  phone?: string | null;
+  mailbox?: string | null;
+  comment?: string | null;
+  zkongStatus?: number | null;
+  fechaSincronizacion?: string | null;
   fechaCreacion?: string;
   fechaActualizacion?: string;
+}
+
+export interface StoreLocalSyncResult {
+  storesProcessed: number;
+  storesSynchronized: number;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -33,5 +45,13 @@ export class StoreService {
       })
     );
     return response.data ?? [];
+  }
+
+  async syncLocalFromZkong(): Promise<StoreLocalSyncResult> {
+    const token = this.authService.getToken();
+    const response = await firstValueFrom(this.http.post<{ success: boolean; data: StoreLocalSyncResult }>(`${API_BASE_URL}/providers/zkong/stores/sync-local`, {}, {
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined
+    }));
+    return response.data;
   }
 }

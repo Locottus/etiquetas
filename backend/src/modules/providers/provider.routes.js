@@ -772,8 +772,6 @@ providerRouter.get('/zkong/stores/list', authenticateJwt, requireAdmin, async (r
       'ZKONG stores list operation'
     );
 
-    await Promise.all(stores.map((store) => syncLocalCompanyAndStore(store)));
-
     return res.json({ success: true, data: stores, requestId: req.requestId });
   } catch (error) {
     const statusCode = error?.code === 'PROVIDER_TIMEOUT' ? 504 : error?.code === 'ZKONG_CREDENTIALS_MISSING' ? 400 : 502;
@@ -786,6 +784,43 @@ providerRouter.get('/zkong/stores/list', authenticateJwt, requireAdmin, async (r
             ? 'ZKONG_CREDENTIALS_MISSING'
             : 'PROVIDER_STORES_FAILED',
         message: error.message || 'Unable to query ZKONG stores'
+      },
+      requestId: req.requestId
+    });
+  }
+});
+
+providerRouter.post('/zkong/stores/sync-local', authenticateJwt, requireAdmin, async (req, res, next) => {
+  try {
+    const credentials = await resolveZkongCredentials({});
+    const stores = await withRouteTimeout(
+      () => listZkongStores(credentials, null, async (innerCredentials) => authenticateZkongProvider(innerCredentials)),
+      'ZKONG stores local sync operation'
+    );
+
+    for (const store of stores) {
+      await syncLocalCompanyAndStore(store);
+    }
+
+    return res.json({
+      success: true,
+      data: {
+        storesProcessed: stores.length,
+        storesSynchronized: stores.length
+      },
+      requestId: req.requestId
+    });
+  } catch (error) {
+    const statusCode = error?.code === 'PROVIDER_TIMEOUT' ? 504 : error?.code === 'ZKONG_CREDENTIALS_MISSING' ? 400 : 502;
+    return res.status(statusCode).json({
+      success: false,
+      error: {
+        code: error?.code === 'PROVIDER_TIMEOUT'
+          ? 'PROVIDER_TIMEOUT'
+          : error?.code === 'ZKONG_CREDENTIALS_MISSING'
+            ? 'ZKONG_CREDENTIALS_MISSING'
+            : 'PROVIDER_STORES_LOCAL_SYNC_FAILED',
+        message: error.message || 'Unable to synchronize ZKONG stores locally'
       },
       requestId: req.requestId
     });

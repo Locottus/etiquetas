@@ -45,12 +45,21 @@ model Tienda {
   codigo             String?   @db.VarChar(100)
   direccion          String?   @db.VarChar(500)
   activo             Boolean   @default(true)
+  zkongStoreId       BigInt?   @map("zkong_store_id")
+  externalStoreId    String?   @map("external_store_id") @db.VarChar(120)
+  contacts           String?   @db.VarChar(120)
+  phone              String?   @db.VarChar(40)
+  mailbox            String?   @db.VarChar(180)
+  comment            String?   @db.VarChar(500)
+  zkongStatus        Int?      @map("zkong_status")
+  fechaSincronizacion DateTime? @map("fecha_sincronizacion") @db.Timestamptz(6)
   fechaCreacion      DateTime  @default(now()) @map("fecha_creacion") @db.Timestamptz(6)
   fechaActualizacion DateTime  @default(now()) @map("fecha_actualizacion") @db.Timestamptz(6)
   etiquetas          Etiqueta[]
   accessPoints       ZkongAccessPoint[]
 
   @@index([empresaId], map: "idx_tienda_empresa_id")
+  @@unique([empresaId, zkongStoreId], map: "idx_tienda_empresa_zkong_store_id")
   @@map("tienda")
 }
 
