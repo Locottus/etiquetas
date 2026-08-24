@@ -5,6 +5,7 @@ import { EmpresaService, type Empresa } from '../core/services/empresa.service';
 import { StoreService, type StoreRecord } from '../core/services/store.service';
 import { LabelsService, type LabelRecord } from '../core/services/labels.service';
 import { TemplateService, type TemplateRecord } from '../core/services/template.service';
+import { LocalizationService } from '../core/services/localization.service';
 
 @Component({
   selector: 'app-templates-page',
@@ -14,18 +15,18 @@ import { TemplateService, type TemplateRecord } from '../core/services/template.
     <section class="page">
       <div class="hero">
         <div>
-          <h1>Templates ZKONG</h1>
-          <p>Flujo guiado: contexto de tienda, sincronizacion de templates y binding seguro por sceneNumber.</p>
+          <h1>{{ locale.t('templatesTitle') }}</h1>
+          <p>{{ locale.t('templatesMessage') }}</p>
         </div>
       </div>
 
       <div class="panel">
-        <div class="step">Paso 1: Selecciona empresa, tienda y filtro de scene</div>
+        <div class="step">{{ locale.t('templatesStep1') }}</div>
         <div class="row">
           <label>
-            Empresa
+            {{ locale.t('formCompany') }}
             <select [ngModel]="selectedCompanyId()" (ngModelChange)="onCompanyChange($event)">
-              <option [ngValue]="null">Selecciona una empresa...</option>
+              <option [ngValue]="null">{{ locale.t('selectCompanyPlaceholder') }}</option>
               @for (company of companies(); track company.id) {
                 <option [ngValue]="company.id">{{ company.nombre }}</option>
               }
@@ -33,9 +34,9 @@ import { TemplateService, type TemplateRecord } from '../core/services/template.
           </label>
 
           <label>
-            Tienda (obligatoria para bind)
+            {{ locale.t('templatesStoreRequiredHint') }}
             <select [ngModel]="selectedStoreId()" (ngModelChange)="onStoreChange($event)">
-              <option [ngValue]="null">Selecciona una tienda...</option>
+              <option [ngValue]="null">{{ locale.t('selectStorePlaceholder') }}</option>
               @for (store of companyStores(); track store.id) {
                 <option [ngValue]="store.id">{{ store.nombre }} ({{ store.zkongStoreId || 'sin zkongStoreId' }})</option>
               }
@@ -45,7 +46,7 @@ import { TemplateService, type TemplateRecord } from '../core/services/template.
           <label>
             Tipo template
             <select [ngModel]="sceneNumber()" (ngModelChange)="sceneNumber.set($event)">
-              <option [ngValue]="null">Todos</option>
+              <option [ngValue]="null">{{ locale.t('templatesSceneAll') }}</option>
               <option [ngValue]="1">Single product</option>
               <option [ngValue]="4">Multi-product</option>
               <option [ngValue]="2">Unbinding</option>
@@ -56,10 +57,10 @@ import { TemplateService, type TemplateRecord } from '../core/services/template.
 
         <div class="actions in-panel">
           <button type="button" class="secondary" [disabled]="!canRunSync() || syncing()" (click)="syncFromZkong()">
-            {{ syncing() ? 'Sincronizando templates...' : 'Paso 2: Sincronizar templates desde ZKONG' }}
+            {{ syncing() ? locale.t('templatesSyncingLabel') : locale.t('templatesStep2Sync') }}
           </button>
           <button type="button" class="secondary" [disabled]="!canRunSync() || loadingRemote()" (click)="loadLiveFromZkong()">
-            {{ loadingRemote() ? 'Consultando live...' : 'Validar templates live' }}
+            {{ loadingRemote() ? locale.t('templatesCheckingLive') : locale.t('templatesValidateLive') }}
           </button>
         </div>
 
@@ -69,15 +70,15 @@ import { TemplateService, type TemplateRecord } from '../core/services/template.
       </div>
 
       @if (!selectedCompanyId()) {
-        <div class="state">Selecciona una empresa para administrar templates.</div>
+        <div class="state">{{ locale.t('templatesSelectCompanyState') }}</div>
       } @else {
         <div class="grid">
           <div class="panel">
-            <h2>Paso 3: Selecciona template local</h2>
+            <h2>{{ locale.t('templatesStep3') }}</h2>
             @if (loading()) {
-              <p class="state">Cargando templates...</p>
+              <p class="state">{{ locale.t('templatesLoadingLocal') }}</p>
             } @else if (templates().length === 0) {
-              <p class="state">No hay templates cargados localmente.</p>
+              <p class="state">{{ locale.t('templatesEmptyLocal') }}</p>
             } @else {
               <table>
                 <thead>
@@ -111,12 +112,12 @@ import { TemplateService, type TemplateRecord } from '../core/services/template.
           </div>
 
           <div class="panel">
-            <h2>Paso 4: Relacionar template con etiqueta</h2>
+            <h2>{{ locale.t('templatesStep4') }}</h2>
             <form (ngSubmit)="bindTemplate()">
               <label>
-                Etiqueta
+                {{ locale.t('templatesLabelField') }}
                 <select [ngModel]="selectedLabelId()" (ngModelChange)="onLabelChange($event)" name="selectedLabelId" required>
-                  <option [ngValue]="null">Selecciona una etiqueta...</option>
+                  <option [ngValue]="null">{{ locale.t('templatesSelectLabelPlaceholder') }}</option>
                   @for (label of scopedLabels(); track label.id) {
                     <option [ngValue]="label.id">{{ label.productCode }} | {{ label.priceTagBarCode || 'sin priceTag' }}</option>
                   }
@@ -124,27 +125,27 @@ import { TemplateService, type TemplateRecord } from '../core/services/template.
               </label>
 
               <label>
-                Template ID (de la tabla local)
+                {{ locale.t('templatesTemplateIdField') }}
                 <input [ngModel]="selectedTemplateId()" (ngModelChange)="selectedTemplateId.set(normalizeTemplateId($event))" name="templateId" placeholder="1523" required />
               </label>
 
               <label>
-                Product Codes (coma separada, max 10)
+                {{ locale.t('templatesProductCodesField') }}
                 <input [ngModel]="productCodesRaw()" (ngModelChange)="productCodesRaw.set($event || '')" name="productCodesRaw" placeholder="12001445,12001446" required />
               </label>
 
               <div class="actions in-panel">
-                <button type="button" class="secondary small" [disabled]="!selectedLabelId()" (click)="useLabelProductCode()">Usar productCode de la etiqueta</button>
+                <button type="button" class="secondary small" [disabled]="!selectedLabelId()" (click)="useLabelProductCode()">{{ locale.t('templatesUseLabelProductCode') }}</button>
               </div>
 
               <label>
-                PriceTag Code (si vacio, usa el de la etiqueta)
+                {{ locale.t('templatesPriceTagField') }}
                 <input [ngModel]="priceTagCode()" (ngModelChange)="priceTagCode.set($event || '')" name="priceTagCode" placeholder="100005939" />
               </label>
 
               <div class="rules">{{ bindingRulesMessage() }}</div>
 
-              <button type="submit" class="primary" [disabled]="binding() || !canSubmitBind()">{{ binding() ? 'Enviando...' : 'Ejecutar bind template-etiqueta (ZKONG)' }}</button>
+              <button type="submit" class="primary" [disabled]="binding() || !canSubmitBind()">{{ binding() ? locale.t('templatesSubmitting') : locale.t('templatesSubmitBind') }}</button>
             </form>
           </div>
         </div>
@@ -156,6 +157,7 @@ import { TemplateService, type TemplateRecord } from '../core/services/template.
 h1 { margin: 0 0 0.25rem; }
 p { margin: 0; color: #536273; }
 .panel { padding: 1rem; border: 1px solid #cad8e1; border-radius: 12px; background: #fff; }
+.panel { overflow-x: auto; }
 .step { font-size: 0.9rem; font-weight: 700; color: #0f6fff; margin-bottom: 0.65rem; }
 .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.7rem; }
 label { display: grid; gap: 0.35rem; color: #23313f; font-weight: 600; }
@@ -181,6 +183,7 @@ form { display: grid; gap: 0.75rem; }
 `
 })
 export class TemplatesPageComponent implements OnInit {
+  protected readonly locale = inject(LocalizationService);
   private readonly empresaService = inject(EmpresaService);
   private readonly storeService = inject(StoreService);
   private readonly labelsService = inject(LabelsService);
@@ -225,34 +228,38 @@ export class TemplatesPageComponent implements OnInit {
     const codes = this.normalizedProductCodes();
 
     if (!storeSelected) {
-      return 'Selecciona tienda para habilitar bind (scope exacto a un storeId).';
+      return this.locale.t('templatesRuleSelectStore');
     }
 
     if (!template) {
-      return 'Selecciona un template local sincronizado.';
+      return this.locale.t('templatesRuleSelectTemplate');
     }
 
     if (template.sceneNumber !== 4 && template.sceneNumber !== 1) {
-      return 'Template no soportado para bind en este flujo (solo scene 1 o 4).';
+      return this.locale.t('templatesRuleUnsupportedScene');
     }
 
     if (!labelSelected) {
-      return 'Selecciona una etiqueta de destino.';
+      return this.locale.t('templatesRuleSelectLabel');
     }
 
     if (codes.length === 0) {
-      return 'Agrega al menos un productCode.';
+      return this.locale.t('templatesRuleNoCodes');
     }
 
     if (template.sceneNumber === 4 && codes.length > 10) {
-      return 'Maximo 10 productCodes por bindMulti.';
+      return this.locale.t('templatesRuleMaxCodes');
     }
 
     if (template.sceneNumber === 1 && codes.length !== 1) {
-      return 'Template scene 1 requiere exactamente 1 productCode.';
+      return this.locale.t('templatesRuleSingleCode');
     }
 
-    return `Listo para bind: template ${template.templateId} (scene ${template.sceneNumber}), ${codes.length} codigo(s), tienda seleccionada.`;
+    return this.locale.t('templatesRuleReady', {
+      templateId: template.templateId,
+      sceneNumber: template.sceneNumber ?? '',
+      count: codes.length
+    });
   });
 
   protected readonly productCodesRaw = signal('');
@@ -341,7 +348,7 @@ export class TemplatesPageComponent implements OnInit {
     const empresaId = this.selectedCompanyId();
     const tiendaId = this.selectedStoreId();
     if (!empresaId || !tiendaId) {
-      this.statusMessage.set('Selecciona empresa y tienda antes de sincronizar templates.');
+      this.statusMessage.set(this.locale.t('templatesFillCompanyStoreSync'));
       return;
     }
 
@@ -354,9 +361,9 @@ export class TemplatesPageComponent implements OnInit {
       });
 
       await this.loadLocalTemplates();
-      this.statusMessage.set(`Sync completado: ${result.created} creados, ${result.updated} actualizados, ${result.skipped} omitidos.`);
+      this.statusMessage.set(this.locale.t('templatesSyncSummary', { created: result.created, updated: result.updated, skipped: result.skipped }));
     } catch (error) {
-      this.statusMessage.set(`Error al sincronizar templates: ${this.resolveError(error)}`);
+      this.statusMessage.set(this.locale.t('templatesSyncError', { error: this.resolveError(error) }));
     } finally {
       this.syncing.set(false);
     }
@@ -366,7 +373,7 @@ export class TemplatesPageComponent implements OnInit {
     const empresaId = this.selectedCompanyId();
     const tiendaId = this.selectedStoreId();
     if (!empresaId || !tiendaId) {
-      this.statusMessage.set('Selecciona empresa y tienda antes de consultar templates live.');
+      this.statusMessage.set(this.locale.t('templatesFillCompanyStoreLive'));
       return;
     }
 
@@ -378,9 +385,9 @@ export class TemplatesPageComponent implements OnInit {
         sceneNumber: this.sceneNumber()
       });
 
-      this.statusMessage.set(`ZKONG live devolvio ${live.length} templates para el filtro actual.`);
+      this.statusMessage.set(this.locale.t('templatesLiveResultCount', { count: live.length }));
     } catch (error) {
-      this.statusMessage.set(`Error consultando templates live: ${this.resolveError(error)}`);
+      this.statusMessage.set(this.locale.t('templatesLiveError', { error: this.resolveError(error) }));
     } finally {
       this.loadingRemote.set(false);
     }
@@ -456,34 +463,34 @@ export class TemplatesPageComponent implements OnInit {
     const selectedTemplate = this.selectedTemplate();
 
     if (!labelId || !templateId || !selectedTemplate) {
-      this.statusMessage.set('Selecciona etiqueta y template para ejecutar el bind.');
+      this.statusMessage.set(this.locale.t('templatesSelectLabelAndTemplate'));
       return;
     }
 
     if (!this.selectedStoreId()) {
-      this.statusMessage.set('Selecciona una tienda antes del bind.');
+      this.statusMessage.set(this.locale.t('templatesSelectStoreBeforeBind'));
       return;
     }
 
     if (selectedTemplate.sceneNumber !== 4 && selectedTemplate.sceneNumber !== 1) {
-      this.statusMessage.set('El template seleccionado no soporta bind en este flujo (solo scene 1 o 4).');
+      this.statusMessage.set(this.locale.t('templatesUnsupportedSceneBind'));
       return;
     }
 
     const productCodes = this.normalizedProductCodes();
 
     if (productCodes.length === 0) {
-      this.statusMessage.set('Debes enviar al menos un productCode para bind multi.');
+      this.statusMessage.set(this.locale.t('templatesNeedOneCode'));
       return;
     }
 
     if (selectedTemplate.sceneNumber === 4 && productCodes.length > 10) {
-      this.statusMessage.set('bindMulti permite maximo 10 productCodes por solicitud.');
+      this.statusMessage.set(this.locale.t('templatesMaxCodesBindMulti'));
       return;
     }
 
     if (selectedTemplate.sceneNumber === 1 && productCodes.length !== 1) {
-      this.statusMessage.set('Template scene 1 requiere exactamente 1 productCode para bind.');
+      this.statusMessage.set(this.locale.t('templatesSceneOneNeedsOneCode'));
       return;
     }
 
@@ -501,10 +508,10 @@ export class TemplatesPageComponent implements OnInit {
         templateName: selectedTemplate.templateName || null
       });
 
-      this.statusMessage.set('Bind multi-product template ejecutado en ZKONG y persistido localmente.');
+      this.statusMessage.set(this.locale.t('templatesBindSuccess'));
       await this.loadLabels();
     } catch (error) {
-      this.statusMessage.set(`Error en bind multi template: ${this.resolveError(error)}`);
+      this.statusMessage.set(this.locale.t('templatesBindError', { error: this.resolveError(error) }));
     } finally {
       this.binding.set(false);
     }
@@ -512,7 +519,7 @@ export class TemplatesPageComponent implements OnInit {
 
   private resolveError(error: unknown): string {
     if (!error) {
-      return 'Error desconocido';
+      return this.locale.t('unknownError');
     }
 
     if (typeof error === 'string') {
@@ -534,6 +541,6 @@ export class TemplatesPageComponent implements OnInit {
       }
     }
 
-    return 'Error desconocido';
+    return this.locale.t('unknownError');
   }
 }

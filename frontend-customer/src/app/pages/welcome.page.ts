@@ -1,4 +1,6 @@
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
+
+import { LocalizationService } from '../core/services/localization.service';
 
 @Component({
   selector: 'app-welcome-page',
@@ -6,19 +8,19 @@ import { Component } from '@angular/core';
   template: `
     <section class="welcome" aria-label="Bienvenida Fast Price ESL">
       <article class="hero-copy">
-        <p class="eyebrow">Fast-price.com platform</p>
-        <h1>Bienvenido a fast-price.com (Electronic Shelf Label)</h1>
-        <p>Centraliza precios, etiquetas electronicas y sincronizacion de tienda en una sola plataforma operativa para retail moderno.</p>
+        <p class="eyebrow">{{ locale.t('welcomeEyebrow') }}</p>
+        <h1>{{ locale.t('welcomeTitle') }}</h1>
+        <p>{{ locale.t('welcomeMessage') }}</p>
 
         <div class="value-chips" aria-label="Beneficios principales">
-          <span>Tiempo real</span>
-          <span>Retail-ready</span>
-          <span>Operacion centralizada</span>
+          <span>{{ locale.t('welcomeChipRealtime') }}</span>
+          <span>{{ locale.t('welcomeChipRetailReady') }}</span>
+          <span>{{ locale.t('welcomeChipCentralized') }}</span>
         </div>
       </article>
 
       <footer class="contact-card" aria-label="Contacto">
-        <h2>Contacto</h2>
+        <h2>{{ locale.t('welcomeContactTitle') }}</h2>
 
         <a class="contact-row" href="https://wa.me/18097906828" target="_blank" rel="noreferrer" aria-label="Abrir chat de WhatsApp">
           <span class="contact-icon" aria-hidden="true">
@@ -263,4 +265,6 @@ import { Component } from '@angular/core';
     }
   `
 })
-export class WelcomePageComponent {}
+export class WelcomePageComponent {
+  protected readonly locale = inject(LocalizationService);
+}

@@ -19,43 +19,43 @@ import { AuthService } from '../core/services/auth.service';
 
       <div class="stats-grid">
         <article class="stat-card">
-          <span>Estado del portal</span>
-          <strong>Activo</strong>
+          <span>{{ locale.t('settingsPortalStatusLabel') }}</span>
+          <strong>{{ locale.t('statusActive') }}</strong>
         </article>
         <article class="stat-card">
-          <span>Autenticación</span>
+          <span>{{ locale.t('settingsAuthLabel') }}</span>
           <strong>JWT</strong>
         </article>
         <article class="stat-card">
-          <span>Proveedor ESL</span>
+          <span>{{ locale.t('settingsProviderLabel') }}</span>
           <strong>ZKONG</strong>
         </article>
       </div>
 
       <form class="card" (ngSubmit)="testConnection()">
-        <div class="section-title">Conexión ZKONG</div>
+        <div class="section-title">{{ locale.t('settingsZkongConnectionTitle') }}</div>
         <div class="form-grid">
           <label>
-            Account
+            {{ locale.t('settingsAccountLabel') }}
             <input [(ngModel)]="account" name="account" placeholder="account" />
           </label>
           <label>
-            Password
+            {{ locale.t('formPassword') }}
             <input [(ngModel)]="password" name="password" type="password" placeholder="password" />
           </label>
           <label>
-            Base URL
+            {{ locale.t('settingsBaseUrlLabel') }}
             <input [(ngModel)]="baseUrl" name="baseUrl" placeholder="https://zkong.example" />
           </label>
           <label>
-            Language
+            {{ locale.t('settingsProviderLanguageLabel') }}
             <input [(ngModel)]="language" name="language" placeholder="en" />
           </label>
         </div>
 
         <div class="actions">
-          <button type="button" class="secondary" [disabled]="isSubmitting()" (click)="saveCredentials()">Guardar credenciales</button>
-          <button type="submit" [disabled]="isSubmitting()">Probar conexión</button>
+          <button type="button" class="secondary" [disabled]="isSubmitting()" (click)="saveCredentials()">{{ locale.t('settingsSaveCredentials') }}</button>
+          <button type="submit" [disabled]="isSubmitting()">{{ locale.t('settingsTestConnection') }}</button>
         </div>
       </form>
 
@@ -101,11 +101,11 @@ export class SettingsPageComponent implements OnInit {
 
     if (!saved) {
       this.isError.set(true);
-      this.message.set('No se pudieron guardar las credenciales de ZKONG.');
+      this.message.set(this.locale.t('settingsSaveFailed'));
       return;
     }
 
-    this.message.set('Credenciales de ZKONG guardadas correctamente.');
+    this.message.set(this.locale.t('settingsSaveSuccess'));
   }
 
   protected async testConnection(): Promise<void> {
@@ -123,7 +123,7 @@ export class SettingsPageComponent implements OnInit {
     if (!saved) {
       this.isSubmitting.set(false);
       this.isError.set(true);
-      this.message.set('No se pudieron guardar las credenciales de ZKONG.');
+      this.message.set(this.locale.t('settingsSaveFailed'));
       return;
     }
 
@@ -137,11 +137,11 @@ export class SettingsPageComponent implements OnInit {
     this.isSubmitting.set(false);
 
     if (response.success && response.data) {
-      this.message.set('Conexión con ZKONG correcta y configuración guardada.');
+      this.message.set(this.locale.t('settingsConnectionSuccess'));
       return;
     }
 
     this.isError.set(true);
-    this.message.set(response.error?.message || 'No se pudo autenticar con ZKONG.');
+    this.message.set(response.error?.message || this.locale.t('settingsConnectionFailed'));
   }
 }

@@ -35,14 +35,14 @@ import { LabelsService } from '../core/services/labels.service';
 
       <section class="company-summary">
         <h2>Fast-Price.com</h2>
-        <p>Resumen de etiquetas por empresa, tienda y estado.</p>
+        <p>{{ locale.t('dashboardSummaryMessage') }}</p>
         <table>
           <thead>
             <tr>
-              <th>Empresa</th>
-              <th>Tienda</th>
-              <th>Estado</th>
-              <th>Etiquetas</th>
+              <th>{{ locale.t('formCompany') }}</th>
+              <th>{{ locale.t('fieldStore') }}</th>
+              <th>{{ locale.t('fieldStatus') }}</th>
+              <th>{{ locale.t('navLabels') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -69,6 +69,7 @@ import { LabelsService } from '../core/services/labels.service';
     span { display: block; color: #536273; margin-bottom: 0.6rem; }
     strong { font-size: 1.6rem; color: #081627; }
     .company-summary { display: grid; gap: 0.75rem; padding: 1rem; border: 1px solid #cad8e1; border-radius: 12px; background: white; }
+.company-summary { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; }
     th, td { padding: 0.75rem; text-align: left; border-bottom: 1px solid #e8edf2; }
     .status { display: inline-flex; padding: 0.3rem 0.6rem; border-radius: 999px; font-size: 0.8rem; font-weight: 700; text-transform: capitalize; }

@@ -2,6 +2,7 @@ import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { StoreService, type StoreRecord } from '../core/services/store.service';
 import { EmpresaService, type Empresa } from '../core/services/empresa.service';
+import { LocalizationService } from '../core/services/localization.service';
 
 @Component({
   selector: 'app-stores-page',
@@ -11,18 +12,18 @@ import { EmpresaService, type Empresa } from '../core/services/empresa.service';
     <section class="page">
       <div class="hero">
         <div>
-          <h1>Tiendas locales</h1>
-          <p>Relaciona tiendas locales a una empresa (store) de la base de datos.</p>
+          <h1>{{ locale.t('localStoresTitle') }}</h1>
+          <p>{{ locale.t('localStoresMessage') }}</p>
         </div>
-        <button type="button" class="primary" (click)="resetForm()">Nueva tienda</button>
+        <button type="button" class="primary" (click)="resetForm()">{{ locale.t('localStoresNew') }}</button>
       </div>
 
       <div class="form-card">
         <div class="form-row">
           <label>
-            Filtrar por empresa
+            {{ locale.t('storesFilterByCompanyLabel') }}
             <select [ngModel]="selectedCompanyFilter()" (ngModelChange)="onFilterCompanyChange($event)">
-              <option [ngValue]="null">Todas</option>
+              <option [ngValue]="null">{{ locale.t('filterAll') }}</option>
               @for (company of companies(); track company.id) {
                 <option [ngValue]="company.id">{{ company.nombre }}</option>
               }
@@ -33,15 +34,15 @@ import { EmpresaService, type Empresa } from '../core/services/empresa.service';
 
       <div class="kpi-grid">
         <article class="kpi">
-          <span>Total</span>
+          <span>{{ locale.t('companiesStatTotal') }}</span>
           <strong>{{ stores().length }}</strong>
         </article>
         <article class="kpi">
-          <span>Activas</span>
+          <span>{{ locale.t('statusActive') }}</span>
           <strong>{{ activeStoresCount() }}</strong>
         </article>
         <article class="kpi">
-          <span>Inactivas</span>
+          <span>{{ locale.t('statusInactive') }}</span>
           <strong>{{ inactiveStoresCount() }}</strong>
         </article>
       </div>
@@ -50,48 +51,48 @@ import { EmpresaService, type Empresa } from '../core/services/empresa.service';
         <form (ngSubmit)="submitStore()">
           <div class="form-row">
             <label>
-              Empresa *
+              {{ locale.t('storesCompanyRequired') }}
               <select [(ngModel)]="form.empresaId" name="empresaId" required>
-                <option [ngValue]="null">Selecciona empresa...</option>
+                <option [ngValue]="null">{{ locale.t('selectCompanyPlaceholder') }}</option>
                 @for (company of companies(); track company.id) {
                   <option [ngValue]="company.id">{{ company.nombre }}</option>
                 }
               </select>
             </label>
             <label>
-              Nombre tienda *
+              {{ locale.t('storesNameRequired') }}
               <input [(ngModel)]="form.nombre" name="nombre" placeholder="Tienda Norte" required />
             </label>
           </div>
           <div class="form-row">
             <label>
-              Código
+              {{ locale.t('fieldCode') }}
               <input [(ngModel)]="form.codigo" name="codigo" placeholder="TN-01" />
             </label>
             <label>
-              Direccion
+              {{ locale.t('fieldAddress') }}
               <input [(ngModel)]="form.direccion" name="direccion" placeholder="Calle principal" />
             </label>
           </div>
           <div class="actions">
-            <button type="submit" class="primary">Guardar</button>
-            <button type="button" class="secondary" (click)="resetForm()">Limpiar</button>
+            <button type="submit" class="primary">{{ locale.t('formSave') }}</button>
+            <button type="button" class="secondary" (click)="resetForm()">{{ locale.t('formClear') }}</button>
           </div>
         </form>
       </div>
 
       <div class="table-card">
         @if (loading()) {
-          <p class="helper">Cargando tiendas...</p>
+          <p class="helper">{{ locale.t('storesLoadingList') }}</p>
         } @else {
           <table>
             <thead>
               <tr>
-                <th>Empresa</th>
-                <th>Tienda</th>
-                <th>Codigo</th>
-                <th>Direccion</th>
-                <th>Activo</th>
+                <th>{{ locale.t('formCompany') }}</th>
+                <th>{{ locale.t('fieldStore') }}</th>
+                <th>{{ locale.t('fieldCode') }}</th>
+                <th>{{ locale.t('fieldAddress') }}</th>
+                <th>{{ locale.t('statusActive') }}</th>
                 <th></th>
               </tr>
             </thead>
@@ -102,10 +103,10 @@ import { EmpresaService, type Empresa } from '../core/services/empresa.service';
                   <td>{{ store.nombre }}</td>
                   <td>{{ store.codigo || '—' }}</td>
                   <td>{{ store.direccion || '—' }}</td>
-                  <td>{{ store.activo ? 'Si' : 'No' }}</td>
+                  <td>{{ store.activo ? locale.t('fieldYes') : locale.t('fieldNo') }}</td>
                   <td>
-                    <button type="button" class="secondary" (click)="editStore(store)">Editar</button>
-                    <button type="button" class="danger" [disabled]="!store.activo" (click)="deactivateStore(store)">Baja</button>
+                    <button type="button" class="secondary" (click)="editStore(store)">{{ locale.t('formEdit') }}</button>
+                    <button type="button" class="danger" [disabled]="!store.activo" (click)="deactivateStore(store)">{{ locale.t('companiesDeactivateButton') }}</button>
                   </td>
                 </tr>
               }
@@ -115,9 +116,10 @@ import { EmpresaService, type Empresa } from '../core/services/empresa.service';
       </div>
     </section>
   `,
-  styles: `.page { display: grid; gap: 1rem; } .hero { display: flex; justify-content: space-between; align-items: center; gap: 1rem; } h1 { margin: 0 0 0.25rem; } p { margin: 0; color: #536273; } .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.6rem; } .kpi { border: 1px solid #cad8e1; border-radius: 10px; padding: 0.65rem 0.8rem; background: linear-gradient(120deg, #f4fbff, #ffffff); } .kpi span { display: block; color: #536273; text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.72rem; } .kpi strong { color: #0f2238; font-size: 1.25rem; } .form-card, .table-card { padding: 1rem; border: 1px solid #cad8e1; border-radius: 12px; background: white; box-shadow: 0 1px 2px rgba(0,0,0,0.04); } .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; margin-bottom: 0.75rem; } label { display: grid; gap: 0.35rem; font-weight: 600; color: #23313f; } input, select, button { font: inherit; } input, select { padding: 0.7rem 0.75rem; border: 1px solid #cad8e1; border-radius: 8px; } .actions { display: flex; gap: 0.75rem; } button { border: 0; border-radius: 999px; padding: 0.7rem 1rem; cursor: pointer; } .primary { background: #0f6fff; color: white; } .secondary { background: #eef3f8; color: #23313f; } .danger { background: #fde9e9; color: #9f1d1d; } .danger:disabled { opacity: 0.45; cursor: not-allowed; } table { width: 100%; border-collapse: collapse; } th, td { padding: 0.7rem 0.5rem; border-bottom: 1px solid #e8edf2; text-align: left; } .helper { color: #536273; }`
+  styles: `.page { display: grid; gap: 1rem; } .hero { display: flex; justify-content: space-between; align-items: center; gap: 1rem; } h1 { margin: 0 0 0.25rem; } p { margin: 0; color: #536273; } .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.6rem; } .kpi { border: 1px solid #cad8e1; border-radius: 10px; padding: 0.65rem 0.8rem; background: linear-gradient(120deg, #f4fbff, #ffffff); } .kpi span { display: block; color: #536273; text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.72rem; } .kpi strong { color: #0f2238; font-size: 1.25rem; } .form-card, .table-card { padding: 1rem; border: 1px solid #cad8e1; border-radius: 12px; background: white; box-shadow: 0 1px 2px rgba(0,0,0,0.04); } .table-card { overflow-x: auto; } .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; margin-bottom: 0.75rem; } label { display: grid; gap: 0.35rem; font-weight: 600; color: #23313f; } input, select, button { font: inherit; } input, select { padding: 0.7rem 0.75rem; border: 1px solid #cad8e1; border-radius: 8px; } .actions { display: flex; gap: 0.75rem; } button { border: 0; border-radius: 999px; padding: 0.7rem 1rem; cursor: pointer; } .primary { background: #0f6fff; color: white; } .secondary { background: #eef3f8; color: #23313f; } .danger { background: #fde9e9; color: #9f1d1d; } .danger:disabled { opacity: 0.45; cursor: not-allowed; } table { width: 100%; border-collapse: collapse; } th, td { padding: 0.7rem 0.5rem; border-bottom: 1px solid #e8edf2; text-align: left; } .helper { color: #536273; }`
 })
 export class StoresPageComponent implements OnInit {
+  protected readonly locale = inject(LocalizationService);
   private readonly storeService = inject(StoreService);
   private readonly empresaService = inject(EmpresaService);
 

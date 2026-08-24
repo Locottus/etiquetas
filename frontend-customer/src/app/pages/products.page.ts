@@ -33,31 +33,31 @@ type ImportDraftRow = {
       <div class="hero">
         <div>
           <h1>{{ locale.t('productsTitle') }}</h1>
-          <p>Gestion de items ZKONG para tu empresa activa.</p>
+          <p>{{ locale.t('productsDescription') }}</p>
           @if (currentEmpresaName()) {
             <p class="empresa-badge">Empresa: {{ currentEmpresaName() }}</p>
           }
         </div>
         <div class="actions">
           <button type="button" class="secondary" [disabled]="!empresaId() || filteredArticles().length === 0" (click)="exportItemsToExcel()">
-            Descargar Excel items
+            {{ locale.t('productsDownloadExcel') }}
           </button>
           <button type="button" class="secondary" [disabled]="!empresaId() || syncing()" (click)="syncFromZkong()">
-            {{ syncing() ? 'Sincronizando items...' : 'Sincronizar items desde ZKONG' }}
+            {{ syncing() ? locale.t('productsSyncingItems') : locale.t('productsSyncButton') }}
           </button>
-          <button type="button" class="primary" [disabled]="!empresaId()" (click)="resetForm()">Nuevo item</button>
+          <button type="button" class="primary" [disabled]="!empresaId()" (click)="resetForm()">{{ locale.t('productsNewItem') }}</button>
         </div>
       </div>
 
       @if (!empresaId()) {
-        <div class="state">Tu usuario no tiene empresa asignada. No puedes operar items.</div>
+        <div class="state">{{ locale.t('productsNoCompanyMessage') }}</div>
       } @else {
         <div class="context-card">
           <div class="form-row">
             <label>
-              Tienda (alcance sync)
+              {{ locale.t('storesScopeLabel') }}
               <select [ngModel]="selectedStoreId()" (ngModelChange)="selectedStoreId.set($event || null)">
-                <option [ngValue]="null">Todas las tiendas con ZKONG</option>
+                <option [ngValue]="null">{{ locale.t('storesAllWithZkong') }}</option>
                 @for (store of companyStores(); track store.id) {
                   <option [ngValue]="store.id">{{ store.nombre }} ({{ store.zkongStoreId || 'sin zkongStoreId' }})</option>
                 }
@@ -118,8 +118,8 @@ type ImportDraftRow = {
               </label>
             </div>
             <div class="actions">
-              <button type="submit" class="primary" [disabled]="saving()">{{ editingId() ? 'Guardar cambios' : 'Crear item' }}</button>
-              <button type="button" class="secondary" (click)="resetForm()">Limpiar</button>
+              <button type="submit" class="primary" [disabled]="saving()">{{ editingId() ? locale.t('productsSaveChangesButton') : locale.t('productsCreateItemButton') }}</button>
+              <button type="button" class="secondary" (click)="resetForm()">{{ locale.t('formClear') }}</button>
             </div>
           </form>
 
@@ -127,11 +127,11 @@ type ImportDraftRow = {
 
           <div class="import-block">
             <div>
-              <strong>Importacion Excel canonica ZKONG</strong>
-              <p>Descarga el Excel, modifica y vuelve a cargar para upsert local.</p>
+              <strong>{{ locale.t('labelsImportTitle') }}</strong>
+              <p>{{ locale.t('productsExcelHint') }}</p>
             </div>
             <label class="file-picker" [class.dragging]="draggingFile()" (dragover)="onDragOver($event)" (dragleave)="onDragLeave($event)" (drop)="onDropFile($event)">
-              <span>{{ selectedImportFileName() || 'Arrastra o selecciona .xlsx/.xls/.csv' }}</span>
+              <span>{{ selectedImportFileName() || locale.t('labelsDragOrSelectFile') }}</span>
               <input type="file" accept=".xlsx,.xls,.csv" (change)="onFileSelected($event)" />
             </label>
           </div>
@@ -139,11 +139,11 @@ type ImportDraftRow = {
           <div class="actions import-actions">
             <label class="checkbox-inline">
               <input type="checkbox" [ngModel]="syncToZkongOnImport()" (ngModelChange)="syncToZkongOnImport.set($event ? true : false)" name="syncToZkongOnImport" />
-              Sincronizar a ZKONG al importar
+              {{ locale.t('productsSyncToZkongOnImport') }}
             </label>
-            <button type="button" class="secondary" [disabled]="importing() || importPayloadRows().length === 0" (click)="clearImportDraft()">Descartar</button>
+            <button type="button" class="secondary" [disabled]="importing() || importPayloadRows().length === 0" (click)="clearImportDraft()">{{ locale.t('labelsDiscard') }}</button>
             <button type="button" class="primary" [disabled]="importing() || importPayloadRows().length === 0" (click)="confirmImport()">
-              {{ importing() ? 'Importando...' : 'Importar Excel' }}
+              {{ importing() ? locale.t('labelsImportingButton') : locale.t('productsImportButton') }}
             </button>
           </div>
 
@@ -159,7 +159,7 @@ type ImportDraftRow = {
             <div class="preview-card">
               <div class="preview-header">
                 <div>
-                  <strong>Vista previa</strong>
+                  <strong>{{ locale.t('labelsPreviewTitle') }}</strong>
                   <span>{{ importSummary() }}</span>
                 </div>
               </div>
@@ -191,12 +191,12 @@ type ImportDraftRow = {
 
         <div class="table-card">
           @if (loading()) {
-            <p class="state">Cargando items...</p>
+            <p class="state">{{ locale.t('productsLoadingItems') }}</p>
           } @else if (filteredArticles().length === 0) {
-            <p class="state">No hay items para tu empresa.</p>
+            <p class="state">{{ locale.t('productsNoItemsForCompany') }}</p>
           } @else {
             <div class="toolbar">
-              <input [ngModel]="searchText()" (ngModelChange)="searchText.set($event || '')" placeholder="Buscar codigo, SKU o nombre" />
+              <input [ngModel]="searchText()" (ngModelChange)="searchText.set($event || '')" [placeholder]="locale.t('productsSearchPlaceholder')" />
             </div>
             <div class="table-scroll">
               <table>
@@ -207,7 +207,7 @@ type ImportDraftRow = {
                     <th>Item Title</th>
                     <th>Price</th>
                     <th>Sync</th>
-                    <th>Activo</th>
+                    <th>{{ locale.t('statusActive') }}</th>
                     <th></th>
                   </tr>
                 </thead>
@@ -219,10 +219,10 @@ type ImportDraftRow = {
                       <td>{{ article.itemTitle || '-' }}</td>
                       <td>{{ article.price || '-' }}</td>
                       <td><span class="badge" [class.ok]="article.syncStatus === 'sincronizado'">{{ article.syncStatus || 'pendiente' }}</span></td>
-                      <td>{{ article.activo ? 'Si' : 'No' }}</td>
+                      <td>{{ article.activo ? locale.t('fieldYes') : locale.t('fieldNo') }}</td>
                       <td>
-                        <button type="button" class="secondary small" (click)="edit(article)">Editar</button>
-                        <button type="button" class="danger small" (click)="deactivate(article)">Baja</button>
+                        <button type="button" class="secondary small" (click)="edit(article)">{{ locale.t('formEdit') }}</button>
+                        <button type="button" class="danger small" (click)="deactivate(article)">{{ locale.t('actionDeactivate') }}</button>
                       </td>
                     </tr>
                   }
@@ -488,7 +488,7 @@ export class ProductsPageComponent implements OnInit {
     }
 
     this.syncing.set(true);
-    this.statusMessage.set('Sincronizando items desde ZKONG...');
+    this.statusMessage.set(this.locale.t('productsSyncingItems'));
     try {
       const result = await this.articleService.syncLocalFromZkong(empresaId, this.selectedStoreId());
       this.statusMessage.set(
@@ -496,7 +496,7 @@ export class ProductsPageComponent implements OnInit {
       );
       await this.loadArticles(empresaId);
     } catch {
-      this.statusMessage.set('No se pudo sincronizar items desde ZKONG. Revisa credenciales/configuracion.');
+      this.statusMessage.set(this.locale.t('productsSyncFromZkongFailed'));
     } finally {
       this.syncing.set(false);
     }
@@ -592,7 +592,13 @@ export class ProductsPageComponent implements OnInit {
     this.importing.set(true);
     try {
       const result = await this.articleService.importFromExcel(empresaId, this.importPayloadRows(), this.syncToZkongOnImport());
-      this.statusMessage.set(`Importacion OK: procesadas ${result.processed}, importadas ${result.imported}, sincronizadas ${result.synced}, fallidas ${result.failed}, omitidas ${result.skipped}.`);
+      this.statusMessage.set(this.locale.t('productsImportSummaryResult', {
+        processed: result.processed,
+        imported: result.imported,
+        synced: result.synced,
+        failed: result.failed,
+        skipped: result.skipped
+      }));
       await this.loadArticles(empresaId);
       this.clearImportDraft();
     } catch {

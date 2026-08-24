@@ -15,30 +15,30 @@ import { AuthService } from '../core/services/auth.service';
           <h1>{{ locale.t('storesTitle') }}</h1>
           <p>{{ locale.t('storesMessage') }}</p>
           <button type="button" [disabled]="syncing()" (click)="syncStores()">
-            {{ syncing() ? 'Sincronizando BD local...' : 'Sincronizar BD local desde ZKONG' }}
+            {{ syncing() ? locale.t('storesSyncingLocal') : locale.t('storesSyncLocalButton') }}
           </button>
         </div>
-        <span class="count">{{ stores().length }} tiendas</span>
+        <span class="count">{{ stores().length }} {{ locale.t('storesCountSuffix') }}</span>
       </header>
       @if (loading()) {
-        <p>Cargando tiendas...</p>
+        <p>{{ locale.t('storesLoadingList') }}</p>
       } @else if (error()) {
         <p class="error">{{ error() }}</p>
       } @else if (stores().length === 0) {
-        <p>No hay tiendas ZKONG sincronizadas para tu empresa.</p>
+        <p>{{ locale.t('storesNoneSynced') }}</p>
       } @else {
         <div class="store-list">
           @for (store of stores(); track store.id) {
             <article class="store">
               <div>
                 <h2>{{ store.nombre }}</h2>
-                <p>{{ store.direccion || 'Sin direccion' }}</p>
+                <p>{{ store.direccion || locale.t('storesNoAddress') }}</p>
               </div>
               <dl>
-                <div><dt>Store ID ZKONG</dt><dd>{{ store.zkongStoreId || 'Sin sincronizar' }}</dd></div>
-                <div><dt>External Store ID</dt><dd>{{ store.externalStoreId || '—' }}</dd></div>
-                <div><dt>Contacto</dt><dd>{{ store.contacts || store.mailbox || '—' }}</dd></div>
-                <div><dt>Estado</dt><dd>{{ store.activo ? 'Activa' : 'Inactiva' }}</dd></div>
+                <div><dt>Store ID ZKONG</dt><dd>{{ store.zkongStoreId || locale.t('storesNotSyncedValue') }}</dd></div>
+                <div><dt>{{ locale.t('fieldExternalStoreId') }}</dt><dd>{{ store.externalStoreId || '—' }}</dd></div>
+                <div><dt>{{ locale.t('fieldContact') }}</dt><dd>{{ store.contacts || store.mailbox || '—' }}</dd></div>
+                <div><dt>{{ locale.t('fieldStatus') }}</dt><dd>{{ store.activo ? locale.t('statusActive') : locale.t('statusInactive') }}</dd></div>
               </dl>
             </article>
           }
@@ -62,7 +62,7 @@ export class StoresPageComponent implements OnInit {
       const empresaId = this.authService.currentEmpresa()?.id ?? null;
       this.stores.set(await this.storeService.list(empresaId));
     } catch (error) {
-      this.error.set(error instanceof Error ? error.message : 'No se pudieron cargar las tiendas.');
+      this.error.set(error instanceof Error ? error.message : this.locale.t('storesLoadFailed'));
     } finally {
       this.loading.set(false);
     }
@@ -76,7 +76,7 @@ export class StoresPageComponent implements OnInit {
       const empresaId = this.authService.currentEmpresa()?.id ?? null;
       this.stores.set(await this.storeService.list(empresaId));
     } catch (error) {
-      this.error.set(error instanceof Error ? error.message : 'No se pudieron sincronizar las tiendas.');
+      this.error.set(error instanceof Error ? error.message : this.locale.t('storesSyncFailed'));
     } finally {
       this.syncing.set(false);
     }

@@ -50,7 +50,7 @@ type ImportDraftRow = {
             [disabled]="!selectedCompanyId() || filteredLabels().length === 0"
             (click)="exportLabelsToExcel()"
           >
-            Descargar Excel etiquetas
+            {{ locale.t('labelsDownloadExcel') }}
           </button>
           <button
             type="button"
@@ -58,7 +58,7 @@ type ImportDraftRow = {
             [disabled]="!selectedCompanyId() || syncingLocalFromZkong()"
             (click)="syncLocalLabelsFromZkong()"
           >
-            {{ syncingLocalFromZkong() ? 'Sincronizando local...' : 'Sincronizar local desde ZKONG' }}
+            {{ syncingLocalFromZkong() ? locale.t('labelsSyncingLocal') : locale.t('labelsSyncLocalButton') }}
           </button>
           <button
             type="button"
@@ -66,36 +66,36 @@ type ImportDraftRow = {
             [disabled]="!selectedCompanyId() || bulkSyncRunning() || filteredLabels().length === 0"
             (click)="syncAllVisibleLabels()"
           >
-            {{ bulkSyncRunning() ? 'Sincronizacion masiva en curso...' : 'Sincronizar visibles (masivo)' }}
+            {{ bulkSyncRunning() ? locale.t('labelsBulkSyncing') : locale.t('labelsBulkSyncButton') }}
           </button>
-          <button type="button" class="primary" [disabled]="!selectedCompanyId()" (click)="startCreateLabel()">Nueva etiqueta</button>
+          <button type="button" class="primary" [disabled]="!selectedCompanyId()" (click)="startCreateLabel()">{{ locale.t('labelsNewButton') }}</button>
         </div>
       </div>
 
       <div class="context-card">
         <label>
-          Empresa obligatoria para operar
+          {{ locale.t('labelsCompanyRequiredLabel') }}
           <select [ngModel]="selectedCompanyId()" (ngModelChange)="onCompanyContextChange($event)">
-            <option [ngValue]="null">Selecciona una empresa...</option>
+            <option [ngValue]="null">{{ locale.t('selectCompanyPlaceholder') }}</option>
             @for (company of companies(); track company.id) {
               <option [ngValue]="company.id">{{ company.nombre }}</option>
             }
           </select>
         </label>
-        <p class="helper">La gestion y trazabilidad de etiquetas se filtra por empresa, tienda y campos canónicos ZKONG.</p>
+        <p class="helper">{{ locale.t('labelsContextHelper') }}</p>
       </div>
 
       @if (!selectedCompanyId()) {
         <div class="empty-state locked">
-          <strong>Selecciona una empresa para continuar</strong>
-          <p>Elige empresa para altas, bajas logicas, cambios de tienda, importacion y sincronizacion.</p>
+          <strong>{{ locale.t('labelsSelectCompanyTitle') }}</strong>
+          <p>{{ locale.t('labelsSelectCompanyMessage') }}</p>
         </div>
       } @else {
         <div class="form-card">
           <div class="section-header">
-            <div class="section-title">{{ editingLabelId() ? 'Editar etiqueta' : 'Alta de etiqueta' }}</div>
+            <div class="section-title">{{ editingLabelId() ? locale.t('labelsEditTitle') : locale.t('labelsCreateTitle') }}</div>
             <button type="button" class="secondary small" (click)="toggleEditorCollapsed()">
-              {{ editorCollapsed() ? 'Desplegar todo' : 'Colapsar todo' }}
+              {{ editorCollapsed() ? locale.t('labelsExpandAll') : locale.t('labelsCollapseAll') }}
             </button>
           </div>
 
@@ -149,58 +149,58 @@ type ImportDraftRow = {
 
             <div class="form-row">
               <label>
-                Tienda destino
+                {{ locale.t('labelsDestinationStoreLabel') }}
                 <select
                   [ngModel]="form.tiendaId"
                   (ngModelChange)="onDestinationStoreChange($event)"
                   name="tiendaId"
                   required
                 >
-                  <option [ngValue]="null">Selecciona la tienda...</option>
+                  <option [ngValue]="null">{{ locale.t('selectStorePlaceholder') }}</option>
                   @for (store of destinationStores(); track store.id) {
-                    <option [ngValue]="store.id">{{ store.nombre }} ({{ store.codigo || 'Sin codigo' }})</option>
+                    <option [ngValue]="store.id">{{ store.nombre }} ({{ store.codigo || locale.t('fieldNo') }})</option>
                   }
                 </select>
                 @if (destinationStores().length === 0) {
-                  <small class="helper">No hay tiendas locales activas en tabla tienda para esta empresa.</small>
+                  <small class="helper">{{ locale.t('labelsNoActiveStoresHelper') }}</small>
                 }
               </label>
               <label>
-                ZKONG Store ID
+                {{ locale.t('labelsZkongStoreIdLabel') }}
                 <select [(ngModel)]="form.zkongStoreId" name="zkongStoreId">
-                  <option value="">Auto desde tienda local</option>
+                  <option value="">{{ locale.t('labelsAutoFromLocalStore') }}</option>
                   @for (store of zkongStores(); track store.storeId) {
                     <option [value]="'' + store.storeId">{{ store.storeName }} ({{ store.storeId }})</option>
                   }
                 </select>
-                <small class="helper">Si eliges una tienda con zkongStoreId local, se completa automaticamente.</small>
+                <small class="helper">{{ locale.t('labelsZkongStoreIdHint') }}</small>
               </label>
               <label>
-                Access Point destino
+                {{ locale.t('labelsAccessPointDestinationLabel') }}
                 <select [(ngModel)]="form.accessPointId" name="accessPointId">
-                  <option [ngValue]="null">Sin AP</option>
+                  <option [ngValue]="null">{{ locale.t('accessPointsNoAp') }}</option>
                   @for (ap of accessPoints(); track ap.id) {
                     <option [ngValue]="ap.id">{{ ap.apName || ap.apMac }} ({{ ap.apMac }})</option>
                   }
                 </select>
                 @if (form.tiendaId && accessPoints().length === 0) {
-                  <small class="helper">No hay access points locales para esta tienda.</small>
+                  <small class="helper">{{ locale.t('labelsNoAccessPointsHelper') }}</small>
                 }
               </label>
               <label>
-                PriceTag BarCode
+                {{ locale.t('labelsPriceTagBarCodeLabel') }}
                 <input [(ngModel)]="form.priceTagBarCode" name="priceTagBarCode" placeholder="816753723" />
               </label>
             </div>
 
             <div class="actions">
               <button type="button" class="secondary" [disabled]="!form.tiendaId || syncingAccessPoints()" (click)="syncAccessPointsFromZkong()">
-                {{ syncingAccessPoints() ? 'Sincronizando APs...' : 'Sincronizar Access Points (ZKONG)' }}
+                {{ syncingAccessPoints() ? locale.t('labelsSyncingAps') : locale.t('labelsSyncApsButton') }}
               </button>
             </div>
 
             <details class="advanced">
-              <summary>Atributos opcionales ZKONG</summary>
+              <summary>{{ locale.t('labelsOptionalAttrsSummary') }}</summary>
               <div class="form-row">
                 <label>
                   Unit Name
@@ -229,8 +229,8 @@ type ImportDraftRow = {
             </details>
 
             <div class="actions">
-              <button type="submit" class="primary" [disabled]="saving()">{{ saving() ? 'Guardando...' : (editingLabelId() ? 'Guardar cambios' : 'Crear etiqueta') }}</button>
-              <button type="button" class="secondary" [disabled]="saving()" (click)="resetForm()">Limpiar</button>
+              <button type="submit" class="primary" [disabled]="saving()">{{ saving() ? locale.t('saving') : (editingLabelId() ? locale.t('labelsSaveChangesButton') : locale.t('labelsCreateButton')) }}</button>
+              <button type="button" class="secondary" [disabled]="saving()" (click)="resetForm()">{{ locale.t('formClear') }}</button>
             </div>
           </form>
 
@@ -238,11 +238,11 @@ type ImportDraftRow = {
 
           <div class="import-block">
             <div>
-              <strong>Importacion Excel canónica ZKONG</strong>
-              <p>Encabezados recomendados: productCode, productSku, itemTitle, promotionText, originalPrice, price, barCode, syncStatus, tienda, zkongStoreId, priceTagBarCode, unitName, attrCategory, attrName, custFeature1, custFeature2.</p>
+              <strong>{{ locale.t('labelsImportTitle') }}</strong>
+              <p>{{ locale.t('labelsRecommendedHeaders') }}</p>
             </div>
             <label class="file-picker" [class.dragging]="draggingFile()" (dragover)="onDragOver($event)" (dragleave)="onDragLeave($event)" (drop)="onDropFile($event)">
-              <span>{{ selectedImportFileName() || 'Arrastra o selecciona .xlsx/.xls/.csv' }}</span>
+              <span>{{ selectedImportFileName() || locale.t('labelsDragOrSelectFile') }}</span>
               <input type="file" accept=".xlsx,.xls,.csv" (change)="onFileSelected($event)" />
             </label>
           </div>
@@ -259,13 +259,13 @@ type ImportDraftRow = {
             <div class="preview-card">
               <div class="preview-header">
                 <div>
-                  <strong>Vista previa</strong>
+                  <strong>{{ locale.t('labelsPreviewTitle') }}</strong>
                   <span>{{ importSummary() }}</span>
                 </div>
                 <div class="actions">
-                  <button type="button" class="secondary" [disabled]="importing()" (click)="clearImportDraft()">Descartar</button>
+                  <button type="button" class="secondary" [disabled]="importing()" (click)="clearImportDraft()">{{ locale.t('labelsDiscard') }}</button>
                   <button type="button" class="primary" [disabled]="importing() || importErrors().length > 0 || importPayloadRows().length === 0" (click)="confirmImport()">
-                    {{ importing() ? 'Importando...' : 'Confirmar importacion' }}
+                    {{ importing() ? locale.t('labelsImportingButton') : locale.t('labelsConfirmImportButton') }}
                   </button>
                 </div>
               </div>
@@ -299,37 +299,37 @@ type ImportDraftRow = {
           <div class="binding-card">
             <div class="section-header compact">
               <div>
-                <strong>Vinculacion fisica ESL (ZKONG API 4.1 / 4.3)</strong>
-                <p class="helper">En Portal se opera con Store + Product ID + ESL barcode. Bind usa <code>/zk/bind/bindItemPriceTag/1</code> y Unbind usa <code>/zk/bind/batchUnbind</code>.</p>
+                <strong>{{ locale.t('labelsBindingSectionTitle') }}</strong>
+                <p class="helper">{{ locale.t('labelsBindingHelperPre') }} <code>/zk/bind/bindItemPriceTag/1</code> {{ locale.t('labelsBindingHelperMid') }} <code>/zk/bind/batchUnbind</code>.</p>
               </div>
-              <button type="button" class="secondary small" [disabled]="!bindingLabelId()" (click)="prefillBindingDraft()">Autocompletar desde etiqueta</button>
+              <button type="button" class="secondary small" [disabled]="!bindingLabelId()" (click)="prefillBindingDraft()">{{ locale.t('labelsAutofillFromLabel') }}</button>
             </div>
 
             <div class="form-row">
               <label>
-                Etiqueta local
+                {{ locale.t('labelsLocalLabelField') }}
                 <select [ngModel]="bindingLabelId()" (ngModelChange)="onBindingLabelChange($event)">
-                  <option [ngValue]="null">Selecciona etiqueta...</option>
+                  <option [ngValue]="null">{{ locale.t('labelsSelectLabelPlaceholder') }}</option>
                   @for (label of localLabels(); track label.id) {
-                    <option [ngValue]="label.id">{{ label.productCode }} | {{ label.itemTitle || '-' }} | {{ label.priceTagBarCode || 'sin priceTag' }}</option>
+                    <option [ngValue]="label.id">{{ label.productCode }} | {{ label.itemTitle || '-' }} | {{ label.priceTagBarCode || locale.t('labelsNoPriceTag') }}</option>
                   }
                 </select>
               </label>
               <label>
-                Store ID
+                {{ locale.t('labelsStoreIdField') }}
                 <select [ngModel]="bindingDraft.storeId" (ngModelChange)="bindingDraft.storeId = $event || ''">
-                  <option value="">Selecciona store...</option>
+                  <option value="">{{ locale.t('labelsSelectStoreGeneric') }}</option>
                   @for (store of bindingStoreOptions(); track store.storeId) {
                     <option [value]="store.storeId">{{ store.label }}</option>
                   }
                 </select>
               </label>
               <label>
-                Product ID
+                {{ locale.t('labelsProductIdField') }}
                 <input [ngModel]="bindingDraft.itemBarCode" (ngModelChange)="bindingDraft.itemBarCode = $event || ''" placeholder="10001013" list="binding-product-id-options" />
               </label>
               <label>
-                ESL barcode
+                {{ locale.t('labelsEslBarcodeField') }}
                 <input [ngModel]="bindingDraft.priceTagCode" (ngModelChange)="onBindingPriceTagCodeChange($event)" placeholder="837407A05" list="binding-price-tag-options" />
               </label>
             </div>
@@ -348,21 +348,21 @@ type ImportDraftRow = {
 
             <div class="form-row">
               <label>
-                Shelf Num (opcional)
+                {{ locale.t('labelsShelfNumField') }}
                 <input [ngModel]="bindingDraft.shelfNum" (ngModelChange)="bindingDraft.shelfNum = $event || ''" placeholder="A-01" />
               </label>
               <label>
-                AP MAC (opcional)
+                {{ locale.t('labelsApMacField') }}
                 <input [ngModel]="bindingDraft.apMac" (ngModelChange)="bindingDraft.apMac = $event || ''" placeholder="A0A3B962E350" />
               </label>
             </div>
 
             <div class="actions">
               <button type="button" class="primary" [disabled]="bindingRunning() || !canRunBind()" (click)="runBindForSelectedLabel()">
-                {{ bindingRunning() ? 'Vinculando...' : 'Vincular etiqueta (Bind 4.1)' }}
+                {{ bindingRunning() ? locale.t('labelsBindingRunning') : locale.t('labelsBindButton') }}
               </button>
               <button type="button" class="danger" [disabled]="bindingRunning() || !canRunUnbind()" (click)="runUnbindForSelectedLabel()">
-                {{ bindingRunning() ? 'Desvinculando...' : 'Desvincular etiqueta (Unbind 4.3)' }}
+                {{ bindingRunning() ? locale.t('labelsUnbindingRunning') : locale.t('labelsUnbindButton') }}
               </button>
             </div>
 
@@ -372,24 +372,24 @@ type ImportDraftRow = {
 
             <div class="binding-history">
               <div class="section-header compact">
-                <strong>Historial de relacion template-etiqueta</strong>
+                <strong>{{ locale.t('labelsBindingHistoryTitle') }}</strong>
                 @if (loadingBindingHistory()) {
-                  <span class="helper">Cargando...</span>
+                  <span class="helper">{{ locale.t('loading') }}</span>
                 }
               </div>
 
               @if (bindingHistory().length === 0) {
-                <p class="helper">Sin eventos registrados para la etiqueta seleccionada.</p>
+                <p class="helper">{{ locale.t('labelsNoBindingEvents') }}</p>
               } @else {
                 <table class="binding-history-table">
                   <thead>
                     <tr>
-                      <th>Fecha</th>
-                      <th>Operacion</th>
+                      <th>{{ locale.t('labelsHistoryColDate') }}</th>
+                      <th>{{ locale.t('labelsHistoryColOperation') }}</th>
                       <th>Template</th>
                       <th>PriceTag</th>
-                      <th>Estado</th>
-                      <th>Mensaje</th>
+                      <th>{{ locale.t('fieldStatus') }}</th>
+                      <th>{{ locale.t('labelsHistoryColMessage') }}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -413,26 +413,26 @@ type ImportDraftRow = {
 
           <div class="batch-binding-card">
             <div class="section-header">
-              <div class="section-title">Batch Binding masivo por Excel</div>
+              <div class="section-title">{{ locale.t('labelsBatchBindingTitle') }}</div>
               <button type="button" class="secondary small" (click)="toggleBatchBindingPanel()">
-                {{ batchBindingActive() ? 'Contraer' : 'Expandir' }}
+                {{ batchBindingActive() ? locale.t('labelsCollapseButton') : locale.t('labelsExpandButton') }}
               </button>
             </div>
 
             @if (batchBindingActive()) {
-              <p class="helper">Importa múltiples bindings de producto a etiqueta desde Excel/CSV. Requiere: productCode y priceTagCode (storeId opcional si tienes valor por defecto).</p>
+              <p class="helper">{{ locale.t('labelsBatchBindingHelper') }}</p>
 
               <div class="form-row">
                 <label>
-                  Store ID por defecto (opcional)
+                  {{ locale.t('labelsDefaultStoreIdField') }}
                   <input [ngModel]="batchBindingDefaultStoreId()" (ngModelChange)="batchBindingDefaultStoreId.set($event || '')" placeholder="1588041156676" />
                 </label>
-                <small class="helper">Si todas las filas usan la misma tienda, especifica aquí el ID ZKONG para evitar repetir en cada fila.</small>
+                <small class="helper">{{ locale.t('labelsDefaultStoreIdHelper') }}</small>
               </div>
 
               <div class="form-row">
                 <label class="file-picker" [class.dragging]="draggingFile()" (dragover)="onBatchBindingDropFile($event)" (drop)="onBatchBindingDropFile($event)">
-                  <span>{{ batchBindingFileName() || 'Arrastra Excel con binding masivo' }}</span>
+                  <span>{{ batchBindingFileName() || locale.t('labelsDragBatchFile') }}</span>
                   <input type="file" accept=".xlsx,.xls,.csv" (change)="onBatchBindingFileSelected($event)" />
                 </label>
               </div>
@@ -449,13 +449,13 @@ type ImportDraftRow = {
                 <div class="preview-card">
                   <div class="preview-header">
                     <div>
-                      <strong>Vista previa</strong>
-                      <span>{{ batchBindingPreview().length }} filas a vincular</span>
+                      <strong>{{ locale.t('labelsPreviewTitle') }}</strong>
+                      <span>{{ locale.t('labelsRowsToBind', { count: batchBindingPreview().length }) }}</span>
                     </div>
                     <div class="actions">
-                      <button type="button" class="secondary" [disabled]="batchBindingRunning()" (click)="clearBatchBindingDraft()">Descartar</button>
+                      <button type="button" class="secondary" [disabled]="batchBindingRunning()" (click)="clearBatchBindingDraft()">{{ locale.t('labelsDiscard') }}</button>
                       <button type="button" class="primary" [disabled]="batchBindingRunning() || batchBindingErrors().length > 0" (click)="confirmBatchBinding()">
-                        {{ batchBindingRunning() ? 'Procesando...' : 'Confirmar Binding Masivo' }}
+                        {{ batchBindingRunning() ? locale.t('labelsProcessingButton') : locale.t('labelsConfirmBatchBinding') }}
                       </button>
                     </div>
                   </div>
@@ -484,7 +484,7 @@ type ImportDraftRow = {
               @if (batchBindingResults().length > 0) {
                 <div class="preview-card">
                   <div class="preview-header">
-                    <strong>Resultados del Batch Binding</strong>
+                    <strong>{{ locale.t('labelsBatchResultsTitle') }}</strong>
                     <span>{{ batchBindingSummary() }}</span>
                   </div>
 
@@ -493,8 +493,8 @@ type ImportDraftRow = {
                       <tr>
                         <th>Product Code</th>
                         <th>Price Tag Code</th>
-                        <th>Estado</th>
-                        <th>Mensaje</th>
+                        <th>{{ locale.t('fieldStatus') }}</th>
+                        <th>{{ locale.t('labelsHistoryColMessage') }}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -502,7 +502,7 @@ type ImportDraftRow = {
                         <tr [class.success]="result.status === 'success'" [class.error]="result.status === 'error'">
                           <td>{{ result.productCode }}</td>
                           <td>{{ result.priceTagCode }}</td>
-                          <td><strong>{{ result.status === 'success' ? '✓ Exitoso' : '✗ Error' }}</strong></td>
+                          <td><strong>{{ result.status === 'success' ? ('✓ ' + locale.t('labelsResultSuccess')) : ('✗ ' + locale.t('labelsResultError')) }}</strong></td>
                           <td>{{ result.message }}</td>
                         </tr>
                       }
@@ -517,11 +517,11 @@ type ImportDraftRow = {
 
           <div class="import-block">
             <div>
-              <strong>Importacion Excel canónica ZKONG</strong>
-              <p>Encabezados recomendados: productCode, productSku, itemTitle, promotionText, originalPrice, price, barCode, syncStatus, tienda, zkongStoreId, priceTagBarCode, unitName, attrCategory, attrName, custFeature1, custFeature2.</p>
+              <strong>{{ locale.t('labelsImportTitle') }}</strong>
+              <p>{{ locale.t('labelsRecommendedHeaders') }}</p>
             </div>
             <label class="file-picker" [class.dragging]="draggingFile()" (dragover)="onDragOver($event)" (dragleave)="onDragLeave($event)" (drop)="onDropFile($event)">
-              <span>{{ selectedImportFileName() || 'Arrastra o selecciona .xlsx/.xls/.csv' }}</span>
+              <span>{{ selectedImportFileName() || locale.t('labelsDragOrSelectFile') }}</span>
               <input type="file" accept=".xlsx,.xls,.csv" (change)="onFileSelected($event)" />
             </label>
           </div>
@@ -535,22 +535,22 @@ type ImportDraftRow = {
           }
 
           @if (loading()) {
-            <p class="helper">Cargando etiquetas...</p>
+            <p class="helper">{{ locale.t('labelsLoadingLabels') }}</p>
           } @else if (labels().length === 0) {
             <div class="empty-state">
-              <strong>No hay etiquetas en esta empresa</strong>
-              <p>Usa alta manual o importacion para crear las primeras etiquetas relacionadas.</p>
+              <strong>{{ locale.t('labelsNoLabelsInCompany') }}</strong>
+              <p>{{ locale.t('labelsUseManualOrImport') }}</p>
             </div>
           } @else {
             <div class="filter-row">
               <label>
-                Buscar por Product Code, SKU, Item Title o BarCode
+                {{ locale.t('labelsSearchByFieldsLabel') }}
                 <input [ngModel]="filterText()" (ngModelChange)="filterText.set($event || '')" placeholder="Ej. 816753723" />
               </label>
               <label>
                 Sync Status
                 <select [ngModel]="filterStatus()" (ngModelChange)="onFilterStatusChange($event)">
-                  <option value="all">Todos</option>
+                  <option value="all">{{ locale.t('filterAll') }}</option>
                   <option value="pendiente">Pendiente</option>
                   <option value="sincronizado">Sincronizado</option>
                   <option value="error">Error</option>
@@ -558,25 +558,25 @@ type ImportDraftRow = {
                 </select>
               </label>
               <label>
-                Tienda
+                {{ locale.t('fieldStore') }}
                 <select [ngModel]="filterStoreId()" (ngModelChange)="onFilterStoreChange($event)">
-                  <option [ngValue]="null">Todas</option>
+                  <option [ngValue]="null">{{ locale.t('filterAll') }}</option>
                   @for (store of destinationStores(); track store.id) {
-                    <option [ngValue]="store.id">{{ store.nombre }} ({{ store.codigo || 'Sin codigo' }})</option>
+                    <option [ngValue]="store.id">{{ store.nombre }} ({{ store.codigo || locale.t('fieldNo') }})</option>
                   }
                 </select>
               </label>
               <label class="checkbox-inline">
                 <input type="checkbox" [ngModel]="includeUnlinked()" (ngModelChange)="includeUnlinked.set($event ? true : false)" />
-                Incluir desvinculadas
+                {{ locale.t('labelsIncludeUnlinked') }}
               </label>
-              <button type="button" class="secondary small" (click)="clearFilters()">Limpiar filtros</button>
+              <button type="button" class="secondary small" (click)="clearFilters()">{{ locale.t('labelsClearFiltersButton') }}</button>
             </div>
 
             @if (filteredLabels().length === 0) {
               <div class="empty-state">
-                <strong>Sin resultados con los filtros actuales</strong>
-                <p>Ajusta filtros o limpia la busqueda para volver a ver etiquetas.</p>
+                <strong>{{ locale.t('labelsNoResultsTitle') }}</strong>
+                <p>{{ locale.t('labelsAdjustFilters') }}</p>
               </div>
             } @else {
               <table>
@@ -586,10 +586,10 @@ type ImportDraftRow = {
                     <th>Item Title</th>
                     <th>Price</th>
                     <th>Sync Status</th>
-                    <th>Tienda</th>
+                    <th>{{ locale.t('fieldStore') }}</th>
                     <th>Access Point</th>
-                    <th>Mensaje</th>
-                    <th>Acciones</th>
+                    <th>{{ locale.t('labelsHistoryColMessage') }}</th>
+                    <th>{{ locale.t('fieldActions') }}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -599,21 +599,21 @@ type ImportDraftRow = {
                       <td>{{ label.itemTitle || '-' }}</td>
                       <td>{{ label.price || '-' }}</td>
                       <td>{{ resolveStatus(label) }}</td>
-                      <td>{{ label.tiendaNombre ?? 'Sin tienda' }}</td>
-                      <td>{{ label.accessPointName || label.accessPointMac || 'Sin AP' }}</td>
+                      <td>{{ label.tiendaNombre ?? locale.t('labelsNoStoreAssigned') }}</td>
+                      <td>{{ label.accessPointName || label.accessPointMac || locale.t('accessPointsNoAp') }}</td>
                       <td>
                         <span class="sync-state" [class.success]="resolveActionMessage(label) === 'sincronizado'" [class.error]="resolveActionMessage(label) === 'error'" [class.unlinked]="resolveActionMessage(label) === 'desvinculada'">
-                          {{ resolveActionMessage(label) }}
+                          {{ actionMessageLabel(resolveActionMessage(label)) }}
                         </span>
                       </td>
                       <td>
                         <div class="row-actions">
-                          <button type="button" class="secondary small" [disabled]="!isLocalLabel(label)" (click)="editLabel(label)">Editar</button>
-                          <button type="button" class="secondary small" [disabled]="!isLocalLabel(label)" (click)="prepareBindingFromRow(label)">Preparar bind</button>
-                          <button type="button" class="secondary small" (click)="syncLabel(label)">Sincronizar</button>
-                          <button type="button" class="secondary small" (click)="diagnoseLabel(label)">Diagnosticar</button>
+                          <button type="button" class="secondary small" [disabled]="!isLocalLabel(label)" (click)="editLabel(label)">{{ locale.t('formEdit') }}</button>
+                          <button type="button" class="secondary small" [disabled]="!isLocalLabel(label)" (click)="prepareBindingFromRow(label)">{{ locale.t('labelsPrepareBind') }}</button>
+                          <button type="button" class="secondary small" (click)="syncLabel(label)">{{ locale.t('labelsSyncRowButton') }}</button>
+                          <button type="button" class="secondary small" (click)="diagnoseLabel(label)">{{ locale.t('labelsDiagnoseButton') }}</button>
                           <button type="button" class="danger small" [disabled]="!isLocalLabel(label) || deletingId() === label.id" (click)="deleteLabel(label)">
-                            {{ deletingId() === label.id ? 'Eliminando...' : 'Baja' }}
+                            {{ deletingId() === label.id ? locale.t('labelsDeletingButton') : locale.t('companiesDeactivateButton') }}
                           </button>
                         </div>
                         @if (syncDetails()[label.id]) {
@@ -633,6 +633,7 @@ type ImportDraftRow = {
   styles: `.page { display: grid; gap: 1rem; }
 .hero { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
 .context-card, .form-card, .table-card { padding: 1rem; border: 1px solid #cad8e1; border-radius: 12px; background: #ffffff; box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
+.table-card { overflow-x: auto; }
 h1 { margin: 0 0 0.25rem; }
 p { margin: 0; color: #536273; }
 .section-header { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.75rem; flex-wrap: wrap; }
@@ -857,7 +858,7 @@ export class LabelsPageComponent implements OnInit {
     }
 
     const preview = this.importPreview().length;
-    return `${total} filas validas listas. Mostrando ${preview} en vista previa.`;
+    return this.locale.t('labelsImportSummary', { total, preview });
   });
 
   protected form: {
@@ -974,7 +975,7 @@ export class LabelsPageComponent implements OnInit {
 
   protected editLabel(label: LabelRecord): void {
     if (!this.isLocalLabel(label)) {
-      this.importErrors.set(['La etiqueta aun no existe en la base local. Usa "Sincronizar local desde ZKONG" primero.']);
+      this.importErrors.set([this.locale.t('labelsErrNotInLocalDb')]);
       return;
     }
 
@@ -1033,7 +1034,7 @@ export class LabelsPageComponent implements OnInit {
   protected async submitLabel(): Promise<void> {
     const companyId = this.selectedCompanyId();
     if (!companyId) {
-      this.importErrors.set(['Debes seleccionar empresa antes de guardar.']);
+      this.importErrors.set([this.locale.t('labelsErrSelectCompanyBeforeSave')]);
       return;
     }
 
@@ -1074,7 +1075,7 @@ export class LabelsPageComponent implements OnInit {
     }
 
     if (!normalized.tiendaId) {
-      this.importErrors.set(['Selecciona la tienda destino para relacionar la etiqueta correctamente.']);
+      this.importErrors.set([this.locale.t('labelsErrSelectDestinationStore')]);
       return;
     }
 
@@ -1105,11 +1106,11 @@ export class LabelsPageComponent implements OnInit {
 
   protected async deleteLabel(label: LabelRecord): Promise<void> {
     if (!this.isLocalLabel(label)) {
-      this.importErrors.set(['Solo se pueden dar de baja etiquetas ya sincronizadas en la base local.']);
+      this.importErrors.set([this.locale.t('labelsErrOnlySyncedCanDeactivate')]);
       return;
     }
 
-    const accepted = window.confirm(`Se dara de baja la etiqueta ${label.productCode}. La etiqueta quedara como desvinculada. Deseas continuar?`);
+    const accepted = window.confirm(this.locale.t('labelsDeactivateConfirm', { code: label.productCode }));
     if (!accepted) {
       return;
     }
@@ -1127,7 +1128,7 @@ export class LabelsPageComponent implements OnInit {
       }
     } catch (error) {
       console.error('Unable to delete label', error);
-      this.importErrors.set(['No se pudo dar de baja la etiqueta seleccionada.']);
+      this.importErrors.set([this.locale.t('labelsErrDeactivateFailed')]);
     } finally {
       this.deletingId.set(null);
     }
@@ -1178,7 +1179,7 @@ export class LabelsPageComponent implements OnInit {
     const companyId = this.selectedCompanyId();
 
     if (!companyId) {
-      this.importErrors.set(['Selecciona una empresa antes de confirmar la importacion.']);
+      this.importErrors.set([this.locale.t('labelsErrSelectCompanyBeforeImport')]);
       return;
     }
 
@@ -1202,7 +1203,7 @@ export class LabelsPageComponent implements OnInit {
   }
 
   protected async syncLabel(label: LabelRecord): Promise<void> {
-    this.syncStatuses.update((current) => ({ ...current, [label.id]: 'Sincronizando...' }));
+    this.syncStatuses.update((current) => ({ ...current, [label.id]: this.locale.t('labelsSyncingRow') }));
     this.syncDetails.update((current) => ({ ...current, [label.id]: '' }));
 
     const result = await this.labelsService.syncToZkong(label);
@@ -1216,14 +1217,14 @@ export class LabelsPageComponent implements OnInit {
 
   protected prepareBindingFromRow(label: LabelRecord): void {
     if (!this.isLocalLabel(label)) {
-      this.bindingStatus.set('Selecciona una etiqueta local para bind/unbind.');
+      this.bindingStatus.set(this.locale.t('labelsSelectLocalLabelHint'));
       return;
     }
 
     this.bindingLabelId.set(label.id);
     this.prefillBindingDraft();
     void this.loadBindingHistoryForSelectedLabel();
-    this.bindingStatus.set(`Etiqueta ${label.productCode} preparada para bind/unbind.`);
+    this.bindingStatus.set(this.locale.t('labelsLabelPreparedForBind', { code: label.productCode }));
   }
 
   protected onBindingLabelChange(labelId: string | null): void {
@@ -1273,12 +1274,12 @@ export class LabelsPageComponent implements OnInit {
     const resolvedPriceTagCode = this.bindingDraft.priceTagCode.trim() || (selected?.priceTagBarCode || '').trim();
 
     if (!resolvedStoreId || !resolvedProductId || !resolvedPriceTagCode) {
-      this.bindingStatus.set('Completa Store ID, Product ID y ESL barcode para ejecutar bind.');
+      this.bindingStatus.set(this.locale.t('labelsFillBindFields'));
       return;
     }
 
     this.bindingRunning.set(true);
-    this.bindingStatus.set('Enviando bind a ZKONG...');
+    this.bindingStatus.set(this.locale.t('labelsSendingBind'));
 
     const result = await this.labelsService.bindLabel({
       labelId: selected?.id || null,
@@ -1297,8 +1298,8 @@ export class LabelsPageComponent implements OnInit {
 
     const statusTarget = selected?.productCode || resolvedProductId;
     this.bindingStatus.set(result.success
-      ? `Bind OK para ${statusTarget}. ${result.message || ''}`.trim()
-      : `Bind con error para ${statusTarget}. ${result.message || ''}`.trim());
+      ? this.locale.t('labelsBindOkFor', { code: statusTarget, message: result.message || '' }).trim()
+      : this.locale.t('labelsBindErrorFor', { code: statusTarget, message: result.message || '' }).trim());
 
     if (result.success && this.selectedCompanyId()) {
       await this.loadLabels(this.selectedCompanyId());
@@ -1317,18 +1318,18 @@ export class LabelsPageComponent implements OnInit {
     const resolvedPriceTagCode = this.bindingDraft.priceTagCode.trim() || (selected?.priceTagBarCode || '').trim();
 
     if (!resolvedStoreId || !resolvedPriceTagCode) {
-      this.bindingStatus.set('Completa Store ID y ESL barcode para ejecutar unbind.');
+      this.bindingStatus.set(this.locale.t('labelsFillUnbindFields'));
       return;
     }
 
     const confirmTarget = selected?.productCode || resolvedPriceTagCode;
-    const accepted = window.confirm(`Se desvinculara ${confirmTarget} del ESL indicado. Deseas continuar?`);
+    const accepted = window.confirm(this.locale.t('labelsUnbindConfirm', { code: confirmTarget }));
     if (!accepted) {
       return;
     }
 
     this.bindingRunning.set(true);
-    this.bindingStatus.set('Enviando unbind a ZKONG...');
+    this.bindingStatus.set(this.locale.t('labelsSendingUnbind'));
 
     const result = await this.labelsService.unbindLabel({
       labelId: selected?.id || null,
@@ -1343,8 +1344,8 @@ export class LabelsPageComponent implements OnInit {
 
     const statusTarget = selected?.productCode || resolvedPriceTagCode;
     this.bindingStatus.set(result.success
-      ? `Unbind OK para ${statusTarget}. ${result.message || ''}`.trim()
-      : `Unbind con error para ${statusTarget}. ${result.message || ''}`.trim());
+      ? this.locale.t('labelsUnbindOkFor', { code: statusTarget, message: result.message || '' }).trim()
+      : this.locale.t('labelsUnbindErrorFor', { code: statusTarget, message: result.message || '' }).trim());
 
     if (result.success && this.selectedCompanyId()) {
       await this.loadLabels(this.selectedCompanyId());
@@ -1394,16 +1395,16 @@ export class LabelsPageComponent implements OnInit {
       .map((label) => label.id);
 
     if (visibleLabelIds.length === 0) {
-      this.bulkSyncStatus.set('No hay etiquetas locales visibles para sincronizacion masiva.');
+      this.bulkSyncStatus.set(this.locale.t('labelsNoVisibleLabelsForBulkSync'));
       return;
     }
 
     this.bulkSyncRunning.set(true);
-    this.bulkSyncStatus.set(`Iniciando sincronizacion masiva de ${visibleLabelIds.length} etiquetas...`);
+    this.bulkSyncStatus.set(this.locale.t('labelsStartingBulkSync', { count: visibleLabelIds.length }));
 
     try {
       const start = await this.labelsService.startBulkSync(visibleLabelIds);
-      this.bulkSyncStatus.set(`Job ${start.jobId} en cola (${start.total} etiquetas)...`);
+      this.bulkSyncStatus.set(this.locale.t('labelsJobQueued', { jobId: start.jobId, total: start.total }));
 
       await this.pollBulkSyncJob(start.jobId);
       if (this.selectedCompanyId()) {
@@ -1411,7 +1412,7 @@ export class LabelsPageComponent implements OnInit {
       }
     } catch (error) {
       console.error('Unable to start bulk sync', error);
-      this.bulkSyncStatus.set('No se pudo iniciar la sincronizacion masiva.');
+      this.bulkSyncStatus.set(this.locale.t('labelsBulkSyncStartFailed'));
     } finally {
       this.bulkSyncRunning.set(false);
     }
@@ -1448,11 +1449,24 @@ export class LabelsPageComponent implements OnInit {
     return 'pendiente de sincronizar';
   }
 
+  protected actionMessageLabel(status: 'pendiente de sincronizar' | 'sincronizado' | 'error' | 'desvinculada'): string {
+    switch (status) {
+      case 'sincronizado':
+        return this.locale.t('labelsStatusSynced');
+      case 'error':
+        return this.locale.t('labelsStatusError');
+      case 'desvinculada':
+        return this.locale.t('labelsStatusUnlinked');
+      default:
+        return this.locale.t('labelsStatusPending');
+    }
+  }
+
   private async prepareImportDraft(file: File): Promise<void> {
     this.importErrors.set([]);
 
     if (!this.selectedCompanyId()) {
-      this.importErrors.set(['Selecciona empresa antes de cargar el archivo Excel.']);
+      this.importErrors.set([this.locale.t('labelsErrSelectCompanyBeforeUpload')]);
       return;
     }
 
@@ -1566,11 +1580,17 @@ export class LabelsPageComponent implements OnInit {
       await new Promise((resolve) => setTimeout(resolve, 1000));
     }
 
-    this.bulkSyncStatus.set('La sincronizacion masiva sigue en proceso. Consulta de nuevo en unos segundos.');
+    this.bulkSyncStatus.set(this.locale.t('labelsBulkSyncStillRunning'));
   }
 
   private buildBulkSyncMessage(status: BulkSyncStatusResult): string {
-    return `Masivo ${status.status}: ${status.processed}/${status.total} | OK: ${status.successCount} | Error: ${status.failCount}`;
+    return this.locale.t('labelsBulkSyncSummary', {
+      status: status.status,
+      processed: status.processed,
+      total: status.total,
+      success: status.successCount,
+      fail: status.failCount
+    });
   }
 
   private applyBulkResults(status: BulkSyncStatusResult): void {
@@ -1599,7 +1619,7 @@ export class LabelsPageComponent implements OnInit {
           const warningMessage = result.warnings && result.warnings.length > 0 ? ` | ${result.warnings.join(' | ')}` : '';
           next[result.labelId] = `Masivo OK${warningMessage}`;
         } else {
-          next[result.labelId] = result.message || result.errorCode || 'Error de sincronizacion';
+          next[result.labelId] = result.message || result.errorCode || this.locale.t('labelsSyncErrorGeneric');
         }
       }
 
@@ -1673,7 +1693,7 @@ export class LabelsPageComponent implements OnInit {
       this.importErrors.set([]);
     } catch (error) {
       console.error('Unable to load labels', error);
-      this.importErrors.set(['No se pudieron cargar etiquetas para la empresa seleccionada.']);
+      this.importErrors.set([this.locale.t('labelsErrLoadLabelsFailed')]);
       this.labels.set([]);
     } finally {
       this.loading.set(false);
@@ -1739,7 +1759,7 @@ export class LabelsPageComponent implements OnInit {
     const tiendaId = this.form.tiendaId;
 
     if (!empresaId || !tiendaId) {
-      this.importErrors.set(['Selecciona empresa y tienda antes de sincronizar access points.']);
+      this.importErrors.set([this.locale.t('labelsErrSelectCompanyStoreAps')]);
       return;
     }
 
@@ -1749,7 +1769,7 @@ export class LabelsPageComponent implements OnInit {
       this.accessPoints.set(synced);
     } catch (error) {
       console.error('Unable to sync access points', error);
-      this.importErrors.set(['No se pudieron sincronizar access points desde ZKONG.']);
+      this.importErrors.set([this.locale.t('labelsErrSyncApsFailed')]);
     } finally {
       this.syncingAccessPoints.set(false);
     }
@@ -1758,24 +1778,31 @@ export class LabelsPageComponent implements OnInit {
   protected async syncLocalLabelsFromZkong(): Promise<void> {
     const empresaId = this.selectedCompanyId();
     if (!empresaId) {
-      this.importErrors.set(['Selecciona empresa antes de sincronizar etiquetas localmente.']);
+      this.importErrors.set([this.locale.t('labelsSelectCompanySyncHint')]);
       return;
     }
 
     this.syncingLocalFromZkong.set(true);
-    this.bulkSyncStatus.set('Sincronizando etiquetas desde ZKONG hacia base local...');
+    this.bulkSyncStatus.set(this.locale.t('labelsSyncingFromZkongToLocal'));
 
     try {
       const tiendaId = this.form.tiendaId || null;
       const result = await this.labelsService.syncLocalFromZkong(empresaId, tiendaId);
       this.bulkSyncStatus.set(
-        `Sincronizacion local OK: remotas procesadas ${result.remoteProcessed ?? (result.created + result.updated + (result.unchanged ?? 0) + result.skipped)}, creadas ${result.created}, actualizadas ${result.updated}, sin cambios ${result.unchanged ?? 0}, desvinculadas localmente ${result.deactivated ?? 0}, omitidas ${result.skipped}.`
+        this.locale.t('labelsLocalSyncSummary', {
+          remoteProcessed: result.remoteProcessed ?? (result.created + result.updated + (result.unchanged ?? 0) + result.skipped),
+          created: result.created,
+          updated: result.updated,
+          unchanged: result.unchanged ?? 0,
+          deactivated: result.deactivated ?? 0,
+          skipped: result.skipped
+        })
       );
       await this.loadLabels(empresaId);
     } catch (error) {
       console.error('Unable to sync local labels from ZKONG', error);
-      this.bulkSyncStatus.set('No se pudo sincronizar localmente desde ZKONG.');
-      this.importErrors.set(['Fallo la sincronizacion local desde ZKONG. Revisa configuracion del proveedor.']);
+      this.bulkSyncStatus.set(this.locale.t('labelsLocalSyncFailed'));
+      this.importErrors.set([this.locale.t('labelsLocalSyncFailedDetail')]);
     } finally {
       this.syncingLocalFromZkong.set(false);
     }

@@ -20,36 +20,36 @@ import { DrawerComponent } from '../shared/drawer.component';
     <section class="page">
       <header class="page-header">
         <div>
-          <p class="eyebrow">ZKONG Store Registry</p>
-          <h1>Stores sincronizadas con ZKONG</h1>
+          <p class="eyebrow">{{ locale.t('companiesEyebrowRegistry') }}</p>
+          <h1>{{ locale.t('companiesStoresTitle') }}</h1>
         </div>
         <div class="header-actions">
           <button class="btn-ghost" [disabled]="syncingCompanies()" (click)="syncCompaniesFromZkong()">
-            {{ syncingCompanies() ? 'Sincronizando BD local...' : 'Sincronizar BD local desde ZKONG' }}
+            {{ syncingCompanies() ? locale.t('companiesSyncingLocal') : locale.t('companiesSyncLocalButton') }}
           </button>
-          <button class="btn-primary" (click)="openCreate()">+ Alta de store</button>
+          <button class="btn-primary" (click)="openCreate()">+ {{ locale.t('companiesNewStore') }}</button>
         </div>
       </header>
 
       <div class="kpis">
         <article>
-          <span>Total</span>
+          <span>{{ locale.t('companiesStatTotal') }}</span>
           <strong>{{ stores().length }}</strong>
         </article>
         <article>
-          <span>Activas</span>
+          <span>{{ locale.t('statusActive') }}</span>
           <strong>{{ activeStoresCount() }}</strong>
         </article>
         <article>
-          <span>Inactivas</span>
+          <span>{{ locale.t('statusInactive') }}</span>
           <strong>{{ inactiveStoresCount() }}</strong>
         </article>
       </div>
 
       <div class="toolbar">
-        <input class="search" type="search" placeholder="Buscar por nombre, externalStoreId o storeId"
+        <input class="search" type="search" [placeholder]="locale.t('companiesSearchPlaceholder')"
                (input)="searchQuery.set(getInputValue($event))" />
-        <span class="count-info">{{ filteredStores().length }} stores</span>
+        <span class="count-info">{{ filteredStores().length }} {{ locale.t('companiesCountSuffix') }}</span>
       </div>
 
       @if (loading()) {
@@ -57,7 +57,7 @@ import { DrawerComponent } from '../shared/drawer.component';
       } @else if (error()) {
         <div class="state-msg error">{{ error() }}</div>
       } @else if (filteredStores().length === 0) {
-        <div class="state-msg">No se encontraron stores en ZKONG.</div>
+        <div class="state-msg">{{ locale.t('companiesNotFound') }}</div>
       } @else {
         <div class="grid">
           @for (store of filteredStores(); track store.id) {
@@ -74,23 +74,23 @@ import { DrawerComponent } from '../shared/drawer.component';
               </div>
 
               <dl class="card-meta">
-                <div><dt>External Store ID</dt><dd>{{ store.externalStoreId || '—' }}</dd></div>
-                <div><dt>Contacto</dt><dd>{{ store.contacts || '—' }}</dd></div>
-                <div><dt>Telefono</dt><dd>{{ store.phone || '—' }}</dd></div>
-                <div><dt>Correo</dt><dd>{{ store.mailbox || '—' }}</dd></div>
-                <div><dt>Direccion</dt><dd>{{ store.address || '—' }}</dd></div>
-                <div><dt>Merchant</dt><dd>{{ store.merchantName || (store.merchantId ? 'ID ' + store.merchantId : '—') }}</dd></div>
-                <div><dt>Creada</dt><dd>{{ store.createdTime ? (store.createdTime | slice:0:10) : '—' }}</dd></div>
-                <div><dt>Licencia activa</dt><dd>{{ getLicenseEnabledText(store) }}</dd></div>
-                <div><dt>Expiracion licencia</dt><dd>{{ getLicenseEndText(store) }}</dd></div>
-                <div><dt>Comentario</dt><dd>{{ store.comment || '—' }}</dd></div>
+                <div><dt>{{ locale.t('fieldExternalStoreId') }}</dt><dd>{{ store.externalStoreId || '—' }}</dd></div>
+                <div><dt>{{ locale.t('fieldContact') }}</dt><dd>{{ store.contacts || '—' }}</dd></div>
+                <div><dt>{{ locale.t('fieldPhone') }}</dt><dd>{{ store.phone || '—' }}</dd></div>
+                <div><dt>{{ locale.t('formEmail') }}</dt><dd>{{ store.mailbox || '—' }}</dd></div>
+                <div><dt>{{ locale.t('fieldAddress') }}</dt><dd>{{ store.address || '—' }}</dd></div>
+                <div><dt>{{ locale.t('fieldMerchant') }}</dt><dd>{{ store.merchantName || (store.merchantId ? 'ID ' + store.merchantId : '—') }}</dd></div>
+                <div><dt>{{ locale.t('fieldCreated') }}</dt><dd>{{ store.createdTime ? (store.createdTime | slice:0:10) : '—' }}</dd></div>
+                <div><dt>{{ locale.t('fieldLicenseActive') }}</dt><dd>{{ getLicenseEnabledText(store) }}</dd></div>
+                <div><dt>{{ locale.t('fieldLicenseExpiration') }}</dt><dd>{{ getLicenseEndText(store) }}</dd></div>
+                <div><dt>{{ locale.t('fieldComment') }}</dt><dd>{{ store.comment || '—' }}</dd></div>
               </dl>
 
               <div class="card-actions">
                 <button class="btn-ghost" (click)="openEdit(store)">&#9998; {{ locale.t('formEdit') }}</button>
-                <button class="btn-ghost" [disabled]="!hasLocalCompany(store)" (click)="openLicense(store)">Licencias</button>
+                <button class="btn-ghost" [disabled]="!hasLocalCompany(store)" (click)="openLicense(store)">{{ locale.t('companiesLicensesButton') }}</button>
                 <button class="btn-ghost btn-danger" [disabled]="!isStoreActive(store)" (click)="deactivateStore(store)">
-                  Dar de baja
+                  {{ locale.t('companiesDeactivateButton') }}
                 </button>
               </div>
             </article>
@@ -102,40 +102,40 @@ import { DrawerComponent } from '../shared/drawer.component';
     <app-drawer [open]="drawerOpen()" [title]="drawerTitle()" eyebrow="ZKONG Store" (closed)="closeDrawer()">
       <form [formGroup]="form" (ngSubmit)="save()" class="form">
         <label class="field">
-          <span>Store Name *</span>
+          <span>{{ locale.t('fieldStoreName') }}</span>
           <input formControlName="storeName" type="text" placeholder="Fast Price Centro" />
         </label>
         @if (drawerMode() === 'create') {
           <label class="field">
-            <span>Data Combination</span>
+            <span>{{ locale.t('fieldDataCombination') }}</span>
             <select formControlName="dataCombination">
-              <option [ngValue]="0">0 - Sin sincronizacion comercial</option>
-              <option [ngValue]="1">1 - Con sincronizacion comercial</option>
+              <option [ngValue]="0">{{ locale.t('dataCombinationOption0') }}</option>
+              <option [ngValue]="1">{{ locale.t('dataCombinationOption1') }}</option>
             </select>
           </label>
         }
         <label class="field">
-          <span>External Store ID</span>
+          <span>{{ locale.t('fieldExternalStoreId') }}</span>
           <input formControlName="externalStoreId" type="text" placeholder="EXT-1001" />
         </label>
         <label class="field">
-          <span>Contacto</span>
+          <span>{{ locale.t('fieldContact') }}</span>
           <input formControlName="contacts" type="text" placeholder="Nombre responsable" />
         </label>
         <label class="field">
-          <span>Telefono</span>
+          <span>{{ locale.t('fieldPhone') }}</span>
           <input formControlName="phone" type="text" placeholder="+57 3000000000" />
         </label>
         <label class="field">
-          <span>Correo</span>
+          <span>{{ locale.t('formEmail') }}</span>
           <input formControlName="mailbox" type="email" placeholder="store@dominio.com" />
         </label>
         <label class="field">
-          <span>Direccion</span>
+          <span>{{ locale.t('fieldAddress') }}</span>
           <input formControlName="address" type="text" placeholder="Direccion fisica" />
         </label>
         <label class="field">
-          <span>Comentario</span>
+          <span>{{ locale.t('fieldComment') }}</span>
           <textarea formControlName="comment" rows="3" placeholder="Notas internas"></textarea>
         </label>
 
@@ -150,23 +150,23 @@ import { DrawerComponent } from '../shared/drawer.component';
       </form>
     </app-drawer>
 
-    <app-drawer [open]="licenseDrawerOpen()" title="Licencias locales" eyebrow="Campos en BD local" (closed)="closeLicenseDrawer()">
+    <app-drawer [open]="licenseDrawerOpen()" [title]="locale.t('companiesLicensesTitle')" [eyebrow]="locale.t('companiesLicensesEyebrow')" (closed)="closeLicenseDrawer()">
       <form [formGroup]="licenseForm" (ngSubmit)="saveLicense()" class="form">
         <label class="field checkbox-field">
-          <span>Activa</span>
+          <span>{{ locale.t('statusActive') }}</span>
           <input formControlName="activo" type="checkbox" />
         </label>
         <label class="field">
-          <span>Fecha inicio</span>
+          <span>{{ locale.t('companyStartDate') }}</span>
           <input formControlName="fechaInicio" type="datetime-local" />
         </label>
         <label class="field">
-          <span>Fecha expiracion</span>
+          <span>{{ locale.t('companyEndDate') }}</span>
           <input formControlName="fechaExpiracion" type="datetime-local" />
         </label>
 
         @if (licenseDateRangeInvalid()) {
-          <p class="form-error">La fecha de expiracion no puede ser menor que la fecha de inicio.</p>
+          <p class="form-error">{{ locale.t('licenseDateRangeError') }}</p>
         }
 
         @if (licenseFormError()) { <p class="form-error">{{ licenseFormError() }}</p> }
@@ -284,7 +284,7 @@ export class CompaniesPageComponent implements OnInit {
   protected readonly inactiveStoresCount = computed(() => this.stores().filter((store) => !this.isStoreActive(store)).length);
 
   protected readonly drawerTitle = computed(() =>
-    this.drawerMode() === 'create' ? 'Alta de store ZKONG' : 'Editar store ZKONG'
+    this.drawerMode() === 'create' ? this.locale.t('companiesDrawerTitleCreate') : this.locale.t('companiesDrawerTitleEdit')
   );
 
   protected readonly form = this.fb.group({
@@ -331,7 +331,7 @@ export class CompaniesPageComponent implements OnInit {
       this.stores.set(stores.sort((a, b) => a.storeName.localeCompare(b.storeName)));
       this.companies.set(companies);
     } catch {
-      this.error.set('No fue posible cargar stores desde ZKONG. Verifica credenciales en Configuracion.');
+      this.error.set(this.locale.t('companiesLoadStoresError'));
     } finally {
       this.loading.set(false);
     }
@@ -344,10 +344,10 @@ export class CompaniesPageComponent implements OnInit {
   protected getLicenseEnabledText(store: ZkongStore): string {
     const company = this.companyByStoreId().get(String(store.storeId));
     if (!company) {
-      return 'No sincronizada localmente';
+      return this.locale.t('companiesNotSyncedLocally');
     }
 
-    return company.activo ? 'Si' : 'No';
+    return company.activo ? this.locale.t('fieldYes') : this.locale.t('fieldNo');
   }
 
   protected getLicenseEndText(store: ZkongStore): string {
@@ -408,7 +408,7 @@ export class CompaniesPageComponent implements OnInit {
   protected openLicense(store: ZkongStore): void {
     const company = this.companyByStoreId().get(String(store.storeId));
     if (!company) {
-      this.error.set('Esta store aun no tiene registro local sincronizado para licencias.');
+      this.error.set(this.locale.t('companiesLicenseNotSynced'));
       return;
     }
 
@@ -433,7 +433,7 @@ export class CompaniesPageComponent implements OnInit {
     }
 
     const confirmed = typeof window !== 'undefined'
-      ? window.confirm(`Vas a dar de baja la store "${store.storeName}". Continuar?`)
+      ? window.confirm(this.locale.t('companiesDeactivateConfirm', { name: store.storeName }))
       : true;
 
     if (!confirmed) {
@@ -444,7 +444,7 @@ export class CompaniesPageComponent implements OnInit {
       const updated = await this.zkongStoreService.deactivate(store.id);
       this.stores.update((list) => list.map((item) => (item.id === updated.id ? updated : item)));
     } catch {
-      this.error.set('No fue posible dar de baja la store.');
+      this.error.set(this.locale.t('companiesDeactivateError'));
     }
   }
 
@@ -457,7 +457,7 @@ export class CompaniesPageComponent implements OnInit {
       this.stores.set(result.stores.sort((a, b) => a.storeName.localeCompare(b.storeName)));
       this.companies.set(await this.empresaService.list());
     } catch {
-      this.error.set('No fue posible sincronizar empresas desde ZKONG.');
+      this.error.set(this.locale.t('companiesSyncCompaniesError'));
     } finally {
       this.syncingCompanies.set(false);
     }

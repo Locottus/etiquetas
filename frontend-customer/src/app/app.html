@@ -3,7 +3,7 @@
 @if (isAuthenticated()) {
   <div class="layout">
     @if (mobileMenuOpen()) {
-      <button type="button" class="mobile-backdrop" (click)="closeMobileMenu()" aria-label="Cerrar menu"></button>
+      <button type="button" class="mobile-backdrop" (click)="closeMobileMenu()" [attr.aria-label]="locale.t('ariaCloseMenu')"></button>
     }
 
     <aside class="sidebar" [class.sidebar-open]="mobileMenuOpen()">
@@ -13,7 +13,7 @@
           <h1>{{ locale.t('brandTitle') }}</h1>
           <p>{{ locale.t('brandSubtitle') }}</p>
         </div>
-        <button type="button" class="mobile-close" (click)="closeMobileMenu()" aria-label="Cerrar menu">Cerrar</button>
+        <button type="button" class="mobile-close" (click)="closeMobileMenu()" [attr.aria-label]="locale.t('ariaCloseMenu')">{{ locale.t('closeButtonLabel') }}</button>
       </div>
 
       <nav class="menu" [attr.aria-label]="locale.t('primaryNavigation')">
@@ -26,7 +26,7 @@
     <section class="content">
       <header class="topbar">
         <div>
-          <button type="button" class="mobile-menu-trigger" (click)="toggleMobileMenu()" aria-label="Abrir menu">Menu</button>
+          <button type="button" class="mobile-menu-trigger" (click)="toggleMobileMenu()" [attr.aria-label]="locale.t('ariaOpenMenu')">{{ locale.t('menuButtonLabel') }}</button>
           <h2>{{ locale.t('topbarTitle') }}</h2>
           <p>{{ locale.t('topbarSubtitle') }}</p>
         </div>
@@ -53,7 +53,7 @@
     <header class="topbar auth-topbar">
       <div>
         <h2>fast-price.com</h2>
-        <p>Electronic Shelf Label</p>
+        <p>{{ locale.t('brandSubtitle') }}</p>
       </div>
       <div class="topbar-actions">
         <label class="language-switcher">

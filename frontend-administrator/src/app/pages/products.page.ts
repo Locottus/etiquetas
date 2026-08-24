@@ -33,25 +33,25 @@ type ImportDraftRow = {
       <div class="hero">
         <div>
           <h1>{{ locale.t('productsTitle') }}</h1>
-          <p>CRUD de items ZKONG con sincronizacion local, filtrado estricto por empresa.</p>
+          <p>{{ locale.t('productsDescription') }}</p>
         </div>
         <div class="actions">
           <button type="button" class="secondary" [disabled]="!selectedCompanyId() || filteredArticles().length === 0" (click)="exportItemsToExcel()">
-            Descargar Excel items
+            {{ locale.t('productsDownloadExcel') }}
           </button>
           <button type="button" class="secondary" [disabled]="!selectedCompanyId() || syncing()" (click)="syncFromZkong()">
-            {{ syncing() ? 'Sincronizando items...' : 'Sincronizar items desde ZKONG' }}
+            {{ syncing() ? locale.t('productsSyncingItems') : locale.t('productsSyncButton') }}
           </button>
-          <button type="button" class="primary" [disabled]="!selectedCompanyId()" (click)="resetForm()">Nuevo item</button>
+          <button type="button" class="primary" [disabled]="!selectedCompanyId()" (click)="resetForm()">{{ locale.t('productsNewItem') }}</button>
         </div>
       </div>
 
       <div class="context-card">
         <div class="form-row">
           <label>
-            Empresa obligatoria
+            {{ locale.t('productsCompanyRequiredLabel') }}
             <select [ngModel]="selectedCompanyId()" (ngModelChange)="onCompanyChange($event)">
-              <option [ngValue]="null">Selecciona una empresa...</option>
+              <option [ngValue]="null">{{ locale.t('selectCompanyPlaceholder') }}</option>
               @for (company of companies(); track company.id) {
                 <option [ngValue]="company.id">{{ company.nombre }}</option>
               }
@@ -59,9 +59,9 @@ type ImportDraftRow = {
           </label>
 
           <label>
-            Tienda (alcance sync)
+            {{ locale.t('productsScopeStoreLabel') }}
             <select [ngModel]="selectedStoreId()" (ngModelChange)="selectedStoreId.set($event || null)">
-              <option [ngValue]="null">Todas las tiendas con ZKONG</option>
+              <option [ngValue]="null">{{ locale.t('productsAllStoresWithZkong') }}</option>
               @for (store of companyStores(); track store.id) {
                 <option [ngValue]="store.id">{{ store.nombre }} ({{ store.zkongStoreId || 'sin zkongStoreId' }})</option>
               }
@@ -74,7 +74,7 @@ type ImportDraftRow = {
       </div>
 
       @if (!selectedCompanyId()) {
-        <div class="state">Selecciona una empresa para operar articulos.</div>
+        <div class="state">{{ locale.t('productsSelectCompanyState') }}</div>
       } @else {
         <div class="form-card">
           <form (ngSubmit)="save()">
@@ -125,8 +125,8 @@ type ImportDraftRow = {
               </label>
             </div>
             <div class="actions">
-              <button type="submit" class="primary" [disabled]="saving()">{{ editingId() ? 'Guardar cambios' : 'Crear item' }}</button>
-              <button type="button" class="secondary" (click)="resetForm()">Limpiar</button>
+              <button type="submit" class="primary" [disabled]="saving()">{{ editingId() ? locale.t('productsSaveChangesButton') : locale.t('productsCreateItemButton') }}</button>
+              <button type="button" class="secondary" (click)="resetForm()">{{ locale.t('formClear') }}</button>
             </div>
           </form>
 
@@ -134,11 +134,11 @@ type ImportDraftRow = {
 
           <div class="import-block">
             <div>
-              <strong>Importacion Excel canonica ZKONG</strong>
-              <p>Descarga el Excel, modifica y vuelve a cargar para upsert local.</p>
+              <strong>{{ locale.t('labelsImportTitle') }}</strong>
+              <p>{{ locale.t('productsExcelHint') }}</p>
             </div>
             <label class="file-picker" [class.dragging]="draggingFile()" (dragover)="onDragOver($event)" (dragleave)="onDragLeave($event)" (drop)="onDropFile($event)">
-              <span>{{ selectedImportFileName() || 'Arrastra o selecciona .xlsx/.xls/.csv' }}</span>
+              <span>{{ selectedImportFileName() || locale.t('labelsDragOrSelectFile') }}</span>
               <input type="file" accept=".xlsx,.xls,.csv" (change)="onFileSelected($event)" />
             </label>
           </div>
@@ -146,11 +146,11 @@ type ImportDraftRow = {
           <div class="actions import-actions">
             <label class="checkbox-inline">
               <input type="checkbox" [ngModel]="syncToZkongOnImport()" (ngModelChange)="syncToZkongOnImport.set($event ? true : false)" name="syncToZkongOnImport" />
-              Sincronizar a ZKONG al importar
+              {{ locale.t('productsSyncToZkongOnImport') }}
             </label>
-            <button type="button" class="secondary" [disabled]="importing() || importPayloadRows().length === 0" (click)="clearImportDraft()">Descartar</button>
+            <button type="button" class="secondary" [disabled]="importing() || importPayloadRows().length === 0" (click)="clearImportDraft()">{{ locale.t('labelsDiscard') }}</button>
             <button type="button" class="primary" [disabled]="importing() || importPayloadRows().length === 0" (click)="confirmImport()">
-              {{ importing() ? 'Importando...' : 'Importar Excel' }}
+              {{ importing() ? locale.t('labelsImportingButton') : locale.t('productsImportButton') }}
             </button>
           </div>
 
@@ -166,7 +166,7 @@ type ImportDraftRow = {
             <div class="preview-card">
               <div class="preview-header">
                 <div>
-                  <strong>Vista previa</strong>
+                  <strong>{{ locale.t('labelsPreviewTitle') }}</strong>
                   <span>{{ importSummary() }}</span>
                 </div>
               </div>
@@ -196,12 +196,12 @@ type ImportDraftRow = {
 
         <div class="table-card">
           @if (loading()) {
-            <p class="state">Cargando items...</p>
+            <p class="state">{{ locale.t('productsLoadingItems') }}</p>
           } @else if (filteredArticles().length === 0) {
-            <p class="state">No hay items para esta empresa.</p>
+            <p class="state">{{ locale.t('productsNoItemsForCompany') }}</p>
           } @else {
             <div class="toolbar">
-              <input [ngModel]="searchText()" (ngModelChange)="searchText.set($event || '')" placeholder="Buscar codigo, SKU o nombre" />
+              <input [ngModel]="searchText()" (ngModelChange)="searchText.set($event || '')" [placeholder]="locale.t('productsSearchPlaceholder')" />
             </div>
             <table>
               <thead>
@@ -211,7 +211,7 @@ type ImportDraftRow = {
                   <th>Item Title</th>
                   <th>Price</th>
                   <th>Sync</th>
-                  <th>Activo</th>
+                  <th>{{ locale.t('statusActive') }}</th>
                   <th></th>
                 </tr>
               </thead>
@@ -223,10 +223,10 @@ type ImportDraftRow = {
                     <td>{{ article.itemTitle || '-' }}</td>
                     <td>{{ article.price || '-' }}</td>
                     <td><span class="badge" [class.ok]="article.syncStatus === 'sincronizado'">{{ article.syncStatus || 'pendiente' }}</span></td>
-                    <td>{{ article.activo ? 'Si' : 'No' }}</td>
+                    <td>{{ article.activo ? locale.t('fieldYes') : locale.t('fieldNo') }}</td>
                     <td>
-                      <button type="button" class="secondary small" (click)="edit(article)">Editar</button>
-                      <button type="button" class="danger small" (click)="deactivate(article)">Baja</button>
+                      <button type="button" class="secondary small" (click)="edit(article)">{{ locale.t('formEdit') }}</button>
+                      <button type="button" class="danger small" (click)="deactivate(article)">{{ locale.t('companiesDeactivateButton') }}</button>
                     </td>
                   </tr>
                 }
@@ -242,6 +242,7 @@ type ImportDraftRow = {
 h1 { margin: 0 0 0.25rem; }
 p { margin: 0; color: #536273; }
 .context-card, .form-card, .table-card { padding: 1rem; border: 1px solid #cad8e1; border-radius: 12px; background: #fff; }
+.table-card { overflow-x: auto; }
 .status-msg { margin-top: 0.5rem; color: #0f6fff; font-weight: 600; }
 .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.7rem; margin-bottom: 0.75rem; }
 label { display: grid; gap: 0.35rem; font-weight: 600; color: #23313f; }
@@ -489,7 +490,7 @@ export class ProductsPageComponent implements OnInit {
     }
 
     this.syncing.set(true);
-    this.statusMessage.set('Sincronizando items desde ZKONG...');
+    this.statusMessage.set(this.locale.t('productsSyncingFromZkong'));
     try {
       const result = await this.articleService.syncLocalFromZkong(empresaId, this.selectedStoreId());
       this.statusMessage.set(
@@ -497,7 +498,7 @@ export class ProductsPageComponent implements OnInit {
       );
       await this.loadArticles(empresaId);
     } catch {
-      this.statusMessage.set('No se pudo sincronizar items desde ZKONG. Revisa credenciales/configuracion.');
+      this.statusMessage.set(this.locale.t('productsSyncFromZkongFailed'));
     } finally {
       this.syncing.set(false);
     }
@@ -596,7 +597,13 @@ export class ProductsPageComponent implements OnInit {
     this.importing.set(true);
     try {
       const result = await this.articleService.importFromExcel(empresaId, this.importPayloadRows(), this.syncToZkongOnImport());
-      this.statusMessage.set(`Importacion OK: procesadas ${result.processed}, importadas ${result.imported}, sincronizadas ${result.synced}, fallidas ${result.failed}, omitidas ${result.skipped}.`);
+      this.statusMessage.set(this.locale.t('productsImportSummaryResult', {
+        processed: result.processed,
+        imported: result.imported,
+        synced: result.synced,
+        failed: result.failed,
+        skipped: result.skipped
+      }));
       await this.loadArticles(empresaId);
       this.clearImportDraft();
     } catch {
