@@ -538,7 +538,7 @@ export class HandheldPageComponent {
       );
 
       if (!storeId) {
-        this.feedback.set('Falta Store ID para ejecutar el provisioning. Configura zkongStoreId en la empresa o en Settings.');
+        this.feedback.set('Falta Store ID para ejecutar el provisioning. Configura el Store ID en la empresa o en Configuracion.');
         this.diagnostics.update((current) =>
           current
             ? {

@@ -161,7 +161,7 @@ export class LabelsService {
         ? response.data.warnings.join(' | ')
         : response.data?.batchImport?.message;
 
-      return { success: true, message: warningMessage || 'Sincronizacion enviada a ZKONG.' };
+      return { success: true, message: warningMessage || 'Sincronizacion enviada.' };
     } catch (error) {
       return { success: false, message: this.extractMessage(error) || 'No se pudo sincronizar la etiqueta.' };
     }
@@ -186,7 +186,7 @@ export class LabelsService {
         return { success: false, message: this.extractMessage(response) || 'No se pudo vincular la etiqueta.' };
       }
 
-      return { success: true, message: response.data?.response?.message || 'Vinculacion enviada a ZKONG.' };
+      return { success: true, message: response.data?.response?.message || 'Vinculacion enviada.' };
     } catch (error) {
       return { success: false, message: this.extractMessage(error) || 'No se pudo vincular la etiqueta.' };
     }
@@ -211,7 +211,7 @@ export class LabelsService {
         return { success: false, message: this.extractMessage(response) || 'No se pudo desvincular la etiqueta.' };
       }
 
-      return { success: true, message: response.data?.response?.message || 'Desvinculacion enviada a ZKONG.' };
+      return { success: true, message: response.data?.response?.message || 'Desvinculacion enviada.' };
     } catch (error) {
       return { success: false, message: this.extractMessage(error) || 'No se pudo desvincular la etiqueta.' };
     }

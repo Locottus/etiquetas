@@ -11,7 +11,7 @@ import { AuthService } from '../core/services/auth.service';
     <section class="page">
       <header>
         <div>
-          <p class="eyebrow">ZKONG Store</p>
+          <p class="eyebrow">{{ locale.t('fieldStore') }}</p>
           <h1>{{ locale.t('storesTitle') }}</h1>
           <p>{{ locale.t('storesMessage') }}</p>
           <button type="button" [disabled]="syncing()" (click)="syncStores()">
@@ -35,7 +35,7 @@ import { AuthService } from '../core/services/auth.service';
                 <p>{{ store.direccion || locale.t('storesNoAddress') }}</p>
               </div>
               <dl>
-                <div><dt>Store ID ZKONG</dt><dd>{{ store.zkongStoreId || locale.t('storesNotSyncedValue') }}</dd></div>
+                <div><dt>Store ID</dt><dd>{{ store.zkongStoreId || locale.t('storesNotSyncedValue') }}</dd></div>
                 <div><dt>{{ locale.t('fieldExternalStoreId') }}</dt><dd>{{ store.externalStoreId || '—' }}</dd></div>
                 <div><dt>{{ locale.t('fieldContact') }}</dt><dd>{{ store.contacts || store.mailbox || '—' }}</dd></div>
                 <div><dt>{{ locale.t('fieldStatus') }}</dt><dd>{{ store.activo ? locale.t('statusActive') : locale.t('statusInactive') }}</dd></div>

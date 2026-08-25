@@ -138,7 +138,7 @@ export class ZkongCredentialsService {
     await this.hydrateFromProviderSettings();
 
     if (!this.isConfigured()) {
-      return { success: false, message: 'ZKONG account and password are required.' };
+      return { success: false, message: 'Account and password are required.' };
     }
 
     try {
@@ -147,13 +147,13 @@ export class ZkongCredentialsService {
       );
 
       return response.success
-        ? { success: true, message: 'ZKONG connection verified.' }
-        : { success: false, message: response.error?.message || 'ZKONG connection failed.' };
+        ? { success: true, message: 'Connection verified.' }
+        : { success: false, message: response.error?.message || 'Connection failed.' };
     } catch (error: unknown) {
       const message =
         error && typeof error === 'object' && 'error' in error && error.error && typeof error.error === 'object' && 'error' in (error.error as object)
           ? String((error as { error?: { error?: { message?: string } } }).error?.error?.message)
-          : 'ZKONG connection failed.';
+          : 'Connection failed.';
 
       return { success: false, message };
     }

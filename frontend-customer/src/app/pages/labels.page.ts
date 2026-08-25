@@ -66,7 +66,7 @@ type ImportDraftRow = {
               <select [ngModel]="selectedStoreId()" (ngModelChange)="selectedStoreId.set($event || null)">
                 <option [ngValue]="null">{{ locale.t('storesAllWithZkong') }}</option>
                 @for (store of destinationStores(); track store.id) {
-                  <option [ngValue]="store.id">{{ store.nombre }} ({{ store.zkongStoreId || 'sin zkongStoreId' }})</option>
+                  <option [ngValue]="store.id">{{ store.nombre }} ({{ store.zkongStoreId || 'sin store id' }})</option>
                 }
               </select>
             </label>
@@ -93,7 +93,7 @@ type ImportDraftRow = {
             <div class="form-row">
               <label>
                 Item Title
-                <input [(ngModel)]="form.itemTitle" name="itemTitle" placeholder="ZKONG 2.9 ESL-BWRY" />
+                <input [(ngModel)]="form.itemTitle" name="itemTitle" placeholder="ESL 2.9 BWRY" />
               </label>
               <label>
                 Promotion Text
@@ -132,7 +132,7 @@ type ImportDraftRow = {
                 </select>
               </label>
               <label>
-                ZKONG Store ID
+                Store ID
                 <input [(ngModel)]="form.zkongStoreId" name="zkongStoreId" placeholder="1588041156676" />
               </label>
               <label>
