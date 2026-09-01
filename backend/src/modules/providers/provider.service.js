@@ -248,6 +248,139 @@ async function executeZkongGet(url, token, language, fetcher = null) {
   return response.json ? await response.json() : { success: true, code: 10000, data: [] };
 }
 
+function appendFormValue(formData, key, value) {
+  if (value === null || value === undefined || value === '') {
+    return;
+  }
+
+  formData.append(key, String(value));
+}
+
+function buildZkongRequestUrl(url, query = {}) {
+  const requestUrl = new URL(url);
+
+  Object.entries(query).forEach(([key, value]) => {
+    if (value === null || value === undefined || value === '') {
+      return;
+    }
+
+    requestUrl.searchParams.set(key, String(value));
+  });
+
+  return requestUrl;
+}
+
+function parseZkongResponseText(text) {
+  const normalized = String(text || '').trim();
+  if (!normalized) {
+    return { success: true, code: 10000 };
+  }
+
+  try {
+    return JSON.parse(normalized);
+  } catch {
+    return { success: true, code: 10000, data: normalized };
+  }
+}
+
+function extractMediaPath(payload) {
+  if (!payload) {
+    return null;
+  }
+
+  if (typeof payload === 'string') {
+    return payload;
+  }
+
+  if (typeof payload.data === 'string') {
+    return payload.data;
+  }
+
+  if (payload.data && typeof payload.data === 'object') {
+    return payload.data.mediaPath || payload.data.path || payload.data.filePath || payload.data.url || null;
+  }
+
+  return payload.mediaPath || payload.path || payload.filePath || payload.url || null;
+}
+
+function buildMediaResponse(endpointUsed, requestSummary, responsePayload) {
+  return {
+    providerCode: responsePayload?.code ?? responsePayload?.status ?? null,
+    providerMessage: responsePayload?.message ?? null,
+    providerOriginalMessage: responsePayload?.originalMessage ?? null,
+    mediaPath: extractMediaPath(responsePayload),
+    endpointUsed,
+    requestSummary,
+    rawResponse: responsePayload
+  };
+}
+
+async function executeZkongMultipart(url, token, language, query, file, extraFields = {}, fetcher = null, method = 'POST') {
+  const timeoutMs = normalizeTimeoutMs(process.env.ZKONG_HTTP_TIMEOUT_MS, DEFAULT_ZKONG_HTTP_TIMEOUT_MS);
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  const timeoutHandle = controller
+    ? setTimeout(() => controller.abort(buildTimeoutError('ZKONG request', timeoutMs)), timeoutMs)
+    : null;
+
+  const requestUrl = buildZkongRequestUrl(url, query);
+  const formData = new FormData();
+
+  Object.entries(extraFields || {}).forEach(([key, value]) => appendFormValue(formData, key, value));
+
+  if (!file || !file.buffer) {
+    throw new Error('multipart file is required');
+  }
+
+  const blob = typeof Blob === 'function'
+    ? new Blob([file.buffer], { type: file.mimetype || 'application/octet-stream' })
+    : file.buffer;
+  formData.append('multipartFile', blob, file.originalname || 'upload.bin');
+
+  const response = await (fetcher || (async (requestUrlValue, options) => {
+    if (typeof fetch === 'function') {
+      return fetch(requestUrlValue, options);
+    }
+
+    const { default: nodeFetch } = await import('node-fetch');
+    return nodeFetch(requestUrlValue, options);
+  }))(requestUrl.toString(), {
+    method,
+    headers: {
+      Authorization: token,
+      Language: language
+    },
+    body: formData,
+    signal: controller ? controller.signal : undefined
+  }).catch((error) => {
+    if (error?.name === 'AbortError') {
+      throw buildTimeoutError('ZKONG request', timeoutMs);
+    }
+
+    throw error;
+  }).finally(() => {
+    if (timeoutHandle) {
+      clearTimeout(timeoutHandle);
+    }
+  });
+
+  if (!response.ok) {
+    const responseText = typeof response.text === 'function' ? await response.text().catch(() => '') : '';
+    const error = new Error(responseText || `ZKONG request failed: ${response.status}`);
+    error.code = 'ZKONG_REQUEST_FAILED';
+    error.details = {
+      status: response.status,
+      body: responseText || null
+    };
+    throw error;
+  }
+
+  if (typeof response.text === 'function') {
+    return parseZkongResponseText(await response.text());
+  }
+
+  return response.json ? await response.json() : { success: true, code: 10000 };
+}
+
 async function listZkongStoresBySession(baseUrl, token, language, fetcher = null) {
   const payload = await executeZkongGet(`${baseUrl}/zk/store/storeList`, token, language, fetcher);
   validateZkongSuccess(payload, 'ZKONG store list');
@@ -977,6 +1110,161 @@ async function bindZkongLabel(credentials = {}, label = {}, payload = {}, option
   };
 }
 
+async function uploadZkongPictureProduct(credentials = {}, payload = {}, file, fetcher = null, authFn = null) {
+  const provider = authFn ? await authFn(credentials) : await authenticateZkongProvider(credentials);
+  const token = provider?.data?.token || provider?.token || null;
+
+  if (!token) {
+    throw new Error('ZKONG token is not available');
+  }
+
+  const baseUrl = getZkongBaseUrl(credentials);
+  const language = getZkongLanguage(credentials);
+  const query = {
+    merchantId: asStringOrNull(payload?.merchantId),
+    barCode: asStringOrNull(payload?.barCode || payload?.barcode),
+    modelColor: asStringOrNull(payload?.modelColor),
+    modelSize: asStringOrNull(payload?.modelSize),
+    picSize: asStringOrNull(payload?.picSize),
+    itemTitle: asStringOrNull(payload?.itemTitle),
+    parseAlgorithm: asStringOrNull(payload?.parseAlgorithm),
+    storeId: asStringOrNull(payload?.storeId)
+  };
+
+  const response = await executeZkongMultipart(`${baseUrl}/zk/item/uploadPicItem`, token, language, query, file, {}, fetcher, 'POST');
+  validateZkongSuccess(response, 'ZKONG picture product upload');
+
+  return buildMediaResponse('POST /zk/item/uploadPicItem', {
+    merchantId: query.merchantId,
+    barCode: query.barCode,
+    storeId: query.storeId,
+    modelColor: query.modelColor,
+    modelSize: query.modelSize,
+    picSize: query.picSize
+  }, response);
+}
+
+async function uploadZkongOrdinaryProductImage(credentials = {}, payload = {}, file, fetcher = null, authFn = null) {
+  const provider = authFn ? await authFn(credentials) : await authenticateZkongProvider(credentials);
+  const token = provider?.data?.token || provider?.token || null;
+
+  if (!token) {
+    throw new Error('ZKONG token is not available');
+  }
+
+  const baseUrl = getZkongBaseUrl(credentials);
+  const language = getZkongLanguage(credentials);
+  const query = {
+    merchantId: asStringOrNull(payload?.merchantId),
+    barcode: asStringOrNull(payload?.barcode || payload?.barCode),
+    picNum: asStringOrNull(payload?.picNum),
+    storeId: asStringOrNull(payload?.storeId)
+  };
+
+  const response = await executeZkongMultipart(`${baseUrl}/zk/itemPic/uploadItemPic`, token, language, query, file, {}, fetcher, 'POST');
+  validateZkongSuccess(response, 'ZKONG ordinary product image upload');
+
+  return buildMediaResponse('POST /zk/itemPic/uploadItemPic', {
+    merchantId: query.merchantId,
+    barcode: query.barcode,
+    picNum: query.picNum,
+    storeId: query.storeId
+  }, response);
+}
+
+async function uploadZkongMerchantMedia(credentials = {}, payload = {}, file, fetcher = null, authFn = null) {
+  const provider = authFn ? await authFn(credentials) : await authenticateZkongProvider(credentials);
+  const token = provider?.data?.token || provider?.token || null;
+
+  if (!token) {
+    throw new Error('ZKONG token is not available');
+  }
+
+  const baseUrl = getZkongBaseUrl(credentials);
+  const language = getZkongLanguage(credentials);
+  const query = {
+    merchantId: asStringOrNull(payload?.merchantId)
+  };
+
+  const response = await executeZkongMultipart(`${baseUrl}/lcd/content/upload`, token, language, query, file, {}, fetcher, 'POST');
+  validateZkongSuccess(response, 'ZKONG merchant media upload');
+
+  return buildMediaResponse('POST /lcd/content/upload', {
+    merchantId: query.merchantId
+  }, response);
+}
+
+async function uploadZkongMerchantVideo(credentials = {}, payload = {}, file, fetcher = null, authFn = null) {
+  const provider = authFn ? await authFn(credentials) : await authenticateZkongProvider(credentials);
+  const token = provider?.data?.token || provider?.token || null;
+
+  if (!token) {
+    throw new Error('ZKONG token is not available');
+  }
+
+  const baseUrl = getZkongBaseUrl(credentials);
+  const language = getZkongLanguage(credentials);
+  const query = {
+    merchantId: asStringOrNull(payload?.merchantId)
+  };
+
+  const response = await executeZkongMultipart(`${baseUrl}/lcd/content/uploadVideo`, token, language, query, file, {}, fetcher, 'POST');
+  validateZkongSuccess(response, 'ZKONG merchant video upload');
+
+  return buildMediaResponse('POST /lcd/content/uploadVideo', {
+    merchantId: query.merchantId
+  }, response);
+}
+
+async function deleteZkongProductImages(credentials = {}, payload = {}, fetcher = null, authFn = null) {
+  const provider = authFn ? await authFn(credentials) : await authenticateZkongProvider(credentials);
+  const token = provider?.data?.token || provider?.token || null;
+
+  if (!token) {
+    throw new Error('ZKONG token is not available');
+  }
+
+  const baseUrl = getZkongBaseUrl(credentials);
+  const language = getZkongLanguage(credentials);
+  const rawIndices = Array.isArray(payload?.picIndex) ? payload.picIndex : Array.isArray(payload?.picIndexes) ? payload.picIndexes : [];
+  const picIndex = Array.from(new Set(rawIndices.map((value) => Number(value)).filter((value) => Number.isInteger(value) && value >= 1 && value <= 10)));
+
+  const barcode = asStringOrNull(payload?.barcode || payload?.barCode);
+  if (!barcode) {
+    throw new Error('barcode is required for ZKONG product image deletion');
+  }
+
+  if (picIndex.length === 0) {
+    throw new Error('picIndex is required for ZKONG product image deletion');
+  }
+
+  const query = {
+    merchantId: asStringOrNull(payload?.merchantId)
+  };
+
+  const response = await executeZkongRequest(
+    buildZkongRequestUrl(`${baseUrl}/zk/item/delItemPic`, query).toString(),
+    token,
+    language,
+    {
+      barcode,
+      picIndex,
+      ...(payload?.storeId ? { storeId: asStringOrNull(payload.storeId) } : {})
+    },
+    fetcher,
+    'POST'
+  );
+
+  validateZkongSuccess(response, 'ZKONG product image delete');
+
+  return buildMediaResponse('POST /zk/item/delItemPic', {
+    merchantId: query.merchantId,
+    barcode,
+    picIndex,
+    storeId: asStringOrNull(payload?.storeId)
+  }, response);
+}
+
 async function unbindZkongPriceTags(credentials = {}, payload = {}, options = {}, fetcher = null, authFn = null) {
   const provider = authFn ? await authFn(credentials) : await authenticateZkongProvider(credentials);
   const token = provider?.data?.token || provider?.token || null;
@@ -1200,6 +1488,11 @@ module.exports = {
   createZkongStore,
   updateZkongStore,
   deactivateZkongStore,
+  uploadZkongPictureProduct,
+  uploadZkongOrdinaryProductImage,
+  deleteZkongProductImages,
+  uploadZkongMerchantMedia,
+  uploadZkongMerchantVideo,
   authenticateZkongProvider,
   syncLabelToZkong
 };

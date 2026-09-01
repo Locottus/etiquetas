@@ -8,7 +8,11 @@ const {
   buildZkongSyncDiagnostics,
   syncLabelToZkong,
   bindZkongLabel,
-  unbindZkongPriceTags
+  unbindZkongPriceTags,
+  uploadZkongOrdinaryProductImage,
+  deleteZkongProductImages,
+  uploadZkongMerchantMedia,
+  uploadZkongMerchantVideo
 } = require('../src/modules/providers/provider.service');
 
 test('buildZkongSyncPayload preserves company and store context for labels', () => {
@@ -296,4 +300,136 @@ test('unbindZkongPriceTags calls batchUnbind with unique esl barcodes', async ()
     { eslBarcode: '100000998' }
   ]);
   assert.deepEqual(result.priceTagCodes, ['100000886', '100000998']);
+});
+
+test('uploadZkongOrdinaryProductImage sends multipart payload with store context', async () => {
+  const requests = [];
+
+  const result = await uploadZkongOrdinaryProductImage({
+    account: 'demo',
+    password: 'secret',
+    baseUrl: 'https://zkong.test',
+    language: 'en'
+  }, {
+    merchantId: '1757990632420',
+    barcode: '816753723',
+    picNum: '1',
+    storeId: '1588041156676'
+  }, {
+    originalname: 'image.png',
+    mimetype: 'image/png',
+    buffer: Buffer.from('image-bytes')
+  }, async (url, options) => {
+    requests.push({ url, options });
+    return {
+      ok: true,
+      text: async () => '{"success":true,"code":10000,"data":"group1/M00/uploaded.png"}'
+    };
+  }, async () => ({
+    success: true,
+    data: {
+      token: 'abc'
+    }
+  }));
+
+  assert.equal(requests.length, 1);
+  assert.ok(requests[0].url.includes('/zk/itemPic/uploadItemPic'));
+  assert.ok(requests[0].url.includes('merchantId=1757990632420'));
+  assert.ok(requests[0].url.includes('barcode=816753723'));
+  assert.ok(requests[0].options.body.get('multipartFile'));
+  assert.equal(result.mediaPath, 'group1/M00/uploaded.png');
+  assert.equal(result.requestSummary.storeId, '1588041156676');
+});
+
+test('uploadZkongMerchantMedia sends multipart payload to the merchant upload endpoint', async () => {
+  const requests = [];
+
+  const result = await uploadZkongMerchantMedia({
+    account: 'demo',
+    password: 'secret',
+    baseUrl: 'https://zkong.test',
+    language: 'en'
+  }, {
+    merchantId: '1757990632420'
+  }, {
+    originalname: 'asset.jpg',
+    mimetype: 'image/jpeg',
+    buffer: Buffer.from('asset-bytes')
+  }, async (url, options) => {
+    requests.push({ url, options });
+    return {
+      ok: true,
+      text: async () => '{"success":true,"code":10000,"data":"group1/M00/asset.jpg"}'
+    };
+  }, async () => ({
+    success: true,
+    data: { token: 'abc' }
+  }));
+
+  assert.equal(requests.length, 1);
+  assert.ok(requests[0].url.includes('/lcd/content/upload'));
+  assert.ok(requests[0].url.includes('merchantId=1757990632420'));
+  assert.equal(result.mediaPath, 'group1/M00/asset.jpg');
+});
+
+test('deleteZkongProductImages posts the requested pic indexes', async () => {
+  const requests = [];
+
+  const result = await deleteZkongProductImages({
+    account: 'demo',
+    password: 'secret',
+    baseUrl: 'https://zkong.test',
+    language: 'en'
+  }, {
+    merchantId: '1757990632420',
+    barcode: '816753723',
+    picIndex: [1, 1, 2],
+    storeId: '1588041156676'
+  }, async (url, options) => {
+    requests.push({ url, options });
+    return {
+      ok: true,
+      json: async () => ({ success: true, code: 10000, message: 'deleted' })
+    };
+  }, async () => ({
+    success: true,
+    data: { token: 'abc' }
+  }));
+
+  assert.equal(requests.length, 1);
+  assert.ok(requests[0].url.includes('/zk/item/delItemPic'));
+  assert.ok(requests[0].url.includes('merchantId=1757990632420'));
+  assert.deepEqual(JSON.parse(requests[0].options.body).picIndex, [1, 2]);
+  assert.equal(result.requestSummary.barcode, '816753723');
+});
+
+test('uploadZkongMerchantVideo sends multipart payload to the video endpoint', async () => {
+  const requests = [];
+
+  const result = await uploadZkongMerchantVideo({
+    account: 'demo',
+    password: 'secret',
+    baseUrl: 'https://zkong.test',
+    language: 'en'
+  }, {
+    merchantId: '1757990632420'
+  }, {
+    originalname: 'clip.mp4',
+    mimetype: 'video/mp4',
+    buffer: Buffer.from('video-bytes')
+  }, async (url, options) => {
+    requests.push({ url, options });
+    return {
+      ok: true,
+      text: async () => '{"success":true,"code":10000,"data":"group1/M00/clip.mp4"}'
+    };
+  }, async () => ({
+    success: true,
+    data: { token: 'abc' }
+  }));
+
+  assert.equal(requests.length, 1);
+  assert.ok(requests[0].url.includes('/lcd/content/uploadVideo'));
+  assert.ok(requests[0].url.includes('merchantId=1757990632420'));
+  assert.equal(result.mediaPath, 'group1/M00/clip.mp4');
 });

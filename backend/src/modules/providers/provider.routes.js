@@ -3,8 +3,16 @@ const { randomUUID } = require('crypto');
 const { z } = require('zod');
 const { authenticateJwt } = require('../../middlewares/auth.middleware');
 const { requireAdmin } = require('../../middlewares/authorization.middleware');
+const {
+  receiveZkongProductImageFile,
+  receiveZkongPictureProductFile,
+  receiveZkongMerchantAssetFile,
+  receiveZkongMerchantVideoFile
+} = require('../../middlewares/media-upload.middleware');
+const { getUserProfile } = require('../auth/auth.service');
 const { getSetting } = require('./provider-setting.service');
 const { syncEmpresaFromZkongStore } = require('../empresas/empresa.service');
+const { listTiendas } = require('../tiendas/tienda.service');
 const { syncTiendaFromZkongStore } = require('../tiendas/tienda.service');
 const {
   authenticateZkongProvider,
@@ -17,7 +25,12 @@ const {
   deactivateZkongStore,
   syncLabelToZkong,
   bindZkongLabel,
-  unbindZkongPriceTags
+  unbindZkongPriceTags,
+  uploadZkongPictureProduct,
+  uploadZkongOrdinaryProductImage,
+  deleteZkongProductImages,
+  uploadZkongMerchantMedia,
+  uploadZkongMerchantVideo
 } = require('./provider.service');
 const { getLabelsByIds, getLabel, updateLabel } = require('../labels/label.service');
 const { createTemplateBindingHistoryEvent } = require('../templates/template.service');
@@ -157,6 +170,120 @@ async function resolveZkongCredentials(overrides = {}) {
   }
 
   return merged;
+}
+
+function sanitizeValue(value) {
+  if (value === null || value === undefined) {
+    return null;
+  }
+
+  const text = String(value).trim();
+  return text.length > 0 ? text : null;
+}
+
+function resolveCompanyStoreZkongId(stores = [], company = null) {
+  const companyStoreId = sanitizeValue(company?.zkongStoreId);
+  if (companyStoreId && /^\d+$/.test(companyStoreId)) {
+    return companyStoreId;
+  }
+
+  const activeStore = stores.find((store) => store?.activo && store?.zkongStoreId && /^\d+$/.test(String(store.zkongStoreId)));
+  if (activeStore?.zkongStoreId) {
+    return String(activeStore.zkongStoreId);
+  }
+
+  const anyStore = stores.find((store) => store?.zkongStoreId && /^\d+$/.test(String(store.zkongStoreId)));
+  return anyStore?.zkongStoreId ? String(anyStore.zkongStoreId) : null;
+}
+
+async function resolveMediaScope(req, payload = {}) {
+  const isAdministrator = req.user?.es_administrador === true;
+  const profile = req.user?.sub ? await getUserProfile(req.user.sub) : null;
+  const company = profile?.empresa || null;
+  const stores = company?.id ? await listTiendas(company.id) : [];
+
+  const requestedStoreId = sanitizeValue(payload.storeId);
+  const directMerchantId = sanitizeValue(payload.merchantId);
+  const companyMerchantId = sanitizeValue(company?.merchantId);
+  const merchantId = isAdministrator ? (directMerchantId || companyMerchantId) : companyMerchantId;
+
+  if (!merchantId) {
+    const error = new Error('Merchant context is required for this media operation.');
+    error.code = 'MEDIA_SCOPE_UNAVAILABLE';
+    throw error;
+  }
+
+  const resolveStoreCandidate = (candidate, allowDirectNumeric) => {
+    const normalizedCandidate = sanitizeValue(candidate);
+    if (!normalizedCandidate) {
+      return null;
+    }
+
+    const storeMatch = stores.find((store) => {
+      const storeId = sanitizeValue(store?.id);
+      const zkongStoreId = sanitizeValue(store?.zkongStoreId);
+      const codigo = sanitizeValue(store?.codigo);
+      return storeId === normalizedCandidate || zkongStoreId === normalizedCandidate || codigo === normalizedCandidate;
+    });
+
+    if (storeMatch?.zkongStoreId && /^\d+$/.test(String(storeMatch.zkongStoreId))) {
+      return String(storeMatch.zkongStoreId);
+    }
+
+    if (allowDirectNumeric && /^\d+$/.test(normalizedCandidate)) {
+      return normalizedCandidate;
+    }
+
+    return null;
+  };
+
+  const storeId = resolveStoreCandidate(requestedStoreId, isAdministrator) || resolveCompanyStoreZkongId(stores, company);
+
+  if (requestedStoreId && !storeId) {
+    const error = new Error('The requested store does not belong to this user context.');
+    error.code = 'MEDIA_STORE_NOT_ALLOWED';
+    throw error;
+  }
+
+  return {
+    companyId: company?.id || null,
+    companyName: company?.nombre || null,
+    merchantId,
+    storeId,
+    isAdministrator
+  };
+}
+
+function buildMediaRequestSummary(file, scope, extra = {}) {
+  return {
+    fileName: file?.originalname || null,
+    mimeType: file?.mimetype || null,
+    sizeBytes: file?.size || null,
+    companyId: scope.companyId,
+    companyName: scope.companyName,
+    merchantId: scope.merchantId,
+    storeId: scope.storeId,
+    ...extra
+  };
+}
+
+function toMediaErrorResponse(res, error, requestId) {
+  const statusCode = error?.code === 'MEDIA_SCOPE_UNAVAILABLE' || error?.code === 'MEDIA_STORE_NOT_ALLOWED'
+    ? 403
+    : error?.code === 'VALIDATION_ERROR'
+      ? 400
+      : error?.code === 'MEDIA_FILE_TOO_LARGE'
+        ? 413
+        : 502;
+
+  return res.status(statusCode).json({
+    success: false,
+    error: {
+      code: error?.code || 'PROVIDER_MEDIA_FAILED',
+      message: error?.message || 'Unable to upload media'
+    },
+    requestId
+  });
 }
 
 async function syncLocalCompanyAndStore(store, options = {}) {
@@ -598,6 +725,157 @@ providerRouter.post('/zkong/unbind-label', authenticateJwt, requireAdmin, async 
       },
       requestId: req.requestId
     });
+  }
+});
+
+providerRouter.post('/zkong/media/picture-products', authenticateJwt, receiveZkongPictureProductFile, async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'MEDIA_FILE_REQUIRED', message: 'Attach a multipartFile image.' },
+        requestId: req.requestId
+      });
+    }
+
+    const scope = await resolveMediaScope(req, {
+      merchantId: req.query?.merchantId,
+      storeId: req.query?.storeId
+    });
+
+    const result = await uploadZkongPictureProduct(
+      await resolveZkongCredentials({}),
+      {
+        merchantId: scope.merchantId,
+        barCode: req.query?.barCode || req.query?.barcode,
+        modelColor: req.query?.modelColor,
+        modelSize: req.query?.modelSize,
+        picSize: req.query?.picSize,
+        itemTitle: req.query?.itemTitle,
+        parseAlgorithm: req.query?.parseAlgorithm,
+        storeId: scope.storeId
+      },
+      req.file,
+      null,
+      async (innerCredentials) => authenticateZkongProvider(innerCredentials)
+    );
+
+    return res.json({ success: true, data: result, requestId: req.requestId });
+  } catch (error) {
+    return toMediaErrorResponse(res, error, req.requestId);
+  }
+});
+
+providerRouter.post('/zkong/media/product-images', authenticateJwt, receiveZkongProductImageFile, async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'MEDIA_FILE_REQUIRED', message: 'Attach a multipartFile image.' },
+        requestId: req.requestId
+      });
+    }
+
+    const scope = await resolveMediaScope(req, {
+      merchantId: req.query?.merchantId,
+      storeId: req.query?.storeId
+    });
+
+    const result = await uploadZkongOrdinaryProductImage(
+      await resolveZkongCredentials({}),
+      {
+        merchantId: scope.merchantId,
+        barcode: req.query?.barcode || req.query?.barCode,
+        picNum: req.query?.picNum,
+        storeId: scope.storeId
+      },
+      req.file,
+      null,
+      async (innerCredentials) => authenticateZkongProvider(innerCredentials)
+    );
+
+    return res.json({ success: true, data: result, requestId: req.requestId });
+  } catch (error) {
+    return toMediaErrorResponse(res, error, req.requestId);
+  }
+});
+
+providerRouter.delete('/zkong/media/product-images', authenticateJwt, async (req, res) => {
+  try {
+    const scope = await resolveMediaScope(req, {
+      merchantId: req.body?.merchantId,
+      storeId: req.body?.storeId
+    });
+
+    const result = await deleteZkongProductImages(
+      await resolveZkongCredentials({}),
+      {
+        merchantId: scope.merchantId,
+        barcode: req.body?.barcode || req.body?.barCode,
+        picIndex: req.body?.picIndex,
+        storeId: scope.storeId
+      },
+      null,
+      async (innerCredentials) => authenticateZkongProvider(innerCredentials)
+    );
+
+    return res.json({ success: true, data: result, requestId: req.requestId });
+  } catch (error) {
+    return toMediaErrorResponse(res, error, req.requestId);
+  }
+});
+
+providerRouter.post('/zkong/media/merchant-assets', authenticateJwt, receiveZkongMerchantAssetFile, async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'MEDIA_FILE_REQUIRED', message: 'Attach a multipartFile asset.' },
+        requestId: req.requestId
+      });
+    }
+
+    const scope = await resolveMediaScope(req, { merchantId: req.query?.merchantId });
+    const result = await uploadZkongMerchantMedia(
+      await resolveZkongCredentials({}),
+      {
+        merchantId: scope.merchantId
+      },
+      req.file,
+      null,
+      async (innerCredentials) => authenticateZkongProvider(innerCredentials)
+    );
+
+    return res.json({ success: true, data: result, requestId: req.requestId });
+  } catch (error) {
+    return toMediaErrorResponse(res, error, req.requestId);
+  }
+});
+
+providerRouter.post('/zkong/media/merchant-videos', authenticateJwt, receiveZkongMerchantVideoFile, async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'MEDIA_FILE_REQUIRED', message: 'Attach a multipartFile video.' },
+        requestId: req.requestId
+      });
+    }
+
+    const scope = await resolveMediaScope(req, { merchantId: req.query?.merchantId });
+    const result = await uploadZkongMerchantVideo(
+      await resolveZkongCredentials({}),
+      {
+        merchantId: scope.merchantId
+      },
+      req.file,
+      null,
+      async (innerCredentials) => authenticateZkongProvider(innerCredentials)
+    );
+
+    return res.json({ success: true, data: result, requestId: req.requestId });
+  } catch (error) {
+    return toMediaErrorResponse(res, error, req.requestId);
   }
 });
 
