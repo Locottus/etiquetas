@@ -22,6 +22,7 @@ export class App {
     { label: this.locale.t('navLabels'), path: '/labels' },
     { label: this.locale.t('navProducts'), path: '/products' },
     { label: this.locale.t('navTemplates'), path: '/templates' },
+    { label: this.locale.t('navFiles'), path: '/files' },
     { label: this.locale.t('navAccessPoints'), path: '/access-points' },
     { label: this.locale.t('navCompanies'), path: '/companies' },
     { label: this.locale.t('navUsers'), path: '/users' },

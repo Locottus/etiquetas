@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -35,14 +35,6 @@ import { ZkongMediaMode, ZkongMediaResponse, ZkongMediaService } from '../core/s
               <option value="merchant-asset">Merchant asset</option>
               <option value="merchant-video">Merchant video</option>
             </select>
-          </label>
-          <label>
-            Merchant ID
-            <input [(ngModel)]="form.merchantId" name="merchantId" placeholder="1757990632420" />
-          </label>
-          <label>
-            Store ID
-            <input [(ngModel)]="form.storeId" name="storeId" placeholder="1588041156676" />
           </label>
         </div>
 
@@ -159,7 +151,7 @@ import { ZkongMediaMode, ZkongMediaResponse, ZkongMediaService } from '../core/s
     pre { margin: 0; overflow: auto; font-size: 0.82rem; background: #f8fbff; padding: 0.75rem; border-radius: 10px; }
   `
 })
-export class FilesPageComponent implements OnInit {
+export class FilesPageComponent {
   protected readonly locale = inject(LocalizationService);
   private readonly auth = inject(AuthService);
   private readonly media = inject(ZkongMediaService);
@@ -173,8 +165,6 @@ export class FilesPageComponent implements OnInit {
   protected readonly result = signal<ZkongMediaResponse | null>(null);
 
   protected form = {
-    merchantId: '',
-    storeId: '',
     barcode: '',
     barCode: '',
     picNum: '1',
@@ -185,12 +175,6 @@ export class FilesPageComponent implements OnInit {
     itemTitle: '',
     parseAlgorithm: ''
   };
-
-  ngOnInit(): void {
-    const empresa = this.auth.currentEmpresa();
-    this.form.merchantId = empresa?.merchantId || '';
-    this.form.storeId = empresa?.zkongStoreId || '';
-  }
 
   protected accept(): string {
     return this.mode() === 'merchant-video'
@@ -240,8 +224,7 @@ export class FilesPageComponent implements OnInit {
         const picIndex = this.form.picIndexes.split(',').map((entry) => entry.trim()).filter(Boolean);
         this.busy.set(true);
         const response = await this.media.deleteProductImages({
-          merchantId: this.form.merchantId,
-          storeId: this.form.storeId,
+          ...this.tenantParams(),
           barcode: this.form.barcode || this.form.barCode,
           picIndex
         });
@@ -291,8 +274,6 @@ export class FilesPageComponent implements OnInit {
     this.result.set(null);
     this.currentFile = null;
     this.form = {
-      merchantId: this.auth.currentEmpresa()?.merchantId || '',
-      storeId: this.auth.currentEmpresa()?.zkongStoreId || '',
       barcode: '',
       barCode: '',
       picNum: '1',
@@ -308,13 +289,7 @@ export class FilesPageComponent implements OnInit {
   private currentFile: File | null = null;
 
   private buildCommonParams(): Record<string, string> {
-    const params: Record<string, string> = {
-      merchantId: this.form.merchantId.trim()
-    };
-
-    if (this.form.storeId.trim()) {
-      params['storeId'] = this.form.storeId.trim();
-    }
+    const params = this.tenantParams();
 
     if (this.mode() === 'picture-product') {
       params['barCode'] = this.form.barCode.trim();
@@ -326,6 +301,21 @@ export class FilesPageComponent implements OnInit {
     } else if (this.mode() === 'product-image') {
       params['barcode'] = this.form.barcode.trim();
       params['picNum'] = this.form.picNum.trim();
+    }
+
+    return params;
+  }
+
+  private tenantParams(): Record<string, string> {
+    const empresa = this.auth.currentEmpresa();
+    const params: Record<string, string> = {};
+
+    if (empresa?.merchantId) {
+      params['merchantId'] = empresa.merchantId;
+    }
+
+    if (empresa?.zkongStoreId) {
+      params['storeId'] = empresa.zkongStoreId;
     }
 
     return params;
