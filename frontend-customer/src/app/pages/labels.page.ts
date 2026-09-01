@@ -1,29 +1,11 @@
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { HttpErrorResponse } from '@angular/common/http';
 
 import { LocalizationService } from '../core/services/localization.service';
 import { AuthService } from '../core/services/auth.service';
-import { LabelsService, type LabelRecord } from '../core/services/labels.service';
+import { LabelsService, type ImportJob, type ImportPreviewRow, type LabelRecord } from '../core/services/labels.service';
 import { StoreService, type StoreRecord } from '../core/services/store.service';
-
-type ImportDraftRow = {
-  productCode: string;
-  productSku: string;
-  itemTitle: string;
-  promotionText: string;
-  originalPrice: string;
-  price: string;
-  barCode: string;
-  syncStatus: string;
-  tienda: string;
-  zkongStoreId: string;
-  priceTagBarCode: string;
-  unitName: string;
-  attrCategory: string;
-  attrName: string;
-  custFeature1: string;
-  custFeature2: string;
-};
 
 @Component({
   selector: 'app-labels-page',
@@ -155,8 +137,8 @@ type ImportDraftRow = {
               <p>{{ locale.t('labelsRecommendedHeadersShort') }}</p>
             </div>
             <label class="file-picker" [class.dragging]="draggingFile()" (dragover)="onDragOver($event)" (dragleave)="onDragLeave($event)" (drop)="onDropFile($event)">
-              <span>{{ selectedImportFileName() || locale.t('labelsDragOrSelectFile') }}</span>
-              <input type="file" accept=".xlsx,.xls,.csv" (change)="onFileSelected($event)" />
+              <span>{{ analyzingFile() ? locale.t('labelsAnalyzingFile') : (selectedImportFileName() || locale.t('labelsDragOrSelectFile')) }}</span>
+              <input type="file" accept=".xlsx,.xls,.csv" [disabled]="analyzingFile() || importing()" (change)="onFileSelected($event)" />
             </label>
           </div>
 
@@ -177,11 +159,15 @@ type ImportDraftRow = {
                 </div>
                 <div class="actions">
                   <button type="button" class="secondary" [disabled]="importing()" (click)="clearImportDraft()">{{ locale.t('labelsDiscard') }}</button>
-                  <button type="button" class="primary" [disabled]="importing() || importErrors().length > 0 || importPayloadRows().length === 0" (click)="confirmImport()">
+                  <button type="button" class="primary" [disabled]="importing() || analyzingFile() || importValidRows() === 0" (click)="confirmImport()">
                     {{ importing() ? locale.t('labelsImportingButton') : locale.t('labelsConfirmImportButton') }}
                   </button>
                 </div>
               </div>
+
+              @if (importProgress(); as job) {
+                <p class="helper">{{ locale.t('labelsImportProgress', { processed: job.processed, total: job.totalRows, failed: job.failed }) }}</p>
+              }
               <div class="table-scroll">
                 <table class="preview-table">
                   <thead>
@@ -193,7 +179,7 @@ type ImportDraftRow = {
                     </tr>
                   </thead>
                   <tbody>
-                    @for (row of importPreview(); track row.productCode + row.productSku) {
+                    @for (row of importPreview(); track $index) {
                       <tr>
                         <td>{{ row.productCode }}</td>
                         <td>{{ row.itemTitle || '-' }}</td>
@@ -213,7 +199,7 @@ type ImportDraftRow = {
             <div class="section-header compact">
               <div>
                 <strong>{{ locale.t('labelsBindingSectionTitle') }}</strong>
-                <p class="helper">{{ locale.t('labelsBindingHelperPre') }} <code>/zk/bind/bindItemPriceTag/1</code> {{ locale.t('labelsBindingHelperMid') }} <code>/zk/bind/batchUnbind</code>.</p>
+                <p class="helper">{{ locale.t('labelsBindingHelperPre') }}</p>
               </div>
             </div>
 
@@ -403,10 +389,14 @@ export class LabelsPageComponent implements OnInit {
 
   protected readonly draggingFile = signal(false);
   protected readonly importing = signal(false);
+  protected readonly analyzingFile = signal(false);
   protected readonly selectedImportFileName = signal('');
-  protected readonly importPayloadRows = signal<Array<Record<string, unknown>>>([]);
-  protected readonly importPreview = signal<ImportDraftRow[]>([]);
+  protected readonly pendingImportFile = signal<File | null>(null);
+  protected readonly importValidRows = signal(0);
+  protected readonly importTotalRows = signal(0);
+  protected readonly importPreview = signal<ImportPreviewRow[]>([]);
   protected readonly importErrors = signal<string[]>([]);
+  protected readonly importProgress = signal<ImportJob | null>(null);
 
   protected readonly editingLabelId = signal<string | null>(null);
   protected readonly bindingLabelId = signal<string | null>(null);
@@ -441,13 +431,14 @@ export class LabelsPageComponent implements OnInit {
   });
 
   protected readonly importSummary = computed(() => {
-    const total = this.importPayloadRows().length;
-    if (total === 0) {
+    const valid = this.importValidRows();
+    if (valid === 0) {
       return '';
     }
 
+    const total = this.importTotalRows();
     const preview = this.importPreview().length;
-    return `${total} filas validas listas. Mostrando ${preview} en vista previa.`;
+    return `${valid} de ${total} filas validas. Mostrando ${preview} en vista previa.`;
   });
 
   protected bindingDraft: {
@@ -828,9 +819,12 @@ export class LabelsPageComponent implements OnInit {
 
   protected clearImportDraft(): void {
     this.selectedImportFileName.set('');
-    this.importPayloadRows.set([]);
+    this.pendingImportFile.set(null);
+    this.importValidRows.set(0);
+    this.importTotalRows.set(0);
     this.importPreview.set([]);
     this.importErrors.set([]);
+    this.importProgress.set(null);
   }
 
   protected async confirmImport(): Promise<void> {
@@ -840,116 +834,95 @@ export class LabelsPageComponent implements OnInit {
       return;
     }
 
-    if (this.importPayloadRows().length === 0) {
+    const file = this.pendingImportFile();
+    if (!file || this.importValidRows() === 0) {
       this.importErrors.set(['No hay filas validas para importar.']);
       return;
     }
 
     this.importing.set(true);
     try {
-      await this.labelsService.importFromExcel(
-        this.importPayloadRows(),
-        empresaId,
-        this.currentEmpresaName() || 'empresa',
-        this.destinationStores().map((store) => ({
-          id: store.id,
-          empresaId: store.empresaId,
-          nombre: store.nombre,
-          codigo: store.codigo
-        }))
+      const job = await this.labelsService.startImportFileJob(file, empresaId);
+      const finished = await this.pollImportJob(job);
+
+      if (finished.status === 'failed') {
+        this.importErrors.set([finished.error?.message || 'La importacion fallo.']);
+        return;
+      }
+
+      this.statusMessage.set(
+        this.locale.t('labelsImportSummaryResult', {
+          processed: finished.processed,
+          created: finished.created,
+          updated: finished.updated,
+          synced: finished.synced,
+          failed: finished.failed,
+          skipped: finished.skipped
+        })
       );
 
       await this.loadLabels(empresaId);
       this.clearImportDraft();
-    } catch {
-      this.importErrors.set(['No se pudo completar la importacion. Verifica columnas y contenido del archivo.']);
+    } catch (error) {
+      this.importErrors.set([this.describeImportError(error)]);
     } finally {
       this.importing.set(false);
+      this.importProgress.set(null);
     }
   }
 
-  private readExcelValue(row: Record<string, unknown>, keys: string[]): string {
-    for (const key of keys) {
-      const value = row[key];
-      if (value === null || value === undefined) {
-        continue;
-      }
+  private async pollImportJob(job: ImportJob): Promise<ImportJob> {
+    let current = job;
+    this.importProgress.set(current);
 
-      const text = String(value).trim();
-      if (text.length > 0) {
-        return text;
-      }
+    while (current.status === 'queued' || current.status === 'running') {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      current = await this.labelsService.getImportJob(job.id);
+      this.importProgress.set(current);
     }
 
-    return '';
+    return current;
+  }
+
+  private describeImportError(error: unknown): string {
+    const message = error instanceof HttpErrorResponse
+      ? error.error?.error?.message
+      : (error as { message?: string } | null)?.message;
+
+    return message || 'No se pudo completar la importacion. Verifica columnas y contenido del archivo.';
   }
 
   private async prepareImportDraft(file: File): Promise<void> {
     this.importErrors.set([]);
+    const empresaId = this.empresaId();
 
-    if (!this.empresaId()) {
+    if (!empresaId) {
       this.importErrors.set(['Tu usuario no tiene empresa asignada para importar.']);
       return;
     }
 
     this.selectedImportFileName.set(file.name);
+    this.analyzingFile.set(true);
 
     try {
-      const XLSX = await import('xlsx');
-      const buffer = await file.arrayBuffer();
-      const workbook = XLSX.read(buffer, { type: 'array' });
-      const sheet = workbook.Sheets[workbook.SheetNames[0]];
-      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' });
+      const preview = await this.labelsService.previewImportFile(file, empresaId);
 
-      if (rows.length === 0) {
-        this.importErrors.set(['El archivo no contiene filas para importar.']);
-        this.importPayloadRows.set([]);
-        this.importPreview.set([]);
-        return;
+      this.pendingImportFile.set(file);
+      this.importPreview.set(preview.preview);
+      this.importValidRows.set(preview.validRows);
+      this.importTotalRows.set(preview.totalRows);
+
+      if (preview.invalidRows > 0) {
+        this.importErrors.set([`Se omitiran ${preview.invalidRows} filas sin Product Code.`]);
       }
-
-      const payloadRows: ImportDraftRow[] = rows.map((row) => {
-        const productCode = this.readExcelValue(row, ['productCode', 'code', 'etiqueta']);
-        const productSku = this.readExcelValue(row, ['productSku', 'sku', 'barcode']);
-        const itemTitle = this.readExcelValue(row, ['itemTitle', 'name']);
-        const promotionText = this.readExcelValue(row, ['promotionText', 'description']);
-        const originalPrice = this.readExcelValue(row, ['originalPrice', 'price']);
-        const price = this.readExcelValue(row, ['price', 'originalPrice']) || originalPrice;
-        const barCode = this.readExcelValue(row, ['barCode', 'barcode']) || productSku;
-
-        return {
-          productCode,
-          productSku: productSku || barCode || productCode,
-          itemTitle: itemTitle || productCode,
-          promotionText,
-          originalPrice,
-          price,
-          barCode,
-          syncStatus: this.readExcelValue(row, ['syncStatus', 'status']) || 'pendiente',
-          tienda: this.readExcelValue(row, ['tienda', 'store', 'tiendaNombre', 'storeName']),
-          zkongStoreId: this.readExcelValue(row, ['zkongStoreId', 'storeIdZkong', 'storeId']),
-          priceTagBarCode: this.readExcelValue(row, ['priceTagBarCode', 'eslBarcode', 'priceTagCode']),
-          unitName: this.readExcelValue(row, ['unitName', 'unit']),
-          attrCategory: this.readExcelValue(row, ['attrCategory']),
-          attrName: this.readExcelValue(row, ['attrName']),
-          custFeature1: this.readExcelValue(row, ['custFeature1']),
-          custFeature2: this.readExcelValue(row, ['custFeature2'])
-        };
-      });
-
-      const validRows = payloadRows.filter((row) => row.productCode.trim().length > 0);
-      const invalidCount = payloadRows.length - validRows.length;
-
-      this.importPayloadRows.set(validRows.map((row) => ({ ...row })));
-      this.importPreview.set(validRows.slice(0, 10));
-
-      if (invalidCount > 0) {
-        this.importErrors.set([`Se omitiran ${invalidCount} filas sin Product Code.`]);
-      }
-    } catch {
-      this.importErrors.set(['No se pudo leer el archivo. Usa formato Excel o CSV valido.']);
-      this.importPayloadRows.set([]);
+    } catch (error) {
+      this.importErrors.set([this.describeImportError(error)]);
+      this.pendingImportFile.set(null);
       this.importPreview.set([]);
+      this.importValidRows.set(0);
+      this.importTotalRows.set(0);
+    } finally {
+      this.analyzingFile.set(false);
     }
   }
 

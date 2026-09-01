@@ -1,4 +1,5 @@
 const { randomUUID } = require('crypto');
+const { parseSpreadsheetToRows: parseSpreadsheet } = require('../../shared/spreadsheet');
 
 function asTextOrNull(value) {
   if (value === null || value === undefined) {
@@ -149,7 +150,19 @@ async function importLabelsFromRows(rows, companies, stores, fallbackCompanyId, 
   return results;
 }
 
+const PRODUCT_CODE_HEADERS = EXCEL_ALIASES.productCode;
+
+/** Parses an uploaded spreadsheet, requiring a productCode-like column. */
+function parseSpreadsheetToRows(buffer, { maxRows = 20000 } = {}) {
+  return parseSpreadsheet(buffer, {
+    maxRows,
+    requiredColumnAliases: PRODUCT_CODE_HEADERS,
+    requiredColumnLabel: 'Product Code'
+  });
+}
+
 module.exports = {
   normalizeImportedLabelRows,
-  importLabelsFromRows
+  importLabelsFromRows,
+  parseSpreadsheetToRows
 };

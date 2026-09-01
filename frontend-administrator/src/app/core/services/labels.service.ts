@@ -153,6 +153,70 @@ export type BatchBindingResponse = {
   };
 };
 
+export type ImportPreviewRow = {
+  productCode: string;
+  productSku: string | null;
+  itemTitle: string | null;
+  price: string | null;
+  syncStatus: string | null;
+};
+
+export type ImportFilePreview = {
+  dryRun: true;
+  fileName: string;
+  sheetName: string;
+  headers: string[];
+  totalRows: number;
+  validRows: number;
+  invalidRows: number;
+  preview: ImportPreviewRow[];
+};
+
+export type ImportFileSyncSummary = {
+  enabled: boolean;
+  attempted: number;
+  success: number;
+  failed: number;
+  skipped: number;
+  credentialsError: string | null;
+};
+
+export type ImportFileResult = {
+  fileName: string;
+  totalRows: number;
+  validRows: number;
+  invalidRows: number;
+  created: number;
+  updated: number;
+  processed: number;
+  sync: ImportFileSyncSummary;
+};
+
+export type ImportJobStatus =
+  | 'queued'
+  | 'running'
+  | 'completed'
+  | 'completed_with_errors'
+  | 'failed';
+
+export type ImportJob = {
+  id: string;
+  module: 'labels' | 'articles';
+  fileName: string;
+  status: ImportJobStatus;
+  totalRows: number;
+  syncEnabled: boolean;
+  processed: number;
+  imported: number;
+  created: number;
+  updated: number;
+  synced: number;
+  failed: number;
+  skipped: number;
+  credentialsError: string | null;
+  error: { code: string; message: string } | null;
+};
+
 @Injectable({ providedIn: 'root' })
 export class LabelsService {
   private static readonly PROVIDER_TIMEOUT_MS = 85000;
@@ -269,6 +333,81 @@ export class LabelsService {
     );
 
     return response.data ?? [];
+  }
+
+  /** Uploads the spreadsheet and asks the backend to validate it without persisting anything. */
+  async previewImportFile(file: File, empresaId: string): Promise<ImportFilePreview> {
+    const response = await firstValueFrom(
+      this.http.post<{ success: boolean; data: ImportFilePreview }>(
+        `${API_BASE_URL}/labels/import-file`,
+        this.buildImportFormData(file, empresaId, { dryRun: true }),
+        { headers: this.authHeaders() }
+      )
+    );
+
+    return response.data;
+  }
+
+  /** Uploads the spreadsheet and runs the real import server-side. */
+  async importFile(file: File, empresaId: string, syncToZkong = true): Promise<ImportFileResult> {
+    const response = await firstValueFrom(
+      this.http.post<{ success: boolean; data: Omit<ImportFileResult, 'sync'>; sync: ImportFileSyncSummary }>(
+        `${API_BASE_URL}/labels/import-file`,
+        this.buildImportFormData(file, empresaId, { dryRun: false, syncToZkong }),
+        { headers: this.authHeaders() }
+      )
+    );
+
+    return { ...response.data, sync: response.sync };
+  }
+
+  /** Starts the import as a background job so long files do not hit the request timeout. */
+  async startImportFileJob(file: File, empresaId: string, syncToZkong = true): Promise<ImportJob> {
+    const response = await firstValueFrom(
+      this.http.post<{ success: boolean; data: ImportJob }>(
+        `${API_BASE_URL}/labels/import-file`,
+        this.buildImportFormData(file, empresaId, { dryRun: false, syncToZkong, async: true }),
+        { headers: this.authHeaders() }
+      )
+    );
+
+    return response.data;
+  }
+
+  async getImportJob(jobId: string): Promise<ImportJob> {
+    const response = await firstValueFrom(
+      this.http.get<{ success: boolean; data: ImportJob }>(`${API_BASE_URL}/labels/import-jobs/${jobId}`, {
+        headers: this.authHeaders()
+      })
+    );
+
+    return response.data;
+  }
+
+  private authHeaders(): Record<string, string> | undefined {
+    const token = this.authService.getToken();
+    return token ? { Authorization: `Bearer ${token}` } : undefined;
+  }
+
+  private buildImportFormData(
+    file: File,
+    empresaId: string,
+    options: { dryRun: boolean; syncToZkong?: boolean; async?: boolean }
+  ): FormData {
+    const formData = new FormData();
+    formData.append('file', file, file.name);
+    formData.append('empresaId', empresaId);
+    formData.append('dryRun', String(options.dryRun));
+
+    if (options.syncToZkong !== undefined) {
+      formData.append('syncToZkong', String(options.syncToZkong));
+    }
+
+    if (options.async) {
+      formData.append('async', 'true');
+    }
+
+    return formData;
   }
 
   async listZkongStores(): Promise<ZkongStoreRecord[]> {

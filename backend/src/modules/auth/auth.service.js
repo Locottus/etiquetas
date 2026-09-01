@@ -105,16 +105,6 @@ async function authenticateUser(email, password) {
     return null;
   }
 
-  if (!user.es_administrador) {
-    const empresaValid =
-      user.empresa_id &&
-      user.empresa_activo &&
-      !isUserOutsideValidityWindow({ fecha_inicio: user.empresa_fecha_inicio, fecha_expiracion: user.empresa_fecha_expiracion }, now);
-    if (!empresaValid) {
-      return null;
-    }
-  }
-
   const passwordMatches = await bcrypt.compare(password, user.clave);
   if (!passwordMatches) {
     return null;

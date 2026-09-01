@@ -434,8 +434,10 @@ function readRowValue(row = {}, aliases = []) {
   return null;
 }
 
+const IMPORT_PRODUCT_CODE_ALIASES = ['productCode', 'code', 'product_code'];
+
 function normalizeImportRow(row = {}, empresaId) {
-  const productCode = readRowValue(row, ['productCode', 'code', 'product_code']);
+  const productCode = readRowValue(row, IMPORT_PRODUCT_CODE_ALIASES);
   if (!productCode) {
     return null;
   }
@@ -499,20 +501,33 @@ async function importArticulosFromRows(options = {}) {
   }
 
   const importedItems = [];
+  const onProgress = typeof options?.onProgress === 'function' ? options.onProgress : null;
+  const collectItems = options?.collectItems !== false;
+  let imported = 0;
   let synced = 0;
   let failed = 0;
   let skipped = 0;
+
+  const reportProgress = () => {
+    if (!onProgress) {
+      return;
+    }
+
+    onProgress({ processed: imported + skipped + failed, imported, synced, failed, skipped });
+  };
 
   for (const row of rows) {
     const normalized = normalizeImportRow(row, empresaId);
     if (!normalized) {
       skipped += 1;
+      reportProgress();
       continue;
     }
 
     let saved = await upsertArticuloByEmpresaAndProductCode(normalized);
     if (!saved) {
       failed += 1;
+      reportProgress();
       continue;
     }
 
@@ -537,18 +552,30 @@ async function importArticulosFromRows(options = {}) {
       }
     }
 
-    importedItems.push(mapped);
+    imported += 1;
+    if (collectItems) {
+      importedItems.push(mapped);
+    }
+
+    reportProgress();
   }
 
   return {
     empresaId,
     processed: rows.length,
-    imported: importedItems.length,
+    imported,
     synced,
     failed,
     skipped,
     items: importedItems
   };
+}
+
+/** Normalizes rows without persisting anything, used by the import dry-run. */
+function previewArticuloImportRows(rows = [], empresaId) {
+  return (rows || [])
+    .map((row) => normalizeImportRow(row, empresaId))
+    .filter(Boolean);
 }
 
 module.exports = {
@@ -563,5 +590,7 @@ module.exports = {
   upsertArticuloFromLabel,
   listArticulosFromZkong,
   syncArticulosFromZkongToLocal,
-  importArticulosFromRows
+  importArticulosFromRows,
+  previewArticuloImportRows,
+  IMPORT_PRODUCT_CODE_ALIASES
 };

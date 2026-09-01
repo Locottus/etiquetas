@@ -36,6 +36,60 @@ export interface ArticleRecord {
 
 export type ArticlePayload = Partial<Omit<ArticleRecord, 'id' | 'empresaNombre' | 'fechaCreacion' | 'fechaActualizacion'>>;
 
+export type ArticleImportPreviewRow = {
+  productCode: string;
+  productSku: string | null;
+  itemTitle: string | null;
+  price: string | null;
+  syncStatus: string | null;
+};
+
+export type ArticleImportFilePreview = {
+  dryRun: true;
+  fileName: string;
+  sheetName: string;
+  headers: string[];
+  totalRows: number;
+  validRows: number;
+  invalidRows: number;
+  preview: ArticleImportPreviewRow[];
+};
+
+export type ArticleImportFileResult = {
+  dryRun: false;
+  fileName: string;
+  empresaId: string;
+  totalRows: number;
+  processed: number;
+  imported: number;
+  synced: number;
+  failed: number;
+  skipped: number;
+};
+
+export type ArticleImportJobStatus =
+  | 'queued'
+  | 'running'
+  | 'completed'
+  | 'completed_with_errors'
+  | 'failed';
+
+export type ArticleImportJob = {
+  id: string;
+  module: 'labels' | 'articles';
+  fileName: string;
+  status: ArticleImportJobStatus;
+  totalRows: number;
+  syncEnabled: boolean;
+  processed: number;
+  imported: number;
+  synced: number;
+  failed: number;
+  skipped: number;
+  credentialsError: string | null;
+  error: { code: string; message: string } | null;
+};
+
 @Injectable({ providedIn: 'root' })
 export class ArticleService {
   private readonly http = inject(HttpClient);
@@ -121,6 +175,82 @@ export class ArticleService {
     );
 
     return response.data;
+  }
+
+  /** Uploads the spreadsheet and asks the backend to validate it without persisting anything. */
+  async previewImportFile(file: File, empresaId: string): Promise<ArticleImportFilePreview> {
+    const response = await firstValueFrom(
+      this.http.post<{ success: boolean; data: ArticleImportFilePreview }>(
+        `${API_BASE_URL}/articles/import-file`,
+        this.buildImportFormData(file, empresaId, { dryRun: true }),
+        { headers: this.authHeaders() }
+      )
+    );
+
+    return response.data;
+  }
+
+  /** Uploads the spreadsheet and runs the real import server-side. */
+  async importFile(file: File, empresaId: string, syncToZkong = true): Promise<ArticleImportFileResult> {
+    const response = await firstValueFrom(
+      this.http.post<{ success: boolean; data: ArticleImportFileResult }>(
+        `${API_BASE_URL}/articles/import-file`,
+        this.buildImportFormData(file, empresaId, { dryRun: false, syncToZkong }),
+        { headers: this.authHeaders() }
+      )
+    );
+
+    return response.data;
+  }
+
+  /** Starts the import as a background job so long files do not hit the request timeout. */
+  async startImportFileJob(file: File, empresaId: string, syncToZkong = true): Promise<ArticleImportJob> {
+    const response = await firstValueFrom(
+      this.http.post<{ success: boolean; data: ArticleImportJob }>(
+        `${API_BASE_URL}/articles/import-file`,
+        this.buildImportFormData(file, empresaId, { dryRun: false, syncToZkong, async: true }),
+        { headers: this.authHeaders() }
+      )
+    );
+
+    return response.data;
+  }
+
+  async getImportJob(jobId: string): Promise<ArticleImportJob> {
+    const response = await firstValueFrom(
+      this.http.get<{ success: boolean; data: ArticleImportJob }>(
+        `${API_BASE_URL}/articles/import-jobs/${jobId}`,
+        { headers: this.authHeaders() }
+      )
+    );
+
+    return response.data;
+  }
+
+  private authHeaders(): Record<string, string> | undefined {
+    const token = this.authService.getToken();
+    return token ? { Authorization: `Bearer ${token}` } : undefined;
+  }
+
+  private buildImportFormData(
+    file: File,
+    empresaId: string,
+    options: { dryRun: boolean; syncToZkong?: boolean; async?: boolean }
+  ): FormData {
+    const formData = new FormData();
+    formData.append('file', file, file.name);
+    formData.append('empresaId', empresaId);
+    formData.append('dryRun', String(options.dryRun));
+
+    if (options.syncToZkong !== undefined) {
+      formData.append('syncToZkong', String(options.syncToZkong));
+    }
+
+    if (options.async) {
+      formData.append('async', 'true');
+    }
+
+    return formData;
   }
 
   async create(payload: ArticlePayload): Promise<ArticleRecord> {

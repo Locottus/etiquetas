@@ -2,11 +2,23 @@ const express = require('express');
 const z = require('zod');
 const { authenticateJwt } = require('../../middlewares/auth.middleware');
 const { requireAdmin } = require('../../middlewares/authorization.middleware');
+const {
+  receiveSpreadsheetFile,
+  parseBooleanFlag,
+  SPREADSHEET_MAX_ROWS,
+  SPREADSHEET_PREVIEW_ROWS
+} = require('../../middlewares/spreadsheet-upload.middleware');
+const { SPREADSHEET_IMPORT_ERROR_CODES } = require('../../shared/spreadsheet');
+const { createImportJob, getImportJob, serializeImportJob, startImportJob } = require('../../shared/import-jobs');
 const { getSetting } = require('../providers/provider-setting.service');
-const { authenticateZkongProvider, syncLabelToZkong } = require('../providers/provider.service');
-const { listLabels, getLabel, createLabel, updateLabel, deleteLabel, getLabelsByCodes, listLabelsFromZkong, syncLabelsFromZkongToLocal } = require('./label.service');
-const { importLabelsFromRows } = require('./label-import');
+const { authenticateZkongProvider } = require('../providers/provider.service');
+const { listLabels, getLabel, createLabel, updateLabel, deleteLabel, listLabelsFromZkong, syncLabelsFromZkongToLocal } = require('./label.service');
+const { normalizeImportedLabelRows, parseSpreadsheetToRows } = require('./label-import');
+const { runLabelImport } = require('./label-import.runner');
+const { syncLabelRecordWithZkong } = require('./label-sync');
 const { processBatchBindings } = require('./label-batch-bind');
+const { getEmpresa } = require('../empresas/empresa.service');
+const { listTiendas } = require('../tiendas/tienda.service');
 
 const labelRouter = express.Router();
 
@@ -101,57 +113,25 @@ async function resolveZkongCredentials(overrides = {}) {
   return merged;
 }
 
-async function syncLabelRecordWithZkong(record, credentials) {
-  if (!record?.id) {
-    return {
-      data: record,
-      sync: {
-        attempted: false,
-        success: false,
-        message: 'Local label has no id; sync was skipped.',
-        errorCode: 'LABEL_ID_MISSING'
-      }
-    };
+async function resolveImportContext(empresaId) {
+  const empresa = await getEmpresa(empresaId);
+  if (!empresa) {
+    const error = new Error('Company not found for this import.');
+    error.code = 'EMPRESA_NOT_FOUND';
+    throw error;
   }
 
-  try {
-    await syncLabelToZkong(
-      record,
-      credentials,
-      null,
-      async (innerCredentials) => authenticateZkongProvider(innerCredentials)
-    );
+  const stores = await listTiendas(empresaId);
 
-    const synced = await updateLabel(record.id, {
-      syncStatus: 'sincronizado',
-      fechaSincronizacion: new Date().toISOString()
-    });
-
-    return {
-      data: synced || record,
-      sync: {
-        attempted: true,
-        success: true,
-        message: 'Label synced to ZKONG.',
-        errorCode: null
-      }
-    };
-  } catch (syncError) {
-    const failedSync = await updateLabel(record.id, {
-      syncStatus: 'error',
-      fechaSincronizacion: null
-    });
-
-    return {
-      data: failedSync || record,
-      sync: {
-        attempted: true,
-        success: false,
-        message: syncError?.message || 'Local label was saved but sync to ZKONG failed.',
-        errorCode: syncError?.code || 'LABEL_SYNC_FAILED'
-      }
-    };
-  }
+  return {
+    companies: [{ id: empresa.id, nombre: empresa.nombre }],
+    stores: stores.map((store) => ({
+      id: store.id,
+      empresaId: store.empresaId,
+      nombre: store.nombre,
+      codigo: store.codigo
+    }))
+  };
 }
 
 labelRouter.get('/', authenticateJwt, async (req, res, next) => {
@@ -307,134 +287,17 @@ labelRouter.post('/import', authenticateJwt, requireAdmin, async (req, res, next
       }
     }
 
-    const syncSummary = {
-      enabled: shouldSyncToZkong,
-      attempted: 0,
-      success: 0,
-      failed: 0,
-      skipped: 0,
-      credentialsError: credentialsError?.message || null
-    };
+    const result = await runLabelImport({
+      rows,
+      companies,
+      stores,
+      fallbackCompanyId,
+      syncToZkong: shouldSyncToZkong,
+      credentials,
+      credentialsErrorMessage: credentialsError?.message || null
+    });
 
-    const normalizedRows = await importLabelsFromRows(rows, companies, stores, fallbackCompanyId, async (row) => row);
-    const existingLabels = await getLabelsByCodes(normalizedRows.map((row) => row.productCode));
-    const existingByCompanyAndCode = new Map(
-      existingLabels.map((label) => [`${label.empresaId || 'null'}|${label.productCode}`, label])
-    );
-    const imported = [];
-
-    for (const row of normalizedRows) {
-      const effectiveEmpresaId = row.empresaId ?? fallbackCompanyId ?? null;
-      const existingLabel = existingByCompanyAndCode.get(`${effectiveEmpresaId || 'null'}|${row.productCode}`)
-        || existingByCompanyAndCode.get(`null|${row.productCode}`)
-        || null;
-
-      let savedLabel = null;
-
-      if (existingLabel) {
-        savedLabel = await updateLabel(existingLabel.id, {
-          empresaId: row.empresaId ?? existingLabel.empresaId ?? fallbackCompanyId ?? null,
-          tiendaId: row.tiendaId ?? existingLabel.tiendaId ?? null,
-          syncStatus: row.syncStatus ?? existingLabel.syncStatus ?? 'pendiente',
-          productCode: row.productCode,
-          productSku: row.productSku ?? existingLabel.productSku ?? null,
-          itemTitle: row.itemTitle ?? existingLabel.itemTitle ?? null,
-          promotionText: row.promotionText ?? existingLabel.promotionText ?? null,
-          barCode: row.barCode ?? existingLabel.barCode ?? null,
-          originalPrice: row.originalPrice ?? existingLabel.originalPrice ?? null,
-          price: row.price ?? existingLabel.price ?? null,
-          unitName: row.unitName ?? existingLabel.unitName ?? null,
-          attrCategory: row.attrCategory ?? existingLabel.attrCategory ?? null,
-          attrName: row.attrName ?? existingLabel.attrName ?? null,
-          custFeature1: row.custFeature1 ?? existingLabel.custFeature1 ?? null,
-          custFeature2: row.custFeature2 ?? existingLabel.custFeature2 ?? null,
-          zkongStoreId: row.zkongStoreId ?? existingLabel.zkongStoreId ?? null,
-          priceTagBarCode: row.priceTagBarCode ?? existingLabel.priceTagBarCode ?? null,
-          zkongTemplateId: row.zkongTemplateId ?? existingLabel.zkongTemplateId ?? null,
-          zkongTemplateName: row.zkongTemplateName ?? existingLabel.zkongTemplateName ?? null
-        });
-      } else {
-        const createPayload = {
-          ...row,
-          empresaId: effectiveEmpresaId,
-          tiendaId: row.tiendaId ?? null
-        };
-
-        try {
-          savedLabel = await createLabel(createPayload);
-        } catch (error) {
-          const duplicateDetected = typeof error?.message === 'string' && error.message.toLowerCase().includes('duplicate key value');
-          if (!duplicateDetected) {
-            throw error;
-          }
-
-          // Fallback for import idempotency: if unique (empresa_id, product_code) already exists, update it.
-          const conflictCandidates = await getLabelsByCodes([row.productCode]);
-          const conflictLabel = conflictCandidates.find((label) =>
-            label.productCode === row.productCode
-            && label.empresaId === (createPayload.empresaId ?? label.empresaId)
-          );
-
-          if (!conflictLabel) {
-            throw error;
-          }
-
-          savedLabel = await updateLabel(conflictLabel.id, {
-            empresaId: createPayload.empresaId ?? conflictLabel.empresaId ?? null,
-            tiendaId: createPayload.tiendaId ?? conflictLabel.tiendaId ?? null,
-            syncStatus: row.syncStatus ?? conflictLabel.syncStatus ?? 'pendiente',
-            productCode: row.productCode,
-            productSku: row.productSku ?? conflictLabel.productSku ?? null,
-            itemTitle: row.itemTitle ?? conflictLabel.itemTitle ?? null,
-            promotionText: row.promotionText ?? conflictLabel.promotionText ?? null,
-            barCode: row.barCode ?? conflictLabel.barCode ?? null,
-            originalPrice: row.originalPrice ?? conflictLabel.originalPrice ?? null,
-            price: row.price ?? conflictLabel.price ?? null,
-            unitName: row.unitName ?? conflictLabel.unitName ?? null,
-            attrCategory: row.attrCategory ?? conflictLabel.attrCategory ?? null,
-            attrName: row.attrName ?? conflictLabel.attrName ?? null,
-            custFeature1: row.custFeature1 ?? conflictLabel.custFeature1 ?? null,
-            custFeature2: row.custFeature2 ?? conflictLabel.custFeature2 ?? null,
-            zkongStoreId: row.zkongStoreId ?? conflictLabel.zkongStoreId ?? null,
-            priceTagBarCode: row.priceTagBarCode ?? conflictLabel.priceTagBarCode ?? null,
-            zkongTemplateId: row.zkongTemplateId ?? conflictLabel.zkongTemplateId ?? null,
-            zkongTemplateName: row.zkongTemplateName ?? conflictLabel.zkongTemplateName ?? null
-          });
-        }
-      }
-
-      if (!savedLabel) {
-        continue;
-      }
-
-      if (!shouldSyncToZkong) {
-        syncSummary.skipped += 1;
-        imported.push(savedLabel);
-        continue;
-      }
-
-      if (!credentials) {
-        syncSummary.failed += 1;
-        const failedSync = await updateLabel(savedLabel.id, {
-          syncStatus: 'error',
-          fechaSincronizacion: null
-        });
-
-        imported.push(failedSync || savedLabel);
-        continue;
-      }
-
-      syncSummary.attempted += 1;
-      const synced = await syncLabelRecordWithZkong(savedLabel, credentials);
-      if (synced.sync.success) {
-        syncSummary.success += 1;
-      } else {
-        syncSummary.failed += 1;
-      }
-      imported.push(synced.data);
-    }
-
-    return res.status(201).json({ success: true, data: imported, sync: syncSummary, requestId: req.requestId });
+    return res.status(201).json({ success: true, data: result.imported, sync: result.sync, requestId: req.requestId });
   } catch (error) {
     return res.status(400).json({
       success: false,
@@ -442,6 +305,168 @@ labelRouter.post('/import', authenticateJwt, requireAdmin, async (req, res, next
       requestId: req.requestId
     });
   }
+});
+
+/**
+ * Multipart import: the spreadsheet is parsed server-side so the browser never has to
+ * serialize thousands of rows into a JSON body.
+ * `dryRun=true` validates the file and returns a preview without touching the database.
+ */
+labelRouter.post('/import-file', authenticateJwt, requireAdmin, receiveSpreadsheetFile, async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'IMPORT_FILE_REQUIRED', message: 'Attach a .xlsx, .xls or .csv file in the "file" field.' },
+        requestId: req.requestId
+      });
+    }
+
+    const empresaId = typeof req.body?.empresaId === 'string' ? req.body.empresaId.trim() : '';
+    if (!z.string().uuid().safeParse(empresaId).success) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'VALIDATION_ERROR', message: 'empresaId is required and must be a UUID.' },
+        requestId: req.requestId
+      });
+    }
+
+    const dryRun = parseBooleanFlag(req.body?.dryRun, false);
+    const shouldSyncToZkong = parseBooleanFlag(req.body?.syncToZkong, true);
+
+    const { rows, headers, sheetName } = parseSpreadsheetToRows(req.file.buffer, { maxRows: SPREADSHEET_MAX_ROWS });
+    const { companies, stores } = await resolveImportContext(empresaId);
+
+    if (dryRun) {
+      const normalized = normalizeImportedLabelRows(rows, companies, stores, empresaId);
+
+      return res.json({
+        success: true,
+        data: {
+          dryRun: true,
+          fileName: req.file.originalname,
+          sheetName,
+          headers,
+          totalRows: rows.length,
+          validRows: normalized.length,
+          invalidRows: rows.length - normalized.length,
+          preview: normalized.slice(0, SPREADSHEET_PREVIEW_ROWS)
+        },
+        requestId: req.requestId
+      });
+    }
+
+    let credentials = null;
+    let credentialsError = null;
+    if (shouldSyncToZkong) {
+      try {
+        credentials = await resolveZkongCredentials({});
+      } catch (error) {
+        credentialsError = error;
+      }
+    }
+
+    if (parseBooleanFlag(req.body?.async, false)) {
+      const job = createImportJob({
+        module: 'labels',
+        empresaId,
+        fileName: req.file.originalname,
+        totalRows: rows.length,
+        syncToZkong: shouldSyncToZkong
+      });
+
+      job.credentialsError = credentialsError?.message || null;
+
+      startImportJob(job, async (reportProgress) => {
+        const result = await runLabelImport({
+          rows,
+          companies,
+          stores,
+          fallbackCompanyId: empresaId,
+          syncToZkong: shouldSyncToZkong,
+          credentials,
+          credentialsErrorMessage: credentialsError?.message || null,
+          collectRecords: false,
+          onProgress: reportProgress
+        });
+
+        return {
+          processed: result.summary.processed,
+          imported: result.summary.processed,
+          created: result.summary.created,
+          updated: result.summary.updated,
+          synced: result.sync.success,
+          failed: result.sync.failed,
+          skipped: rows.length - result.summary.normalizedRows,
+          credentialsError: result.sync.credentialsError
+        };
+      });
+
+      return res.status(202).json({
+        success: true,
+        data: serializeImportJob(job),
+        requestId: req.requestId
+      });
+    }
+
+    const result = await runLabelImport({
+      rows,
+      companies,
+      stores,
+      fallbackCompanyId: empresaId,
+      syncToZkong: shouldSyncToZkong,
+      credentials,
+      credentialsErrorMessage: credentialsError?.message || null,
+      collectRecords: false
+    });
+
+    return res.status(201).json({
+      success: true,
+      data: {
+        dryRun: false,
+        fileName: req.file.originalname,
+        totalRows: rows.length,
+        validRows: result.summary.normalizedRows,
+        invalidRows: rows.length - result.summary.normalizedRows,
+        created: result.summary.created,
+        updated: result.summary.updated,
+        processed: result.summary.processed
+      },
+      sync: result.sync,
+      requestId: req.requestId
+    });
+  } catch (error) {
+    if (error?.code === 'IMPORT_JOB_LIMIT_REACHED') {
+      return res.status(429).json({
+        success: false,
+        error: { code: error.code, message: error.message },
+        requestId: req.requestId
+      });
+    }
+
+    return res.status(400).json({
+      success: false,
+      error: {
+        code: SPREADSHEET_IMPORT_ERROR_CODES.has(error?.code) ? error.code : 'LABEL_IMPORT_FAILED',
+        message: error?.message || 'Unable to import labels'
+      },
+      requestId: req.requestId
+    });
+  }
+});
+
+labelRouter.get('/import-jobs/:jobId', authenticateJwt, requireAdmin, (req, res) => {
+  const job = getImportJob(req.params.jobId);
+
+  if (!job || job.module !== 'labels') {
+    return res.status(404).json({
+      success: false,
+      error: { code: 'IMPORT_JOB_NOT_FOUND', message: 'Import job not found or expired.' },
+      requestId: req.requestId
+    });
+  }
+
+  return res.json({ success: true, data: serializeImportJob(job), requestId: req.requestId });
 });
 
 labelRouter.patch('/:id', authenticateJwt, requireAdmin, async (req, res, next) => {

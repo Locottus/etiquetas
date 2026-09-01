@@ -66,9 +66,74 @@ export type UnbindLabelPayload = {
   priceTagCodes?: string[];
 };
 
+export type ImportPreviewRow = {
+  productCode: string;
+  productSku: string | null;
+  itemTitle: string | null;
+  price: string | null;
+  syncStatus: string | null;
+};
+
+export type ImportFilePreview = {
+  dryRun: true;
+  fileName: string;
+  sheetName: string;
+  headers: string[];
+  totalRows: number;
+  validRows: number;
+  invalidRows: number;
+  preview: ImportPreviewRow[];
+};
+
+export type ImportFileSyncSummary = {
+  enabled: boolean;
+  attempted: number;
+  success: number;
+  failed: number;
+  skipped: number;
+  credentialsError: string | null;
+};
+
+export type ImportFileResult = {
+  fileName: string;
+  totalRows: number;
+  validRows: number;
+  invalidRows: number;
+  created: number;
+  updated: number;
+  processed: number;
+  sync: ImportFileSyncSummary;
+};
+
+export type ImportJobStatus =
+  | 'queued'
+  | 'running'
+  | 'completed'
+  | 'completed_with_errors'
+  | 'failed';
+
+export type ImportJob = {
+  id: string;
+  module: 'labels' | 'articles';
+  fileName: string;
+  status: ImportJobStatus;
+  totalRows: number;
+  syncEnabled: boolean;
+  processed: number;
+  imported: number;
+  created: number;
+  updated: number;
+  synced: number;
+  failed: number;
+  skipped: number;
+  credentialsError: string | null;
+  error: { code: string; message: string } | null;
+};
+
 @Injectable({ providedIn: 'root' })
 export class LabelsService {
   private static readonly PROVIDER_TIMEOUT_MS = 85000;
+  private static readonly IMPORT_TIMEOUT_MS = 10 * 60 * 1000;
 
   private readonly http = inject(HttpClient);
   private readonly zkong = inject(ZkongCredentialsService);
@@ -136,6 +201,74 @@ export class LabelsService {
     );
 
     return response.data ?? [];
+  }
+
+  /** Uploads the spreadsheet and asks the backend to validate it without persisting anything. */
+  async previewImportFile(file: File, empresaId: string): Promise<ImportFilePreview> {
+    const response = await firstValueFrom(
+      this.http.post<{ success: boolean; data: ImportFilePreview }>(
+        `${API_BASE_URL}/labels/import-file`,
+        this.buildImportFormData(file, empresaId, { dryRun: true }),
+        { timeout: LabelsService.PROVIDER_TIMEOUT_MS }
+      ).pipe(timeout(LabelsService.PROVIDER_TIMEOUT_MS))
+    );
+
+    return response.data;
+  }
+
+  /** Uploads the spreadsheet and runs the real import server-side. */
+  async importFile(file: File, empresaId: string, syncToZkong = true): Promise<ImportFileResult> {
+    const response = await firstValueFrom(
+      this.http.post<{ success: boolean; data: Omit<ImportFileResult, 'sync'>; sync: ImportFileSyncSummary }>(
+        `${API_BASE_URL}/labels/import-file`,
+        this.buildImportFormData(file, empresaId, { dryRun: false, syncToZkong }),
+        { timeout: LabelsService.IMPORT_TIMEOUT_MS }
+      ).pipe(timeout(LabelsService.IMPORT_TIMEOUT_MS))
+    );
+
+    return { ...response.data, sync: response.sync };
+  }
+
+  /** Starts the import as a background job so long files do not hit the request timeout. */
+  async startImportFileJob(file: File, empresaId: string, syncToZkong = true): Promise<ImportJob> {
+    const response = await firstValueFrom(
+      this.http.post<{ success: boolean; data: ImportJob }>(
+        `${API_BASE_URL}/labels/import-file`,
+        this.buildImportFormData(file, empresaId, { dryRun: false, syncToZkong, async: true }),
+        { timeout: LabelsService.PROVIDER_TIMEOUT_MS }
+      ).pipe(timeout(LabelsService.PROVIDER_TIMEOUT_MS))
+    );
+
+    return response.data;
+  }
+
+  async getImportJob(jobId: string): Promise<ImportJob> {
+    const response = await firstValueFrom(
+      this.http.get<{ success: boolean; data: ImportJob }>(`${API_BASE_URL}/labels/import-jobs/${jobId}`)
+    );
+
+    return response.data;
+  }
+
+  private buildImportFormData(
+    file: File,
+    empresaId: string,
+    options: { dryRun: boolean; syncToZkong?: boolean; async?: boolean }
+  ): FormData {
+    const formData = new FormData();
+    formData.append('file', file, file.name);
+    formData.append('empresaId', empresaId);
+    formData.append('dryRun', String(options.dryRun));
+
+    if (options.syncToZkong !== undefined) {
+      formData.append('syncToZkong', String(options.syncToZkong));
+    }
+
+    if (options.async) {
+      formData.append('async', 'true');
+    }
+
+    return formData;
   }
 
   async syncToZkong(label: LabelRecord): Promise<{ success: boolean; message?: string }> {

@@ -3,8 +3,17 @@ const { z } = require('zod');
 
 const { authenticateJwt } = require('../../middlewares/auth.middleware');
 const { requireAdmin } = require('../../middlewares/authorization.middleware');
+const {
+  receiveSpreadsheetFile,
+  parseBooleanFlag,
+  SPREADSHEET_MAX_ROWS,
+  SPREADSHEET_PREVIEW_ROWS
+} = require('../../middlewares/spreadsheet-upload.middleware');
+const { parseSpreadsheetToRows, SPREADSHEET_IMPORT_ERROR_CODES } = require('../../shared/spreadsheet');
+const { createImportJob, getImportJob, serializeImportJob, startImportJob } = require('../../shared/import-jobs');
 const { getSetting } = require('../providers/provider-setting.service');
 const { authenticateZkongProvider, syncLabelToZkong } = require('../providers/provider.service');
+const { getEmpresa } = require('../empresas/empresa.service');
 const {
   listArticulos,
   getArticulo,
@@ -13,7 +22,9 @@ const {
   deactivateArticulo,
   listArticulosFromZkong,
   syncArticulosFromZkongToLocal,
-  importArticulosFromRows
+  importArticulosFromRows,
+  previewArticuloImportRows,
+  IMPORT_PRODUCT_CODE_ALIASES
 } = require('./articulo.service');
 
 const articuloRouter = express.Router();
@@ -240,6 +251,172 @@ articuloRouter.post('/import', authenticateJwt, requireAdmin, async (req, res) =
       requestId: req.requestId
     });
   }
+});
+
+/**
+ * Multipart import: the spreadsheet is parsed server-side so the browser never has to
+ * serialize thousands of rows into a JSON body.
+ * `dryRun=true` validates the file and returns a preview without touching the database.
+ */
+articuloRouter.post('/import-file', authenticateJwt, requireAdmin, receiveSpreadsheetFile, async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'IMPORT_FILE_REQUIRED', message: 'Attach a .xlsx, .xls or .csv file in the "file" field.' },
+        requestId: req.requestId
+      });
+    }
+
+    const empresaId = typeof req.body?.empresaId === 'string' ? req.body.empresaId.trim() : '';
+    if (!z.string().uuid().safeParse(empresaId).success) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'VALIDATION_ERROR', message: 'empresaId is required and must be a UUID.' },
+        requestId: req.requestId
+      });
+    }
+
+    const empresa = await getEmpresa(empresaId);
+    if (!empresa) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'EMPRESA_NOT_FOUND', message: 'Company not found for this import.' },
+        requestId: req.requestId
+      });
+    }
+
+    const dryRun = parseBooleanFlag(req.body?.dryRun, false);
+    const shouldSync = parseBooleanFlag(req.body?.syncToZkong, true);
+
+    const { rows, headers, sheetName } = parseSpreadsheetToRows(req.file.buffer, {
+      maxRows: SPREADSHEET_MAX_ROWS,
+      requiredColumnAliases: IMPORT_PRODUCT_CODE_ALIASES,
+      requiredColumnLabel: 'Product Code'
+    });
+
+    if (dryRun) {
+      const normalized = previewArticuloImportRows(rows, empresaId);
+
+      return res.json({
+        success: true,
+        data: {
+          dryRun: true,
+          fileName: req.file.originalname,
+          sheetName,
+          headers,
+          totalRows: rows.length,
+          validRows: normalized.length,
+          invalidRows: rows.length - normalized.length,
+          preview: normalized.slice(0, SPREADSHEET_PREVIEW_ROWS)
+        },
+        requestId: req.requestId
+      });
+    }
+
+    const credentials = shouldSync ? await resolveZkongCredentials({}) : {};
+
+    const syncFn = async (item, innerCredentials, fetcher, innerAuthFn) => syncLabelToZkong(item, innerCredentials, fetcher, innerAuthFn);
+    const authFn = async (innerCredentials) => authenticateZkongProvider(innerCredentials);
+
+    if (parseBooleanFlag(req.body?.async, false)) {
+      const job = createImportJob({
+        module: 'articles',
+        empresaId,
+        fileName: req.file.originalname,
+        totalRows: rows.length,
+        syncToZkong: shouldSync
+      });
+
+      startImportJob(job, async (reportProgress) => {
+        const result = await importArticulosFromRows({
+          empresaId,
+          rows,
+          syncToZkong: shouldSync,
+          credentials,
+          syncFn,
+          authFn,
+          collectItems: false,
+          onProgress: reportProgress
+        });
+
+        return {
+          processed: result.processed,
+          imported: result.imported,
+          synced: result.synced,
+          failed: result.failed,
+          skipped: result.skipped
+        };
+      });
+
+      return res.status(202).json({
+        success: true,
+        data: serializeImportJob(job),
+        requestId: req.requestId
+      });
+    }
+
+    const result = await importArticulosFromRows({
+      empresaId,
+      rows,
+      syncToZkong: shouldSync,
+      credentials,
+      syncFn,
+      authFn,
+      collectItems: false
+    });
+
+    return res.status(201).json({
+      success: true,
+      data: {
+        dryRun: false,
+        fileName: req.file.originalname,
+        empresaId,
+        totalRows: rows.length,
+        processed: result.processed,
+        imported: result.imported,
+        synced: result.synced,
+        failed: result.failed,
+        skipped: result.skipped
+      },
+      requestId: req.requestId
+    });
+  } catch (error) {
+    if (error?.code === 'IMPORT_JOB_LIMIT_REACHED') {
+      return res.status(429).json({
+        success: false,
+        error: { code: error.code, message: error.message },
+        requestId: req.requestId
+      });
+    }
+
+    const statusCode = SPREADSHEET_IMPORT_ERROR_CODES.has(error?.code) || error?.code === 'ZKONG_CREDENTIALS_MISSING'
+      ? 400
+      : 502;
+
+    return res.status(statusCode).json({
+      success: false,
+      error: {
+        code: error?.code || 'ARTICLE_IMPORT_FAILED',
+        message: error?.message || 'Unable to import items'
+      },
+      requestId: req.requestId
+    });
+  }
+});
+
+articuloRouter.get('/import-jobs/:jobId', authenticateJwt, requireAdmin, (req, res) => {
+  const job = getImportJob(req.params.jobId);
+
+  if (!job || job.module !== 'articles') {
+    return res.status(404).json({
+      success: false,
+      error: { code: 'IMPORT_JOB_NOT_FOUND', message: 'Import job not found or expired.' },
+      requestId: req.requestId
+    });
+  }
+
+  return res.json({ success: true, data: serializeImportJob(job), requestId: req.requestId });
 });
 
 articuloRouter.get('/:id', authenticateJwt, async (req, res, next) => {

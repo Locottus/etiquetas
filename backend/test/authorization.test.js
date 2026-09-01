@@ -1,6 +1,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const bcrypt = require('bcryptjs');
 
+const authRepository = require('../src/modules/auth/auth.repository');
+const authService = require('../src/modules/auth/auth.service');
 const { requireAdmin } = require('../src/middlewares/authorization.middleware');
 const { resolveDatabaseConfig } = require('../src/config/database');
 
@@ -28,6 +31,50 @@ test('requireAdmin rejects non-admin users', () => {
   assert.equal(statusCode, 403);
   assert.equal(responseBody.error.code, 'AUTH_FORBIDDEN');
   assert.equal(nextCalled, false);
+});
+
+test('authenticateUser allows non-admin customers to login', async () => {
+  const findUserByEmail = test.mock.method(authRepository, 'findUserByEmail', async () => ({
+    id: 'customer-123',
+    usuario: 'cliente',
+    tipo_usuario_id: 'customer-role',
+    tipo_usuario_descripcion: 'cliente',
+    activo: true,
+    es_administrador: false,
+    empresa_id: null,
+    empresa_activo: false,
+    clave: 'hashed-password',
+    fecha_creacion: new Date().toISOString(),
+    fecha_inicio: null,
+    fecha_expiracion: null,
+    empresa_nombre: null,
+    empresa_direccion: null,
+    empresa_telefono: null,
+    empresa_pagina_web: null,
+    empresa_fecha_creacion: null,
+    empresa_fecha_inicio: null,
+    empresa_fecha_expiracion: null,
+    empresa_zkong_store_id: null,
+    empresa_external_store_id: null,
+    empresa_agency_id: null,
+    empresa_merchant_id: null,
+    empresa_merchant_name: null,
+    empresa_fecha_sincronizacion: null
+  }));
+
+  const compare = test.mock.method(bcrypt, 'compare', async () => true);
+
+  try {
+    process.env.AUTH_LOCAL_FALLBACK = 'false';
+    const result = await authService.authenticateUser('cliente@demo.com', 'Password123');
+
+    assert.ok(result);
+    assert.equal(result.user.esAdministrador, false);
+    assert.equal(result.user.usuario, 'cliente');
+  } finally {
+    findUserByEmail.mock.restore();
+    compare.mock.restore();
+  }
 });
 
 test('resolveDatabaseConfig uses DATABASE_URL when provided', () => {
