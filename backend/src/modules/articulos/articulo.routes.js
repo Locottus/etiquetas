@@ -2,7 +2,7 @@ const express = require('express');
 const { z } = require('zod');
 
 const { authenticateJwt } = require('../../middlewares/auth.middleware');
-const { requireAdmin } = require('../../middlewares/authorization.middleware');
+const { requireTenantAccess } = require('../../middlewares/authorization.middleware');
 const {
   receiveSpreadsheetFile,
   parseBooleanFlag,
@@ -43,6 +43,11 @@ const articuloSchema = z.object({
   attrName: z.string().nullable().optional(),
   custFeature1: z.string().nullable().optional(),
   custFeature2: z.string().nullable().optional(),
+  custFeature3: z.string().nullable().optional(),
+  custFeature4: z.string().nullable().optional(),
+  custFeature5: z.string().nullable().optional(),
+  custFeature6: z.string().nullable().optional(),
+  custFeature7: z.string().nullable().optional(),
   syncStatus: z.enum(['pendiente', 'sincronizado', 'error', 'desvinculada']).nullable().optional(),
   zkongStoreId: z.string().nullable().optional(),
   priceTagBarCode: z.string().nullable().optional(),
@@ -179,7 +184,7 @@ articuloRouter.get('/zkong/live', authenticateJwt, async (req, res) => {
   }
 });
 
-articuloRouter.post('/zkong/sync-local', authenticateJwt, requireAdmin, async (req, res) => {
+articuloRouter.post('/zkong/sync-local', authenticateJwt, requireTenantAccess, async (req, res) => {
   const parsed = zkongSyncSchema.safeParse(req.body || {});
   if (!parsed.success) {
     return res.status(400).json({
@@ -214,7 +219,7 @@ articuloRouter.post('/zkong/sync-local', authenticateJwt, requireAdmin, async (r
   }
 });
 
-articuloRouter.post('/import', authenticateJwt, requireAdmin, async (req, res) => {
+articuloRouter.post('/import', authenticateJwt, requireTenantAccess, async (req, res) => {
   const parsed = importSchema.safeParse(req.body || {});
   if (!parsed.success) {
     return res.status(400).json({
@@ -258,7 +263,7 @@ articuloRouter.post('/import', authenticateJwt, requireAdmin, async (req, res) =
  * serialize thousands of rows into a JSON body.
  * `dryRun=true` validates the file and returns a preview without touching the database.
  */
-articuloRouter.post('/import-file', authenticateJwt, requireAdmin, receiveSpreadsheetFile, async (req, res) => {
+articuloRouter.post('/import-file', authenticateJwt, requireTenantAccess, receiveSpreadsheetFile, async (req, res) => {
   try {
     if (!req.file) {
       return res.status(400).json({
@@ -405,7 +410,7 @@ articuloRouter.post('/import-file', authenticateJwt, requireAdmin, receiveSpread
   }
 });
 
-articuloRouter.get('/import-jobs/:jobId', authenticateJwt, requireAdmin, (req, res) => {
+articuloRouter.get('/import-jobs/:jobId', authenticateJwt, requireTenantAccess, (req, res) => {
   const job = getImportJob(req.params.jobId);
 
   if (!job || job.module !== 'articles') {
@@ -436,7 +441,7 @@ articuloRouter.get('/:id', authenticateJwt, async (req, res, next) => {
   }
 });
 
-articuloRouter.post('/', authenticateJwt, requireAdmin, async (req, res, next) => {
+articuloRouter.post('/', authenticateJwt, requireTenantAccess, async (req, res, next) => {
   const parsed = articuloSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({
@@ -500,7 +505,7 @@ articuloRouter.post('/', authenticateJwt, requireAdmin, async (req, res, next) =
   }
 });
 
-articuloRouter.patch('/:id', authenticateJwt, requireAdmin, async (req, res, next) => {
+articuloRouter.patch('/:id', authenticateJwt, requireTenantAccess, async (req, res, next) => {
   const parsed = articuloSchema.partial().safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({
@@ -571,7 +576,7 @@ articuloRouter.patch('/:id', authenticateJwt, requireAdmin, async (req, res, nex
   }
 });
 
-articuloRouter.delete('/:id', authenticateJwt, requireAdmin, async (req, res, next) => {
+articuloRouter.delete('/:id', authenticateJwt, requireTenantAccess, async (req, res, next) => {
   try {
     const deleted = await deactivateArticulo(req.params.id);
     if (!deleted) {

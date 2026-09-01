@@ -1,7 +1,7 @@
 const express = require('express');
 const z = require('zod');
 const { authenticateJwt } = require('../../middlewares/auth.middleware');
-const { requireAdmin } = require('../../middlewares/authorization.middleware');
+const { requireTenantAccess } = require('../../middlewares/authorization.middleware');
 const {
   receiveSpreadsheetFile,
   parseBooleanFlag,
@@ -182,7 +182,7 @@ labelRouter.get('/zkong/live', authenticateJwt, async (req, res) => {
   }
 });
 
-labelRouter.post('/zkong/sync-local', authenticateJwt, requireAdmin, async (req, res) => {
+labelRouter.post('/zkong/sync-local', authenticateJwt, requireTenantAccess, async (req, res) => {
   const parsed = zkongSyncSchema.safeParse(req.body || {});
   if (!parsed.success) {
     return res.status(400).json({
@@ -229,7 +229,7 @@ labelRouter.get('/:id', authenticateJwt, async (req, res, next) => {
   }
 });
 
-labelRouter.post('/', authenticateJwt, requireAdmin, async (req, res, next) => {
+labelRouter.post('/', authenticateJwt, requireTenantAccess, async (req, res, next) => {
   try {
     const parsed = labelCreateSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -269,7 +269,7 @@ labelRouter.post('/', authenticateJwt, requireAdmin, async (req, res, next) => {
   }
 });
 
-labelRouter.post('/import', authenticateJwt, requireAdmin, async (req, res, next) => {
+labelRouter.post('/import', authenticateJwt, requireTenantAccess, async (req, res, next) => {
   try {
     const rows = Array.isArray(req.body?.rows) ? req.body.rows : [];
     const companies = Array.isArray(req.body?.companies) ? req.body.companies : [];
@@ -312,7 +312,7 @@ labelRouter.post('/import', authenticateJwt, requireAdmin, async (req, res, next
  * serialize thousands of rows into a JSON body.
  * `dryRun=true` validates the file and returns a preview without touching the database.
  */
-labelRouter.post('/import-file', authenticateJwt, requireAdmin, receiveSpreadsheetFile, async (req, res) => {
+labelRouter.post('/import-file', authenticateJwt, requireTenantAccess, receiveSpreadsheetFile, async (req, res) => {
   try {
     if (!req.file) {
       return res.status(400).json({
@@ -455,7 +455,7 @@ labelRouter.post('/import-file', authenticateJwt, requireAdmin, receiveSpreadshe
   }
 });
 
-labelRouter.get('/import-jobs/:jobId', authenticateJwt, requireAdmin, (req, res) => {
+labelRouter.get('/import-jobs/:jobId', authenticateJwt, requireTenantAccess, (req, res) => {
   const job = getImportJob(req.params.jobId);
 
   if (!job || job.module !== 'labels') {
@@ -469,7 +469,7 @@ labelRouter.get('/import-jobs/:jobId', authenticateJwt, requireAdmin, (req, res)
   return res.json({ success: true, data: serializeImportJob(job), requestId: req.requestId });
 });
 
-labelRouter.patch('/:id', authenticateJwt, requireAdmin, async (req, res, next) => {
+labelRouter.patch('/:id', authenticateJwt, requireTenantAccess, async (req, res, next) => {
   try {
     const parsed = labelSchema.partial().safeParse(req.body);
     if (!parsed.success) {
@@ -508,7 +508,7 @@ labelRouter.patch('/:id', authenticateJwt, requireAdmin, async (req, res, next) 
   }
 });
 
-labelRouter.delete('/:id', authenticateJwt, requireAdmin, async (req, res, next) => {
+labelRouter.delete('/:id', authenticateJwt, requireTenantAccess, async (req, res, next) => {
   try {
     const deleted = await deleteLabel(req.params.id);
     if (!deleted) {
@@ -525,7 +525,7 @@ labelRouter.delete('/:id', authenticateJwt, requireAdmin, async (req, res, next)
  * POST /api/v1/labels/batch-bind
  * Process multiple binding operations from Excel/CSV import
  */
-labelRouter.post('/batch-bind', authenticateJwt, requireAdmin, async (req, res, next) => {
+labelRouter.post('/batch-bind', authenticateJwt, requireTenantAccess, async (req, res, next) => {
   try {
     const rows = Array.isArray(req.body?.rows) ? req.body.rows : [];
     const defaultStoreId = typeof req.body?.defaultStoreId === 'string' ? req.body.defaultStoreId : null;

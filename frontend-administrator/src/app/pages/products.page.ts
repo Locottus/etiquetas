@@ -107,6 +107,31 @@ import { StoreService, type StoreRecord } from '../core/services/store.service';
                 <input [(ngModel)]="form.priceTagBarCode" name="priceTagBarCode" placeholder="A0A3B807F374" />
               </label>
             </div>
+            <div class="extended-fields">
+              <p>Extended Fields (custFeature3..7)</p>
+              <div class="extended-grid">
+                <label>
+                  Extended field 3
+                  <input [(ngModel)]="form.custFeature3" name="custFeature3" placeholder="Extended value 3" />
+                </label>
+                <label>
+                  Extended field 4
+                  <input [(ngModel)]="form.custFeature4" name="custFeature4" placeholder="Extended value 4" />
+                </label>
+                <label>
+                  Extended field 5
+                  <input [(ngModel)]="form.custFeature5" name="custFeature5" placeholder="Extended value 5" />
+                </label>
+                <label>
+                  Extended field 6
+                  <input [(ngModel)]="form.custFeature6" name="custFeature6" placeholder="Extended value 6" />
+                </label>
+                <label>
+                  Extended field 7
+                  <input [(ngModel)]="form.custFeature7" name="custFeature7" placeholder="Extended value 7" />
+                </label>
+              </div>
+            </div>
             <div class="actions">
               <button type="submit" class="primary" [disabled]="saving()">{{ editingId() ? locale.t('productsSaveChangesButton') : locale.t('productsCreateItemButton') }}</button>
               <button type="button" class="secondary" (click)="resetForm()">{{ locale.t('formClear') }}</button>
@@ -232,6 +257,9 @@ p { margin: 0; color: #536273; }
 .table-card { overflow-x: auto; }
 .status-msg { margin-top: 0.5rem; color: #0f6fff; font-weight: 600; }
 .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.7rem; margin-bottom: 0.75rem; }
+.extended-fields { border: 1px solid #e8edf2; border-radius: 10px; padding: 0.75rem; margin-bottom: 0.75rem; background: #f9fbfd; }
+.extended-fields p { margin: 0 0 0.6rem; color: #23313f; font-weight: 700; }
+.extended-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.7rem; }
 label { display: grid; gap: 0.35rem; font-weight: 600; color: #23313f; }
 input, select, button { font: inherit; }
 input, select { padding: 0.65rem 0.75rem; border: 1px solid #cad8e1; border-radius: 8px; }
@@ -332,6 +360,11 @@ export class ProductsPageComponent implements OnInit {
     attrCategory: string;
     attrName: string;
     priceTagBarCode: string;
+    custFeature3: string;
+    custFeature4: string;
+    custFeature5: string;
+    custFeature6: string;
+    custFeature7: string;
   } = {
     productCode: '',
     productSku: '',
@@ -342,7 +375,12 @@ export class ProductsPageComponent implements OnInit {
     price: '',
     attrCategory: '',
     attrName: '',
-    priceTagBarCode: ''
+    priceTagBarCode: '',
+    custFeature3: '',
+    custFeature4: '',
+    custFeature5: '',
+    custFeature6: '',
+    custFeature7: ''
   };
 
   async ngOnInit(): Promise<void> {
@@ -395,7 +433,12 @@ export class ProductsPageComponent implements OnInit {
       price: article.price || '',
       attrCategory: article.attrCategory || '',
       attrName: article.attrName || '',
-      priceTagBarCode: article.priceTagBarCode || ''
+      priceTagBarCode: article.priceTagBarCode || '',
+      custFeature3: article.custFeature3 || '',
+      custFeature4: article.custFeature4 || '',
+      custFeature5: article.custFeature5 || '',
+      custFeature6: article.custFeature6 || '',
+      custFeature7: article.custFeature7 || ''
     };
   }
 
@@ -411,7 +454,12 @@ export class ProductsPageComponent implements OnInit {
       price: '',
       attrCategory: '',
       attrName: '',
-      priceTagBarCode: ''
+      priceTagBarCode: '',
+      custFeature3: '',
+      custFeature4: '',
+      custFeature5: '',
+      custFeature6: '',
+      custFeature7: ''
     };
   }
 
@@ -439,6 +487,11 @@ export class ProductsPageComponent implements OnInit {
         attrCategory: this.toNullable(this.form.attrCategory),
         attrName: this.toNullable(this.form.attrName),
         priceTagBarCode: this.toNullable(this.form.priceTagBarCode),
+        custFeature3: this.toNullable(this.form.custFeature3),
+        custFeature4: this.toNullable(this.form.custFeature4),
+        custFeature5: this.toNullable(this.form.custFeature5),
+        custFeature6: this.toNullable(this.form.custFeature6),
+        custFeature7: this.toNullable(this.form.custFeature7),
         syncStatus: 'pendiente' as const,
         source: 'local' as const,
         activo: true
@@ -508,6 +561,16 @@ export class ProductsPageComponent implements OnInit {
       attrName: item.attrName || '',
       custFeature1: item.custFeature1 || '',
       custFeature2: item.custFeature2 || '',
+      custFeature3: item.custFeature3 || '',
+      custFeature4: item.custFeature4 || '',
+      custFeature5: item.custFeature5 || '',
+      custFeature6: item.custFeature6 || '',
+      custFeature7: item.custFeature7 || '',
+      extendedField1: item.custFeature3 || '',
+      extendedField2: item.custFeature4 || '',
+      extendedField3: item.custFeature5 || '',
+      extendedField4: item.custFeature6 || '',
+      extendedField5: item.custFeature7 || '',
       zkongStoreId: item.zkongStoreId || '',
       priceTagBarCode: item.priceTagBarCode || '',
       syncStatus: item.syncStatus || 'pendiente'

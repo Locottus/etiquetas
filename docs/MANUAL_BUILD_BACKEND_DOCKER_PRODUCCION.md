@@ -40,7 +40,7 @@ Crea un archivo `backend/.env.production` (ejemplo):
 ```env
 PORT=5000
 JWT_SECRET=<cambiar-por-valor-seguro>
-JWT_EXPIRES_IN=1h
+JWT_EXPIRES_IN=30d
 DB_HOST=<host>
 DB_PORT=5432
 DB_NAME=<database>

@@ -181,6 +181,31 @@ async function initializeDatabase() {
 
     await query(`
       ALTER TABLE etiqueta
+      ADD COLUMN IF NOT EXISTS cust_feature3 VARCHAR(255)
+    `);
+
+    await query(`
+      ALTER TABLE etiqueta
+      ADD COLUMN IF NOT EXISTS cust_feature4 VARCHAR(255)
+    `);
+
+    await query(`
+      ALTER TABLE etiqueta
+      ADD COLUMN IF NOT EXISTS cust_feature5 VARCHAR(255)
+    `);
+
+    await query(`
+      ALTER TABLE etiqueta
+      ADD COLUMN IF NOT EXISTS cust_feature6 VARCHAR(255)
+    `);
+
+    await query(`
+      ALTER TABLE etiqueta
+      ADD COLUMN IF NOT EXISTS cust_feature7 VARCHAR(255)
+    `);
+
+    await query(`
+      ALTER TABLE etiqueta
       ADD COLUMN IF NOT EXISTS zkong_store_id VARCHAR(120)
     `);
 
@@ -224,6 +249,11 @@ async function initializeDatabase() {
             attr_name = COALESCE(attr_name, metadata->>'attrName'),
             cust_feature1 = COALESCE(cust_feature1, metadata->>'custFeature1'),
             cust_feature2 = COALESCE(cust_feature2, metadata->>'custFeature2'),
+            cust_feature3 = COALESCE(cust_feature3, metadata->>'custFeature3'),
+            cust_feature4 = COALESCE(cust_feature4, metadata->>'custFeature4'),
+            cust_feature5 = COALESCE(cust_feature5, metadata->>'custFeature5'),
+            cust_feature6 = COALESCE(cust_feature6, metadata->>'custFeature6'),
+            cust_feature7 = COALESCE(cust_feature7, metadata->>'custFeature7'),
             zkong_store_id = COALESCE(zkong_store_id, metadata->>'zkongStoreId'),
             price_tag_bar_code = COALESCE(price_tag_bar_code, metadata->>'priceTagBarCode')
           WHERE
@@ -240,6 +270,11 @@ async function initializeDatabase() {
             attr_name IS NULL OR
             cust_feature1 IS NULL OR
             cust_feature2 IS NULL OR
+            cust_feature3 IS NULL OR
+            cust_feature4 IS NULL OR
+            cust_feature5 IS NULL OR
+            cust_feature6 IS NULL OR
+            cust_feature7 IS NULL OR
             zkong_store_id IS NULL OR
             price_tag_bar_code IS NULL;
         END IF;
@@ -386,6 +421,11 @@ async function initializeDatabase() {
         attr_name VARCHAR(120),
         cust_feature1 VARCHAR(255),
         cust_feature2 VARCHAR(255),
+        cust_feature3 VARCHAR(255),
+        cust_feature4 VARCHAR(255),
+        cust_feature5 VARCHAR(255),
+        cust_feature6 VARCHAR(255),
+        cust_feature7 VARCHAR(255),
         sync_status VARCHAR(50) NOT NULL DEFAULT 'pendiente',
         zkong_store_id VARCHAR(120),
         price_tag_bar_code VARCHAR(120),
@@ -399,6 +439,11 @@ async function initializeDatabase() {
 
     await query(`
       ALTER TABLE articulo
+      ADD COLUMN IF NOT EXISTS cust_feature3 VARCHAR(255),
+      ADD COLUMN IF NOT EXISTS cust_feature4 VARCHAR(255),
+      ADD COLUMN IF NOT EXISTS cust_feature5 VARCHAR(255),
+      ADD COLUMN IF NOT EXISTS cust_feature6 VARCHAR(255),
+      ADD COLUMN IF NOT EXISTS cust_feature7 VARCHAR(255),
       ADD COLUMN IF NOT EXISTS sync_status VARCHAR(50) NOT NULL DEFAULT 'pendiente',
       ADD COLUMN IF NOT EXISTS zkong_store_id VARCHAR(120),
       ADD COLUMN IF NOT EXISTS price_tag_bar_code VARCHAR(120),
@@ -514,6 +559,11 @@ async function initializeDatabase() {
         attr_name,
         cust_feature1,
         cust_feature2,
+        cust_feature3,
+        cust_feature4,
+        cust_feature5,
+        cust_feature6,
+        cust_feature7,
         activo,
         fecha_creacion,
         fecha_actualizacion
@@ -533,6 +583,11 @@ async function initializeDatabase() {
         l.attr_name,
         l.cust_feature1,
         l.cust_feature2,
+        l.cust_feature3,
+        l.cust_feature4,
+        l.cust_feature5,
+        l.cust_feature6,
+        l.cust_feature7,
         TRUE,
         NOW(),
         NOW()

@@ -380,7 +380,12 @@ async function syncLabelToZkong(label = {}, credentials = {}, fetcher = null, au
               attrCategory: safeItem.attrCategory ?? null,
               attrName: safeItem.attrName ?? null,
               custFeature1: safeItem.custFeature1 ?? null,
-              custFeature2: safeItem.custFeature2 ?? null
+              custFeature2: safeItem.custFeature2 ?? null,
+              custFeature3: safeItem.custFeature3 ?? null,
+              custFeature4: safeItem.custFeature4 ?? null,
+              custFeature5: safeItem.custFeature5 ?? null,
+              custFeature6: safeItem.custFeature6 ?? null,
+              custFeature7: safeItem.custFeature7 ?? null
             }
           : null
       }
@@ -465,6 +470,11 @@ function buildZkongSyncPayload(label = {}, tenant = {}, options = {}) {
   const attrName = asStringOrNull(label?.attrName || 'default') || 'default';
   const custFeature1 = asStringOrNull(label?.custFeature1 || empresaNombre) || empresaNombre;
   const custFeature2 = asStringOrNull(label?.custFeature2 || tiendaNombre) || tiendaNombre;
+  const custFeature3 = asStringOrNull(label?.custFeature3);
+  const custFeature4 = asStringOrNull(label?.custFeature4);
+  const custFeature5 = asStringOrNull(label?.custFeature5);
+  const custFeature6 = asStringOrNull(label?.custFeature6);
+  const custFeature7 = asStringOrNull(label?.custFeature7);
 
   if (!numericStoreId) {
     throw new Error('ZKONG storeId must be numeric. Configure label.zkongStoreId or credentials.storeId.');
@@ -487,7 +497,12 @@ function buildZkongSyncPayload(label = {}, tenant = {}, options = {}) {
         productSku,
         promotionText: descriptionValue,
         custFeature1,
-        custFeature2
+        custFeature2,
+        ...(custFeature3 ? { custFeature3 } : {}),
+        ...(custFeature4 ? { custFeature4 } : {}),
+        ...(custFeature5 ? { custFeature5 } : {}),
+        ...(custFeature6 ? { custFeature6 } : {}),
+        ...(custFeature7 ? { custFeature7 } : {})
       }
     ]
   };

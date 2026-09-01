@@ -34,6 +34,11 @@ function normalizeArticuloInput(data = {}) {
     attrName: toNullableString(data.attrName),
     custFeature1: toNullableString(data.custFeature1),
     custFeature2: toNullableString(data.custFeature2),
+    custFeature3: toNullableString(data.custFeature3),
+    custFeature4: toNullableString(data.custFeature4),
+    custFeature5: toNullableString(data.custFeature5),
+    custFeature6: toNullableString(data.custFeature6),
+    custFeature7: toNullableString(data.custFeature7),
     syncStatus: toNullableString(data.syncStatus) || 'pendiente',
     zkongStoreId: toNullableString(data.zkongStoreId),
     priceTagBarCode: toNullableString(data.priceTagBarCode),
@@ -63,6 +68,11 @@ function normalizeArticuloPatchInput(data = {}) {
   if (Object.prototype.hasOwnProperty.call(data, 'attrName')) normalized.attrName = toNullableString(data.attrName);
   if (Object.prototype.hasOwnProperty.call(data, 'custFeature1')) normalized.custFeature1 = toNullableString(data.custFeature1);
   if (Object.prototype.hasOwnProperty.call(data, 'custFeature2')) normalized.custFeature2 = toNullableString(data.custFeature2);
+  if (Object.prototype.hasOwnProperty.call(data, 'custFeature3')) normalized.custFeature3 = toNullableString(data.custFeature3);
+  if (Object.prototype.hasOwnProperty.call(data, 'custFeature4')) normalized.custFeature4 = toNullableString(data.custFeature4);
+  if (Object.prototype.hasOwnProperty.call(data, 'custFeature5')) normalized.custFeature5 = toNullableString(data.custFeature5);
+  if (Object.prototype.hasOwnProperty.call(data, 'custFeature6')) normalized.custFeature6 = toNullableString(data.custFeature6);
+  if (Object.prototype.hasOwnProperty.call(data, 'custFeature7')) normalized.custFeature7 = toNullableString(data.custFeature7);
   if (Object.prototype.hasOwnProperty.call(data, 'syncStatus')) normalized.syncStatus = toNullableString(data.syncStatus);
   if (Object.prototype.hasOwnProperty.call(data, 'zkongStoreId')) normalized.zkongStoreId = toNullableString(data.zkongStoreId);
   if (Object.prototype.hasOwnProperty.call(data, 'priceTagBarCode')) normalized.priceTagBarCode = toNullableString(data.priceTagBarCode);
@@ -92,6 +102,11 @@ function mapArticulo(row) {
     attrName: row.attr_name ?? null,
     custFeature1: row.cust_feature1 ?? null,
     custFeature2: row.cust_feature2 ?? null,
+    custFeature3: row.cust_feature3 ?? null,
+    custFeature4: row.cust_feature4 ?? null,
+    custFeature5: row.cust_feature5 ?? null,
+    custFeature6: row.cust_feature6 ?? null,
+    custFeature7: row.cust_feature7 ?? null,
     syncStatus: row.sync_status ?? 'pendiente',
     zkongStoreId: row.zkong_store_id ?? null,
     priceTagBarCode: row.price_tag_bar_code ?? null,
@@ -178,6 +193,11 @@ function hasArticuloDifferences(existing = {}, normalized = {}, context = {}) {
     attrName: normalizeComparableText(normalized.attrName),
     custFeature1: normalizeComparableText(normalized.custFeature1),
     custFeature2: normalizeComparableText(normalized.custFeature2),
+    custFeature3: normalizeComparableText(normalized.custFeature3),
+    custFeature4: normalizeComparableText(normalized.custFeature4),
+    custFeature5: normalizeComparableText(normalized.custFeature5),
+    custFeature6: normalizeComparableText(normalized.custFeature6),
+    custFeature7: normalizeComparableText(normalized.custFeature7),
     zkongStoreId: normalizeComparableText(normalized.zkongStoreId || context.zkongStoreId),
     priceTagBarCode: normalizeComparableText(normalized.priceTagBarCode),
     zkongTemplateId: normalized.zkongTemplateId !== null && normalized.zkongTemplateId !== undefined && normalized.zkongTemplateId !== ''
@@ -201,6 +221,11 @@ function hasArticuloDifferences(existing = {}, normalized = {}, context = {}) {
     attrName: normalizeComparableText(existing.attrName),
     custFeature1: normalizeComparableText(existing.custFeature1),
     custFeature2: normalizeComparableText(existing.custFeature2),
+    custFeature3: normalizeComparableText(existing.custFeature3),
+    custFeature4: normalizeComparableText(existing.custFeature4),
+    custFeature5: normalizeComparableText(existing.custFeature5),
+    custFeature6: normalizeComparableText(existing.custFeature6),
+    custFeature7: normalizeComparableText(existing.custFeature7),
     zkongStoreId: normalizeComparableText(existing.zkongStoreId),
     priceTagBarCode: normalizeComparableText(existing.priceTagBarCode),
     zkongTemplateId: existing.zkongTemplateId !== null && existing.zkongTemplateId !== undefined && existing.zkongTemplateId !== ''
@@ -235,6 +260,11 @@ function buildItemFromZkong(item = {}, context = {}) {
     attrName: toNullableString(item.attrName),
     custFeature1: toNullableString(item.custFeature1 || context.empresaNombre),
     custFeature2: toNullableString(item.custFeature2 || context.tiendaNombre),
+    custFeature3: toNullableString(item.custFeature3),
+    custFeature4: toNullableString(item.custFeature4),
+    custFeature5: toNullableString(item.custFeature5),
+    custFeature6: toNullableString(item.custFeature6),
+    custFeature7: toNullableString(item.custFeature7),
     syncStatus: 'sincronizado',
     zkongStoreId: toNullableString(context.zkongStoreId),
     priceTagBarCode: toNullableString(item.priceTagBarCode || item.priceTagCode),
@@ -456,6 +486,11 @@ function normalizeImportRow(row = {}, empresaId) {
     attrName: readRowValue(row, ['attrName', 'attr_name']),
     custFeature1: readRowValue(row, ['custFeature1', 'cust_feature1']),
     custFeature2: readRowValue(row, ['custFeature2', 'cust_feature2']),
+    custFeature3: readRowValue(row, ['custFeature3', 'cust_feature3', 'extendedField1', 'extended_field1', 'extendedField3', 'extended_field3']),
+    custFeature4: readRowValue(row, ['custFeature4', 'cust_feature4', 'extendedField2', 'extended_field2', 'extendedField4', 'extended_field4']),
+    custFeature5: readRowValue(row, ['custFeature5', 'cust_feature5', 'extendedField3', 'extended_field3', 'extendedField5', 'extended_field5']),
+    custFeature6: readRowValue(row, ['custFeature6', 'cust_feature6', 'extendedField4', 'extended_field4', 'extendedField6', 'extended_field6']),
+    custFeature7: readRowValue(row, ['custFeature7', 'cust_feature7', 'extendedField5', 'extended_field5', 'extendedField7', 'extended_field7']),
     zkongStoreId: readRowValue(row, ['zkongStoreId', 'storeIdZkong', 'storeId', 'zkong_store_id']),
     priceTagBarCode: readRowValue(row, ['priceTagBarCode', 'eslBarcode', 'priceTagCode', 'price_tag_bar_code']),
     zkongTemplateId: readRowValue(row, ['zkongTemplateId', 'templateId', 'zkong_template_id']),

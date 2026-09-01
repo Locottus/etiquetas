@@ -4,7 +4,7 @@ const bcrypt = require('bcryptjs');
 
 const authRepository = require('../src/modules/auth/auth.repository');
 const authService = require('../src/modules/auth/auth.service');
-const { requireAdmin } = require('../src/middlewares/authorization.middleware');
+const { requireAdmin, requireTenantAccess } = require('../src/middlewares/authorization.middleware');
 const { resolveDatabaseConfig } = require('../src/config/database');
 
 test('requireAdmin rejects non-admin users', () => {
@@ -31,6 +31,28 @@ test('requireAdmin rejects non-admin users', () => {
   assert.equal(statusCode, 403);
   assert.equal(responseBody.error.code, 'AUTH_FORBIDDEN');
   assert.equal(nextCalled, false);
+});
+
+test('requireTenantAccess allows authenticated non-admin users', () => {
+  let nextCalled = false;
+
+  const req = { user: { empresa_id: 'tenant-123', es_administrador: false } };
+  const res = {
+    status() {
+      throw new Error('should not reject an authenticated tenant user');
+    },
+    json() {
+      throw new Error('should not reject an authenticated tenant user');
+    }
+  };
+  const next = () => {
+    nextCalled = true;
+  };
+
+  requireTenantAccess(req, res, next);
+
+  assert.equal(req.tenant, 'tenant-123');
+  assert.equal(nextCalled, true);
 });
 
 test('authenticateUser allows non-admin customers to login', async () => {
