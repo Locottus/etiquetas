@@ -35,22 +35,9 @@ import { StoreService, type StoreRecord } from '../core/services/store.service';
       @if (!empresaId()) {
         <div class="state">{{ locale.t('productsNoCompanyMessage') }}</div>
       } @else {
-        <div class="context-card">
-          <div class="form-row">
-            <label>
-              {{ locale.t('storesScopeLabel') }}
-              <select [ngModel]="selectedStoreId()" (ngModelChange)="selectedStoreId.set($event || null)">
-                <option [ngValue]="null">{{ locale.t('storesAllWithZkong') }}</option>
-                @for (store of companyStores(); track store.id) {
-                  <option [ngValue]="store.id">{{ store.nombre }} ({{ store.zkongStoreId || 'sin store id' }})</option>
-                }
-              </select>
-            </label>
-          </div>
-          @if (statusMessage()) {
-            <p class="status-msg">{{ statusMessage() }}</p>
-          }
-        </div>
+        @if (statusMessage()) {
+          <p class="status-msg">{{ statusMessage() }}</p>
+        }
 
         <div class="form-card">
           <form (ngSubmit)="save()">
@@ -406,6 +393,23 @@ export class ProductsPageComponent implements OnInit {
       this.stores.set(await this.storeService.list(empresaId));
     } catch {
       this.stores.set([]);
+    }
+
+    this.applyDefaultStoreFromLogin();
+  }
+
+  private applyDefaultStoreFromLogin(): void {
+    const loginZkongStoreId = this.auth.currentEmpresa()?.zkongStoreId;
+    if (!loginZkongStoreId) {
+      return;
+    }
+
+    const defaultStore = this.companyStores().find(
+      (store) => String(store.zkongStoreId ?? '') === String(loginZkongStoreId)
+    );
+
+    if (defaultStore) {
+      this.selectedStoreId.set(defaultStore.id);
     }
   }
 
