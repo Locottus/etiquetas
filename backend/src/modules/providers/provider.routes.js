@@ -71,6 +71,7 @@ const bindLabelSchema = z.object({
   labelId: z.string().uuid().nullable().optional(),
   storeId: z.string().nullable().optional(),
   productCode: z.string().nullable().optional(),
+  barCode: z.string().nullable().optional(),
   itemBarCode: z.string().nullable().optional(),
   priceTagCode: z.string().nullable().optional(),
   shelfNum: z.string().nullable().optional(),
@@ -529,7 +530,7 @@ providerRouter.post('/zkong/bind-label', authenticateJwt, requireAdmin, async (r
     }
 
     const directStoreId = String(parsed.data.storeId || '').trim();
-    const directItemBarCode = String(parsed.data.itemBarCode || parsed.data.productCode || '').trim();
+    const directItemBarCode = String(parsed.data.itemBarCode || parsed.data.barCode || parsed.data.productCode || '').trim();
     const directPriceTagCode = String(parsed.data.priceTagCode || '').trim();
     if (!label && (!directStoreId || !directItemBarCode || !directPriceTagCode)) {
       return res.status(400).json({
@@ -550,6 +551,7 @@ providerRouter.post('/zkong/bind-label', authenticateJwt, requireAdmin, async (r
         {
           storeId: parsed.data.storeId,
           productCode: parsed.data.productCode,
+          barCode: parsed.data.barCode,
           itemBarCode: parsed.data.itemBarCode,
           priceTagCode: parsed.data.priceTagCode,
           shelfNum: parsed.data.shelfNum,
@@ -579,7 +581,7 @@ providerRouter.post('/zkong/bind-label', authenticateJwt, requireAdmin, async (r
         operation: 'bind_label',
         status: 'success',
         priceTagCode: bindResult?.priceTagCode || label.priceTagBarCode || null,
-        itemBarCode: bindResult?.itemBarCode || label.productCode || label.productSku || label.barCode || null,
+        itemBarCode: bindResult?.itemBarCode || label.barCode || label.productSku || label.productCode || null,
         productCodes: [label.productCode].filter(Boolean),
         providerCode: bindResult?.response?.code ?? null,
         providerMessage: bindResult?.response?.message ?? null,

@@ -65,21 +65,21 @@ function toIntegerOrNull(value) {
 
 function resolveZkongTenant(providerPayload = {}, credentials = {}) {
   const currentUser = providerPayload?.data?.currentUser || providerPayload?.currentUser || null;
-  const loginAgencyId = asStringOrNull(currentUser?.agencyId ?? providerPayload?.data?.agencyId ?? providerPayload?.agencyId);
-  const loginMerchantId = asStringOrNull(currentUser?.merchantId ?? providerPayload?.data?.merchantId ?? providerPayload?.merchantId);
+  const loginAgencyId = toNumericStringOrNull(currentUser?.agencyId ?? providerPayload?.data?.agencyId ?? providerPayload?.agencyId);
+  const loginMerchantId = toNumericStringOrNull(currentUser?.merchantId ?? providerPayload?.data?.merchantId ?? providerPayload?.merchantId);
 
-  const configuredAgencyId = asStringOrNull(credentials.agencyId ?? process.env.ZKONG_AGENCY_ID);
-  const configuredMerchantId = asStringOrNull(credentials.merchantId ?? process.env.ZKONG_MERCHANT_ID);
+  const configuredAgencyId = toNumericStringOrNull(credentials.agencyId ?? process.env.ZKONG_AGENCY_ID);
+  const configuredMerchantId = toNumericStringOrNull(credentials.merchantId ?? process.env.ZKONG_MERCHANT_ID);
 
   return {
-    agencyId: loginAgencyId || configuredAgencyId || 'default',
-    merchantId: loginMerchantId || configuredMerchantId || 'default',
+    agencyId: loginAgencyId || configuredAgencyId || null,
+    merchantId: loginMerchantId || configuredMerchantId || null,
     loginAgencyId,
     loginMerchantId,
     configuredAgencyId,
     configuredMerchantId,
-    agencyIdSource: loginAgencyId ? 'login' : configuredAgencyId ? 'configured' : 'default',
-    merchantIdSource: loginMerchantId ? 'login' : configuredMerchantId ? 'configured' : 'default'
+    agencyIdSource: loginAgencyId ? 'login' : configuredAgencyId ? 'configured' : 'none',
+    merchantIdSource: loginMerchantId ? 'login' : configuredMerchantId ? 'configured' : 'none'
   };
 }
 
@@ -432,7 +432,7 @@ function buildOptionalBindingPayload(label = {}, defaultStoreId = null, options 
   const priceTagCode = asStringOrNull(
     label?.priceTagBarCode || null
   );
-  const itemBarCode = asStringOrNull(label?.productCode || label?.productSku || label?.barCode || null);
+  const itemBarCode = asStringOrNull(label?.barCode || label?.productSku || label?.productCode || null);
   const storeIdValue = label?.zkongStoreId || defaultStoreId;
   const numericStoreId = toNumericStringOrNull(storeIdValue);
   const normalizedApMac = normalizeApMac(options?.apMac || label?.apMac || null);
@@ -593,11 +593,13 @@ function buildZkongSyncPayload(label = {}, tenant = {}, options = {}) {
   const tiendaNombre = label?.tiendaNombre || label?.custFeature2 || 'general';
   const explicitStoreId = options.storeId || null;
   const numericStoreId = toNumericStringOrNull(explicitStoreId) || toNumericStringOrNull(label?.zkongStoreId);
+  const numericMerchantId = toNumericStringOrNull(tenant.merchantId || process.env.ZKONG_MERCHANT_ID);
+  const numericAgencyId = toNumericStringOrNull(tenant.agencyId || process.env.ZKONG_AGENCY_ID);
   const priceValue = label?.price ?? label?.originalPrice ?? '0';
   const descriptionValue = label?.promotionText ?? label?.itemTitle ?? 'Etiqueta ESL';
   const itemBarcode = asStringOrNull(label?.barCode || label?.productSku || label?.productCode || '') || '';
-  const productCode = asStringOrNull(label?.productCode || label?.productSku || '') || '';
-  const productSku = asStringOrNull(label?.productSku || label?.barCode || label?.productCode || '') || '';
+  const productCode = asStringOrNull(label?.productCode || label?.barCode || label?.productSku || '') || '';
+  const productSku = asStringOrNull(label?.productSku || label?.barCode || label?.productCode || productCode || '') || '';
   const itemTitle = asStringOrNull(label?.itemTitle || label?.productCode || 'Etiqueta ESL') || 'Etiqueta ESL';
   const attrCategory = asStringOrNull(label?.attrCategory || 'default') || 'default';
   const attrName = asStringOrNull(label?.attrName || 'default') || 'default';
@@ -613,9 +615,20 @@ function buildZkongSyncPayload(label = {}, tenant = {}, options = {}) {
     throw new Error('ZKONG storeId must be numeric. Configure label.zkongStoreId or credentials.storeId.');
   }
 
-  return {
-    agencyId: tenant.agencyId || process.env.ZKONG_AGENCY_ID || 'default',
-    merchantId: tenant.merchantId || process.env.ZKONG_MERCHANT_ID || 'default',
+  if (!numericMerchantId) {
+    throw new Error('ZKONG merchantId must be numeric. Verify the login account or configure merchantId.');
+  }
+
+  if (!itemBarcode) {
+    throw new Error('ZKONG barCode is required. Set barCode, productSku or productCode before sync.');
+  }
+
+  if (!productCode) {
+    throw new Error('ZKONG productCode is required. Set productCode or barCode before sync.');
+  }
+
+  const payload = {
+    merchantId: Number(numericMerchantId),
     storeId: Number(numericStoreId),
     unitName: Number(label?.unitName ?? 1),
     itemList: [
@@ -639,6 +652,12 @@ function buildZkongSyncPayload(label = {}, tenant = {}, options = {}) {
       }
     ]
   };
+
+  if (numericAgencyId) {
+    payload.agencyId = Number(numericAgencyId);
+  }
+
+  return payload;
 }
 
 async function authenticateZkongProvider(credentials = {}) {
@@ -1031,7 +1050,7 @@ async function bindZkongItemPriceTag(credentials = {}, payload = {}, options = {
     throw new Error('priceTagCode is required for ZKONG single bind');
   }
 
-  const itemBarCode = asStringOrNull(payload?.itemBarCode || payload?.productCode || null);
+  const itemBarCode = asStringOrNull(payload?.itemBarCode || payload?.barCode || payload?.productCode || null);
   if (!itemBarCode) {
     throw new Error('itemBarCode is required for ZKONG single bind');
   }
@@ -1071,10 +1090,11 @@ async function bindZkongLabel(credentials = {}, label = {}, payload = {}, option
 
   const itemBarCode = asStringOrNull(
     payload?.itemBarCode
-    || payload?.productCode
-    || label?.productCode
-    || label?.productSku
+    || payload?.barCode
     || label?.barCode
+    || label?.productSku
+    || label?.productCode
+    || payload?.productCode
     || null
   );
 

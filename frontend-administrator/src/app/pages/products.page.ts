@@ -411,6 +411,21 @@ export class ProductsPageComponent implements OnInit {
     return normalized.length > 0 ? normalized : null;
   }
 
+  private resolveSelectedZkongStoreId(): string | null {
+    const selectedStoreId = this.selectedStoreId();
+    if (!selectedStoreId) {
+      return null;
+    }
+
+    const selectedStore = this.companyStores().find((store) => store.id === selectedStoreId);
+    if (!selectedStore || selectedStore.zkongStoreId === null || selectedStore.zkongStoreId === undefined) {
+      return null;
+    }
+
+    const normalized = String(selectedStore.zkongStoreId).trim();
+    return normalized.length > 0 ? normalized : null;
+  }
+
   private async loadArticles(empresaId: string): Promise<void> {
     this.loading.set(true);
     try {
@@ -475,17 +490,23 @@ export class ProductsPageComponent implements OnInit {
 
     this.saving.set(true);
     try {
+      const productCode = this.form.productCode.trim();
+      const productSku = this.toNullable(this.form.productSku);
+      const barCode = this.toNullable(this.form.barCode) || productSku || productCode;
+      const zkongStoreId = this.resolveSelectedZkongStoreId();
+
       const payload = {
         empresaId,
-        productCode: this.form.productCode.trim(),
-        productSku: this.toNullable(this.form.productSku),
+        productCode,
+        productSku,
         itemTitle: this.toNullable(this.form.itemTitle),
         promotionText: this.toNullable(this.form.promotionText),
-        barCode: this.toNullable(this.form.barCode),
+        barCode,
         originalPrice: this.toNullable(this.form.originalPrice),
         price: this.toNullable(this.form.price),
         attrCategory: this.toNullable(this.form.attrCategory),
         attrName: this.toNullable(this.form.attrName),
+        zkongStoreId,
         priceTagBarCode: this.toNullable(this.form.priceTagBarCode),
         custFeature3: this.toNullable(this.form.custFeature3),
         custFeature4: this.toNullable(this.form.custFeature4),

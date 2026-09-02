@@ -1261,7 +1261,7 @@ export class LabelsPageComponent implements OnInit {
 
     this.bindingDraft = {
       storeId: selected.zkongStoreId || '',
-      itemBarCode: selected.productCode || selected.productSku || selected.barCode || '',
+      itemBarCode: selected.barCode || selected.productSku || selected.productCode || '',
       priceTagCode: selected.priceTagBarCode || '',
       shelfNum: '',
       apMac: selected.accessPointMac || ''
@@ -1272,7 +1272,7 @@ export class LabelsPageComponent implements OnInit {
     const selected = this.getSelectedBindingLabel();
 
     const storeId = this.bindingDraft.storeId.trim() || (selected?.zkongStoreId || '').trim();
-    const itemBarCode = this.bindingDraft.itemBarCode.trim() || (selected?.productCode || selected?.productSku || selected?.barCode || '').trim();
+    const itemBarCode = this.bindingDraft.itemBarCode.trim() || (selected?.barCode || selected?.productSku || selected?.productCode || '').trim();
     const priceTagCode = this.bindingDraft.priceTagCode.trim() || (selected?.priceTagBarCode || '').trim();
 
     return Boolean(storeId && itemBarCode && priceTagCode);
@@ -1290,7 +1290,7 @@ export class LabelsPageComponent implements OnInit {
   protected async runBindForSelectedLabel(): Promise<void> {
     const selected = this.getSelectedBindingLabel();
     const resolvedStoreId = this.bindingDraft.storeId.trim() || (selected?.zkongStoreId || '').trim();
-    const resolvedProductId = this.bindingDraft.itemBarCode.trim() || (selected?.productCode || selected?.productSku || selected?.barCode || '').trim();
+    const resolvedProductId = this.bindingDraft.itemBarCode.trim() || (selected?.barCode || selected?.productSku || selected?.productCode || '').trim();
     const resolvedPriceTagCode = this.bindingDraft.priceTagCode.trim() || (selected?.priceTagBarCode || '').trim();
 
     if (!resolvedStoreId || !resolvedProductId || !resolvedPriceTagCode) {
