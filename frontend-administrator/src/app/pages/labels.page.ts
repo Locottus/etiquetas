@@ -56,14 +56,14 @@ import { TemplateService, type TemplateBindingRecord } from '../core/services/te
       <div class="context-card">
         <label>
           {{ locale.t('labelsCompanyRequiredLabel') }}
-          <select [ngModel]="selectedCompanyId()" (ngModelChange)="onCompanyContextChange($event)">
+          <select [ngModel]="selectedCompanyId()" (ngModelChange)="onCompanyContextChange($event)" [disabled]="loading()">
             <option [ngValue]="null">{{ locale.t('selectCompanyPlaceholder') }}</option>
             @for (company of companies(); track company.id) {
               <option [ngValue]="company.id">{{ company.nombre }}</option>
             }
           </select>
         </label>
-        <p class="helper">{{ locale.t('labelsContextHelper') }}</p>
+        <p class="helper">{{ loading() ? locale.t('loading') : locale.t('labelsContextHelper') }}</p>
       </div>
 
       @if (!selectedCompanyId()) {
@@ -595,7 +595,7 @@ import { TemplateService, type TemplateBindingRecord } from '../core/services/te
                         <div class="row-actions">
                           <button type="button" class="secondary small" [disabled]="!isLocalLabel(label)" (click)="editLabel(label)">{{ locale.t('formEdit') }}</button>
                           <button type="button" class="secondary small" [disabled]="!isLocalLabel(label)" (click)="prepareBindingFromRow(label)">{{ locale.t('labelsPrepareBind') }}</button>
-                          <button type="button" class="secondary small" (click)="syncLabel(label)">{{ locale.t('labelsSyncRowButton') }}</button>
+                          <button type="button" class="secondary small" [disabled]="syncStatuses()[label.id] === locale.t('labelsSyncingRow')" (click)="syncLabel(label)">{{ syncStatuses()[label.id] === locale.t('labelsSyncingRow') ? locale.t('labelsSyncingRow') : locale.t('labelsSyncRowButton') }}</button>
                           <button type="button" class="secondary small" (click)="diagnoseLabel(label)">{{ locale.t('labelsDiagnoseButton') }}</button>
                           <button type="button" class="danger small" [disabled]="!isLocalLabel(label) || deletingId() === label.id" (click)="deleteLabel(label)">
                             {{ deletingId() === label.id ? locale.t('labelsDeletingButton') : locale.t('companiesDeactivateButton') }}
@@ -928,7 +928,12 @@ export class LabelsPageComponent implements OnInit {
       return;
     }
 
-    await Promise.all([this.loadStores(normalized), this.loadLabels(normalized), this.loadArticles(normalized)]);
+    this.loading.set(true);
+    try {
+      await Promise.all([this.loadStores(normalized), this.loadLabels(normalized), this.loadArticles(normalized)]);
+    } finally {
+      this.loading.set(false);
+    }
 
     if (!this.form.tiendaId && this.destinationStores().length === 1) {
       this.onDestinationStoreChange(this.destinationStores()[0].id);

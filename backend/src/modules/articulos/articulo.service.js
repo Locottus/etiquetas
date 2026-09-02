@@ -536,6 +536,7 @@ async function importArticulosFromRows(options = {}) {
   }
 
   const importedItems = [];
+  const details = [];
   const onProgress = typeof options?.onProgress === 'function' ? options.onProgress : null;
   const collectItems = options?.collectItems !== false;
   let imported = 0;
@@ -548,13 +549,14 @@ async function importArticulosFromRows(options = {}) {
       return;
     }
 
-    onProgress({ processed: imported + skipped + failed, imported, synced, failed, skipped });
+    onProgress({ processed: imported + skipped + failed, imported, synced, failed, skipped, details });
   };
 
   for (const row of rows) {
     const normalized = normalizeImportRow(row, empresaId);
     if (!normalized) {
       skipped += 1;
+      details.push({ productCode: null, operation: 'skipped', status: 'skipped', code: 'PRODUCT_CODE_MISSING', message: 'Row was skipped because Product Code is missing.' });
       reportProgress();
       continue;
     }
@@ -562,11 +564,13 @@ async function importArticulosFromRows(options = {}) {
     let saved = await upsertArticuloByEmpresaAndProductCode(normalized);
     if (!saved) {
       failed += 1;
+      details.push({ productCode: normalized.productCode, operation: 'upsert', status: 'error', code: 'ARTICLE_SAVE_FAILED', message: 'Unable to save the item locally.' });
       reportProgress();
       continue;
     }
 
     let mapped = mapArticulo(saved);
+    let detail = { productCode: mapped.productCode, operation: 'upsert', status: 'success', code: null, message: 'Saved locally.' };
 
     if (syncToZkong && syncFn) {
       try {
@@ -577,17 +581,26 @@ async function importArticulosFromRows(options = {}) {
         });
         mapped = saved ? mapArticulo(saved) : mapped;
         synced += 1;
-      } catch {
+        detail = { productCode: mapped.productCode, operation: 'synced', status: 'success', code: null, message: 'Synced to ZKONG.' };
+      } catch (error) {
         saved = await updateArticuloRecord(mapped.id, {
           syncStatus: 'error',
           fechaSincronizacion: null
         });
         mapped = saved ? mapArticulo(saved) : mapped;
         failed += 1;
+        detail = {
+          productCode: mapped.productCode,
+          operation: 'synced',
+          status: 'error',
+          code: error?.details?.providerCode ?? error?.code ?? 'ARTICLE_SYNC_FAILED',
+          message: error?.details?.providerMessage || error?.message || 'ZKONG sync failed.'
+        };
       }
     }
 
     imported += 1;
+    details.push(detail);
     if (collectItems) {
       importedItems.push(mapped);
     }
@@ -602,6 +615,7 @@ async function importArticulosFromRows(options = {}) {
     synced,
     failed,
     skipped,
+    details,
     items: importedItems
   };
 }

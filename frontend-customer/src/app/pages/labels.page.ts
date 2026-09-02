@@ -154,6 +154,18 @@ import { StoreService, type StoreRecord } from '../core/services/store.service';
               @if (importProgress(); as job) {
                 <p class="helper">{{ locale.t('labelsImportProgress', { processed: job.processed, total: job.totalRows, failed: job.failed }) }}</p>
               }
+              @if (importDetails().length > 0) {
+                <div class="table-scroll import-details">
+                  <table class="preview-table">
+                    <thead><tr><th>Product Code</th><th>Operation</th><th>Status</th><th>Code</th><th>Message</th></tr></thead>
+                    <tbody>
+                      @for (detail of importDetails(); track $index) {
+                        <tr><td>{{ detail.productCode || '-' }}</td><td>{{ detail.operation }}</td><td>{{ detail.status }}</td><td>{{ detail.code || '-' }}</td><td>{{ detail.message }}</td></tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              }
               <div class="table-scroll">
                 <table class="preview-table">
                   <thead>
@@ -288,7 +300,9 @@ import { StoreService, type StoreRecord } from '../core/services/store.service';
                       <td>
                         <div class="row-actions">
                           <button type="button" class="secondary small" (click)="editLabel(label)">{{ locale.t('formEdit') }}</button>
-                          <button type="button" class="secondary small" (click)="syncLabel(label)">{{ locale.t('labelsSyncRowButton') }}</button>
+                          <button type="button" class="secondary small" [disabled]="syncingLabelId() === label.id" (click)="syncLabel(label)">
+                            {{ syncingLabelId() === label.id ? locale.t('labelsSyncingLocal') : locale.t('labelsSyncRowButton') }}
+                          </button>
                           <button type="button" class="secondary small" (click)="prepareBindingFromRow(label)">{{ locale.t('labelsPrepareBind') }}</button>
                           <button type="button" class="danger small" [disabled]="deletingId() === label.id" (click)="deleteLabel(label)">
                             {{ deletingId() === label.id ? locale.t('labelsDeletingButton') : locale.t('actionDeactivate') }}
@@ -368,6 +382,7 @@ export class LabelsPageComponent implements OnInit {
   protected readonly saving = signal(false);
   protected readonly deletingId = signal<string | null>(null);
   protected readonly syncingLocalFromZkong = signal(false);
+  protected readonly syncingLabelId = signal<string | null>(null);
   protected readonly statusMessage = signal('');
   protected readonly syncDetails = signal<Record<string, string>>({});
   protected readonly filterText = signal('');
@@ -383,6 +398,7 @@ export class LabelsPageComponent implements OnInit {
   protected readonly importPreview = signal<ImportPreviewRow[]>([]);
   protected readonly importErrors = signal<string[]>([]);
   protected readonly importProgress = signal<ImportJob | null>(null);
+  protected readonly importDetails = signal<ImportJob['details']>([]);
 
   protected readonly editingLabelId = signal<string | null>(null);
   protected readonly bindingLabelId = signal<string | null>(null);
@@ -561,17 +577,19 @@ export class LabelsPageComponent implements OnInit {
         priceTagBarCode: this.toNullable(this.form.priceTagBarCode)
       };
 
-      if (this.editingLabelId()) {
-        await this.labelsService.update(this.editingLabelId() as string, payload);
-      } else {
-        await this.labelsService.create(payload);
-      }
+      const result = this.editingLabelId()
+        ? await this.labelsService.update(this.editingLabelId() as string, payload)
+        : await this.labelsService.create(payload);
 
       await this.loadLabels(empresaId);
       this.resetForm();
-      this.statusMessage.set(this.locale.t('labelsSavedOk'));
-    } catch {
-      this.statusMessage.set(this.locale.t('labelsSaveFailed'));
+      this.statusMessage.set(
+        result.sync?.success === false
+          ? `Etiqueta guardada localmente. ZKONG: ${result.sync.message || 'Sincronizacion pendiente.'}`
+          : this.locale.t('labelsSavedOk')
+      );
+    } catch (error) {
+      this.statusMessage.set(this.describeImportError(error) || this.locale.t('labelsSaveFailed'));
     } finally {
       this.saving.set(false);
     }
@@ -601,8 +619,14 @@ export class LabelsPageComponent implements OnInit {
   }
 
   protected async syncLabel(label: LabelRecord): Promise<void> {
-    const result = await this.labelsService.syncToZkong(label);
-    this.syncDetails.update((current) => ({ ...current, [label.id]: result.message || (result.success ? this.locale.t('labelsStatusSynced') : this.locale.t('labelsStatusError')) }));
+    this.syncingLabelId.set(label.id);
+    this.syncDetails.update((current) => ({ ...current, [label.id]: this.locale.t('labelsSyncingLocal') }));
+    try {
+      const result = await this.labelsService.syncToZkong(label);
+      this.syncDetails.update((current) => ({ ...current, [label.id]: result.message || (result.success ? this.locale.t('labelsStatusSynced') : this.locale.t('labelsStatusError')) }));
+    } finally {
+      this.syncingLabelId.set(null);
+    }
   }
 
   protected prepareBindingFromRow(label: LabelRecord): void {
@@ -736,8 +760,8 @@ export class LabelsPageComponent implements OnInit {
         })
       );
       await this.loadLabels(empresaId);
-    } catch {
-      this.statusMessage.set(this.locale.t('labelsLocalSyncFailed'));
+    } catch (error) {
+      this.statusMessage.set(this.describeImportError(error) || this.locale.t('labelsLocalSyncFailed'));
     } finally {
       this.syncingLocalFromZkong.set(false);
     }
@@ -836,9 +860,12 @@ export class LabelsPageComponent implements OnInit {
       const finished = await this.pollImportJob(job);
 
       if (finished.status === 'failed') {
+        this.importDetails.set(finished.details || []);
         this.importErrors.set([finished.error?.message || 'La importacion fallo.']);
         return;
       }
+
+      this.importDetails.set(finished.details || []);
 
       this.statusMessage.set(
         this.locale.t('labelsImportSummaryResult', {
@@ -884,6 +911,7 @@ export class LabelsPageComponent implements OnInit {
 
   private async prepareImportDraft(file: File): Promise<void> {
     this.importErrors.set([]);
+    this.importDetails.set([]);
     const empresaId = this.empresaId();
 
     if (!empresaId) {

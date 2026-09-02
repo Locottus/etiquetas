@@ -202,7 +202,9 @@ async function executeZkongRequest(url, token, language, body, fetcher = null, m
   });
 
   if (!response.ok) {
-    throw new Error(`ZKONG request failed: ${response.status}`);
+    const error = new Error(`ZKONG request failed: ${response.status}`);
+    error.status = response.status;
+    throw error;
   }
 
   return response.json ? await response.json() : { success: true, code: 10000 };
@@ -456,7 +458,32 @@ function buildOptionalBindingPayload(label = {}, defaultStoreId = null, options 
   };
 }
 
+function isZkongAuthenticationError(error) {
+  if (error?.status === 401 || error?.status === 403) {
+    return true;
+  }
+
+  const details = error?.details || {};
+  const message = `${error?.message || ''} ${details.providerMessage || ''} ${details.providerOriginalMessage || ''}`.toLowerCase();
+  return /token.*(expired|invalid|expire)|expired.*token|invalid.*token|unauthorized|not logged in/.test(message);
+}
+
 async function syncLabelToZkong(label = {}, credentials = {}, fetcher = null, authFn = null, options = {}) {
+  try {
+    return await syncLabelToZkongOnce(label, credentials, fetcher, authFn, options);
+  } catch (error) {
+    if (options?.reauthAttempted || !isZkongAuthenticationError(error)) {
+      throw error;
+    }
+
+    return syncLabelToZkongOnce(label, credentials, fetcher, authFn, {
+      ...options,
+      reauthAttempted: true
+    });
+  }
+}
+
+async function syncLabelToZkongOnce(label = {}, credentials = {}, fetcher = null, authFn = null, options = {}) {
   const provider = authFn ? await authFn(credentials) : await authenticateZkongProvider(credentials);
   const token = provider?.data?.token || provider?.token || null;
 
@@ -1118,7 +1145,22 @@ async function bindZkongLabel(credentials = {}, label = {}, payload = {}, option
     ...(apMac ? { apMac } : {})
   };
 
-  const response = await bindZkongItemPriceTag(credentials, bindPayload, options, fetcher, authFn);
+  let response;
+  try {
+    response = await bindZkongItemPriceTag(credentials, bindPayload, options, fetcher, authFn);
+  } catch (error) {
+    if (!isAlreadyBoundError(error)) {
+      throw error;
+    }
+
+    response = {
+      success: true,
+      code: error?.details?.providerCode ?? 13026,
+      message: error?.details?.providerMessage || 'The bond between the product and the ESL already exists.',
+      originalMessage: error?.details?.providerOriginalMessage ?? null,
+      alreadyBound: true
+    };
+  }
 
   return {
     storeId,

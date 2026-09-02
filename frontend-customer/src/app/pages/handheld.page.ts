@@ -6,7 +6,6 @@ import { BarcodeScannerService } from '../core/services/barcode-scanner.service'
 import { AuthService } from '../core/services/auth.service';
 import { BindLabelPayload, LabelRecord, LabelsService, UnbindLabelPayload } from '../core/services/labels.service';
 import { LocalizationService } from '../core/services/localization.service';
-import { ZkongCredentialsService } from '../core/services/zkong-credentials.service';
 import { HandheldCapture, HandheldCaptureTarget, normalizeCode } from '../core/models/handheld-capture.model';
 
 type HandheldState =
@@ -298,7 +297,6 @@ export class HandheldPageComponent {
   private readonly articleService = inject(ArticleService);
   private readonly auth = inject(AuthService);
   private readonly labels = inject(LabelsService);
-  private readonly zkong = inject(ZkongCredentialsService);
 
   protected readonly capture = signal<HandheldCapture>({ producto: null, etiqueta: null });
   protected readonly scanTarget = signal<HandheldCaptureTarget | null>(null);
@@ -440,13 +438,6 @@ export class HandheldPageComponent {
       return;
     }
 
-    await this.zkong.hydrateFromProviderSettings();
-
-    if (!this.zkong.isConfigured()) {
-      this.feedback.set(`${this.locale.t('zkongNotConfigured')}. ${this.locale.t('zkongGoToSettings')}.`);
-      return;
-    }
-
     const currentCapture = this.capture();
     const scannedProductCode = currentCapture.producto;
     const scannedLabelCode = currentCapture.etiqueta;
@@ -513,7 +504,7 @@ export class HandheldPageComponent {
       const selectedLabel = this.findLabelForArticle(labels, selectedArticle, scannedProductCode);
 
       const itemBarCode = selectedArticle.productCode || selectedArticle.productSku || selectedArticle.barCode || scannedProductCode;
-      const storeId = selectedLabel?.zkongStoreId || selectedArticle.zkongStoreId || this.auth.currentEmpresa()?.zkongStoreId || this.zkong.credentials().storeId || null;
+      const storeId = selectedLabel?.zkongStoreId || selectedArticle.zkongStoreId || this.auth.currentEmpresa()?.zkongStoreId || null;
       this.diagnostics.update((current) =>
         current
           ? {
@@ -623,13 +614,6 @@ export class HandheldPageComponent {
       message: 'Pendiente de resolver etiqueta local para desvinculacion.'
     });
 
-    await this.zkong.hydrateFromProviderSettings();
-
-    if (!this.zkong.isConfigured()) {
-      this.feedback.set(`${this.locale.t('zkongNotConfigured')}. ${this.locale.t('zkongGoToSettings')}.`);
-      return;
-    }
-
     this.syncing.set(true);
     this.feedback.set(`Buscando etiqueta ${scannedLabelCode} para desvincular...`);
 
@@ -651,7 +635,7 @@ export class HandheldPageComponent {
         }
       }
 
-      const storeId = selectedLabel?.zkongStoreId || this.auth.currentEmpresa()?.zkongStoreId || this.zkong.credentials().storeId || null;
+      const storeId = selectedLabel?.zkongStoreId || this.auth.currentEmpresa()?.zkongStoreId || null;
       this.diagnostics.update((current) =>
         current
           ? {

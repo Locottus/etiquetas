@@ -2,7 +2,7 @@ const express = require('express');
 const { z } = require('zod');
 
 const { authenticateJwt } = require('../../middlewares/auth.middleware');
-const { requireTenantAccess } = require('../../middlewares/authorization.middleware');
+const { requireTenantAccess, requireTenantOwnership } = require('../../middlewares/authorization.middleware');
 const {
   receiveSpreadsheetFile,
   parseBooleanFlag,
@@ -135,9 +135,12 @@ async function resolveZkongCredentials(overrides = {}) {
   return merged;
 }
 
-articuloRouter.get('/', authenticateJwt, async (req, res, next) => {
+articuloRouter.get('/', authenticateJwt, requireTenantAccess, async (req, res, next) => {
   try {
     const empresaId = typeof req.query.empresaId === 'string' ? req.query.empresaId : null;
+    if (!requireTenantOwnership(req, res, empresaId)) {
+      return;
+    }
     const data = await listArticulos(empresaId);
     return res.json({ success: true, data, requestId: req.requestId });
   } catch (error) {
@@ -145,7 +148,7 @@ articuloRouter.get('/', authenticateJwt, async (req, res, next) => {
   }
 });
 
-articuloRouter.get('/zkong/live', authenticateJwt, async (req, res) => {
+articuloRouter.get('/zkong/live', authenticateJwt, requireTenantAccess, async (req, res) => {
   try {
     const empresaId = typeof req.query.empresaId === 'string' ? req.query.empresaId : null;
     const tiendaId = typeof req.query.tiendaId === 'string' ? req.query.tiendaId : null;
@@ -158,6 +161,10 @@ articuloRouter.get('/zkong/live', authenticateJwt, async (req, res) => {
         error: { code: 'VALIDATION_ERROR', message: 'empresaId is required' },
         requestId: req.requestId
       });
+    }
+
+    if (!requireTenantOwnership(req, res, empresaId)) {
+      return;
     }
 
     const credentials = await resolveZkongCredentials({});
@@ -195,6 +202,10 @@ articuloRouter.post('/zkong/sync-local', authenticateJwt, requireTenantAccess, a
   }
 
   try {
+    if (!requireTenantOwnership(req, res, parsed.data.empresaId)) {
+      return;
+    }
+
     const credentials = await resolveZkongCredentials(parsed.data.credentials || {});
     const result = await syncArticulosFromZkongToLocal({
       empresaId: parsed.data.empresaId,
@@ -230,6 +241,10 @@ articuloRouter.post('/import', authenticateJwt, requireTenantAccess, async (req,
   }
 
   try {
+    if (!requireTenantOwnership(req, res, parsed.data.empresaId)) {
+      return;
+    }
+
     const shouldSync = parsed.data.syncToZkong !== false;
     const credentials = shouldSync
       ? await resolveZkongCredentials(parsed.data.credentials || {})
@@ -280,6 +295,9 @@ articuloRouter.post('/import-file', authenticateJwt, requireTenantAccess, receiv
         error: { code: 'VALIDATION_ERROR', message: 'empresaId is required and must be a UUID.' },
         requestId: req.requestId
       });
+    }
+    if (!requireTenantOwnership(req, res, empresaId)) {
+      return;
     }
 
     const empresa = await getEmpresa(empresaId);
@@ -420,11 +438,14 @@ articuloRouter.get('/import-jobs/:jobId', authenticateJwt, requireTenantAccess, 
       requestId: req.requestId
     });
   }
+  if (!requireTenantOwnership(req, res, job.empresaId)) {
+    return;
+  }
 
   return res.json({ success: true, data: serializeImportJob(job), requestId: req.requestId });
 });
 
-articuloRouter.get('/:id', authenticateJwt, async (req, res, next) => {
+articuloRouter.get('/:id', authenticateJwt, requireTenantAccess, async (req, res, next) => {
   try {
     const data = await getArticulo(req.params.id);
     if (!data) {
@@ -433,6 +454,10 @@ articuloRouter.get('/:id', authenticateJwt, async (req, res, next) => {
         error: { code: 'ARTICLE_NOT_FOUND', message: 'Article not found' },
         requestId: req.requestId
       });
+    }
+
+    if (!requireTenantOwnership(req, res, data.empresaId)) {
+      return;
     }
 
     return res.json({ success: true, data, requestId: req.requestId });
@@ -449,6 +474,10 @@ articuloRouter.post('/', authenticateJwt, requireTenantAccess, async (req, res, 
       error: { code: 'VALIDATION_ERROR', message: parsed.error.message },
       requestId: req.requestId
     });
+  }
+
+  if (!requireTenantOwnership(req, res, parsed.data.empresaId)) {
+    return;
   }
 
   try {
@@ -516,6 +545,17 @@ articuloRouter.patch('/:id', authenticateJwt, requireTenantAccess, async (req, r
   }
 
   try {
+    const existing = await getArticulo(req.params.id);
+    if (!existing) {
+      return res.status(404).json({ success: false, error: { code: 'ARTICLE_NOT_FOUND', message: 'Article not found' }, requestId: req.requestId });
+    }
+    if (!requireTenantOwnership(req, res, existing.empresaId)) {
+      return;
+    }
+    if (parsed.data.empresaId && !requireTenantOwnership(req, res, parsed.data.empresaId)) {
+      return;
+    }
+
     const updated = await updateArticulo(req.params.id, parsed.data);
     if (!updated) {
       return res.status(404).json({
@@ -578,6 +618,14 @@ articuloRouter.patch('/:id', authenticateJwt, requireTenantAccess, async (req, r
 
 articuloRouter.delete('/:id', authenticateJwt, requireTenantAccess, async (req, res, next) => {
   try {
+    const existing = await getArticulo(req.params.id);
+    if (!existing) {
+      return res.status(404).json({ success: false, error: { code: 'ARTICLE_NOT_FOUND', message: 'Article not found' }, requestId: req.requestId });
+    }
+    if (!requireTenantOwnership(req, res, existing.empresaId)) {
+      return;
+    }
+
     const deleted = await deactivateArticulo(req.params.id);
     if (!deleted) {
       return res.status(404).json({

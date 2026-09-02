@@ -24,7 +24,7 @@ import { LocalizationService } from '../core/services/localization.service';
         <div class="form-row">
           <label>
             {{ locale.t('formCompany') }}
-            <select [ngModel]="selectedEmpresaId()" (ngModelChange)="onEmpresaChange($event)">
+            <select [ngModel]="selectedEmpresaId()" (ngModelChange)="onEmpresaChange($event)" [disabled]="loadingAps()">
               <option [ngValue]="null">{{ locale.t('selectCompanyPlaceholder') }}</option>
               @for (company of companies(); track company.id) {
                 <option [ngValue]="company.id">{{ company.nombre }}</option>
@@ -34,7 +34,7 @@ import { LocalizationService } from '../core/services/localization.service';
 
           <label>
             {{ locale.t('fieldStore') }}
-            <select [ngModel]="selectedTiendaId()" (ngModelChange)="onTiendaChange($event)" [disabled]="!selectedEmpresaId()">
+            <select [ngModel]="selectedTiendaId()" (ngModelChange)="onTiendaChange($event)" [disabled]="!selectedEmpresaId() || loadingAps()">
               <option [ngValue]="null">{{ locale.t('selectStorePlaceholder') }}</option>
               @for (store of stores(); track store.id) {
                 <option [ngValue]="store.id">{{ store.nombre }} ({{ store.codigo || locale.t('fieldNo') }})</option>

@@ -1,7 +1,7 @@
 const express = require('express');
 const z = require('zod');
 const { authenticateJwt } = require('../../middlewares/auth.middleware');
-const { requireTenantAccess } = require('../../middlewares/authorization.middleware');
+const { requireTenantAccess, requireTenantOwnership } = require('../../middlewares/authorization.middleware');
 const {
   receiveSpreadsheetFile,
   parseBooleanFlag,
@@ -134,16 +134,19 @@ async function resolveImportContext(empresaId) {
   };
 }
 
-labelRouter.get('/', authenticateJwt, async (req, res, next) => {
+labelRouter.get('/', authenticateJwt, requireTenantAccess, async (req, res, next) => {
   try {
     const empresaId = typeof req.query.empresaId === 'string' ? req.query.empresaId : null;
+    if (!requireTenantOwnership(req, res, empresaId)) {
+      return;
+    }
     return res.json({ success: true, data: await listLabels(empresaId), requestId: req.requestId });
   } catch (error) {
     next(error);
   }
 });
 
-labelRouter.get('/zkong/live', authenticateJwt, async (req, res) => {
+labelRouter.get('/zkong/live', authenticateJwt, requireTenantAccess, async (req, res) => {
   try {
     const empresaId = typeof req.query.empresaId === 'string' ? req.query.empresaId : null;
     const tiendaId = typeof req.query.tiendaId === 'string' ? req.query.tiendaId : null;
@@ -156,6 +159,10 @@ labelRouter.get('/zkong/live', authenticateJwt, async (req, res) => {
         error: { code: 'VALIDATION_ERROR', message: 'empresaId is required' },
         requestId: req.requestId
       });
+    }
+
+    if (!requireTenantOwnership(req, res, empresaId)) {
+      return;
     }
 
     const credentials = await resolveZkongCredentials({});
@@ -193,6 +200,10 @@ labelRouter.post('/zkong/sync-local', authenticateJwt, requireTenantAccess, asyn
   }
 
   try {
+    if (!requireTenantOwnership(req, res, parsed.data.empresaId)) {
+      return;
+    }
+
     const credentials = await resolveZkongCredentials(parsed.data.credentials || {});
     const result = await syncLabelsFromZkongToLocal({
       empresaId: parsed.data.empresaId,
@@ -217,11 +228,14 @@ labelRouter.post('/zkong/sync-local', authenticateJwt, requireTenantAccess, asyn
   }
 });
 
-labelRouter.get('/:id', authenticateJwt, async (req, res, next) => {
+labelRouter.get('/:id', authenticateJwt, requireTenantAccess, async (req, res, next) => {
   try {
     const data = await getLabel(req.params.id);
     if (!data) {
       return res.status(404).json({ success: false, error: { code: 'LABEL_NOT_FOUND', message: 'Label not found' }, requestId: req.requestId });
+    }
+    if (!requireTenantOwnership(req, res, data.empresaId)) {
+      return;
     }
     return res.json({ success: true, data, requestId: req.requestId });
   } catch (error) {
@@ -234,6 +248,9 @@ labelRouter.post('/', authenticateJwt, requireTenantAccess, async (req, res, nex
     const parsed = labelCreateSchema.safeParse(req.body);
     if (!parsed.success) {
       return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: parsed.error.message }, requestId: req.requestId });
+    }
+    if (!requireTenantOwnership(req, res, parsed.data.empresaId)) {
+      return;
     }
 
     const created = await createLabel(parsed.data);
@@ -275,6 +292,9 @@ labelRouter.post('/import', authenticateJwt, requireTenantAccess, async (req, re
     const companies = Array.isArray(req.body?.companies) ? req.body.companies : [];
     const stores = Array.isArray(req.body?.stores) ? req.body.stores : [];
     const fallbackCompanyId = typeof req.body?.fallbackCompanyId === 'string' ? req.body.fallbackCompanyId : null;
+    if (!requireTenantOwnership(req, res, fallbackCompanyId)) {
+      return;
+    }
     const shouldSyncToZkong = req.body?.syncToZkong !== false;
 
     let credentials = null;
@@ -329,6 +349,9 @@ labelRouter.post('/import-file', authenticateJwt, requireTenantAccess, receiveSp
         error: { code: 'VALIDATION_ERROR', message: 'empresaId is required and must be a UUID.' },
         requestId: req.requestId
       });
+    }
+    if (!requireTenantOwnership(req, res, empresaId)) {
+      return;
     }
 
     const dryRun = parseBooleanFlag(req.body?.dryRun, false);
@@ -465,6 +488,9 @@ labelRouter.get('/import-jobs/:jobId', authenticateJwt, requireTenantAccess, (re
       requestId: req.requestId
     });
   }
+  if (!requireTenantOwnership(req, res, job.empresaId)) {
+    return;
+  }
 
   return res.json({ success: true, data: serializeImportJob(job), requestId: req.requestId });
 });
@@ -474,6 +500,17 @@ labelRouter.patch('/:id', authenticateJwt, requireTenantAccess, async (req, res,
     const parsed = labelSchema.partial().safeParse(req.body);
     if (!parsed.success) {
       return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: parsed.error.message }, requestId: req.requestId });
+    }
+
+    const existing = await getLabel(req.params.id);
+    if (!existing) {
+      return res.status(404).json({ success: false, error: { code: 'LABEL_NOT_FOUND', message: 'Label not found' }, requestId: req.requestId });
+    }
+    if (!requireTenantOwnership(req, res, existing.empresaId)) {
+      return;
+    }
+    if (parsed.data.empresaId && !requireTenantOwnership(req, res, parsed.data.empresaId)) {
+      return;
     }
 
     const updated = await updateLabel(req.params.id, parsed.data);
@@ -510,6 +547,14 @@ labelRouter.patch('/:id', authenticateJwt, requireTenantAccess, async (req, res,
 
 labelRouter.delete('/:id', authenticateJwt, requireTenantAccess, async (req, res, next) => {
   try {
+    const existing = await getLabel(req.params.id);
+    if (!existing) {
+      return res.status(404).json({ success: false, error: { code: 'LABEL_NOT_FOUND', message: 'Label not found' }, requestId: req.requestId });
+    }
+    if (!requireTenantOwnership(req, res, existing.empresaId)) {
+      return;
+    }
+
     const deleted = await deleteLabel(req.params.id);
     if (!deleted) {
       return res.status(404).json({ success: false, error: { code: 'LABEL_NOT_FOUND', message: 'Label not found' }, requestId: req.requestId });

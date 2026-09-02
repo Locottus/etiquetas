@@ -57,6 +57,7 @@ async function runLabelImport({
   );
 
   const imported = [];
+  const details = [];
   let created = 0;
   let updated = 0;
 
@@ -73,6 +74,7 @@ async function runLabelImport({
       synced: syncSummary.success,
       failed: syncSummary.failed,
       skipped: syncSummary.skipped
+      ,details
     });
   };
 
@@ -83,10 +85,12 @@ async function runLabelImport({
       || null;
 
     let savedLabel = null;
+    let operation = 'created';
 
     if (existingLabel) {
       savedLabel = await updateLabel(existingLabel.id, buildPersistPayload(row, existingLabel, fallbackCompanyId));
       updated += 1;
+      operation = 'updated';
     } else {
       const createPayload = {
         ...row,
@@ -116,6 +120,7 @@ async function runLabelImport({
 
         savedLabel = await updateLabel(conflictLabel.id, buildPersistPayload(row, conflictLabel, createPayload.empresaId));
         updated += 1;
+        operation = 'updated';
       }
     }
 
@@ -131,6 +136,7 @@ async function runLabelImport({
 
     if (!syncToZkong) {
       syncSummary.skipped += 1;
+      details.push({ productCode: row.productCode, operation, status: 'skipped', code: null, message: 'Sync to ZKONG was disabled.' });
       pushRecord(savedLabel);
       reportProgress();
       continue;
@@ -144,6 +150,7 @@ async function runLabelImport({
       });
 
       pushRecord(failedSync || savedLabel);
+      details.push({ productCode: row.productCode, operation, status: 'error', code: 'ZKONG_CREDENTIALS_MISSING', message: credentialsErrorMessage || 'ZKONG credentials are not configured.' });
       reportProgress();
       continue;
     }
@@ -155,6 +162,14 @@ async function runLabelImport({
     } else {
       syncSummary.failed += 1;
     }
+
+    details.push({
+      productCode: row.productCode,
+      operation,
+      status: synced.sync.success ? 'success' : 'error',
+      code: synced.sync.errorCode || null,
+      message: synced.sync.message || (synced.sync.success ? 'Synced to ZKONG.' : 'ZKONG sync failed.')
+    });
 
     pushRecord(synced.data);
     reportProgress();

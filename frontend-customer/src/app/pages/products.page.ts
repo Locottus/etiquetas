@@ -92,23 +92,23 @@ import { StoreService, type StoreRecord } from '../core/services/store.service';
               <div class="extended-grid">
                 <label>
                   Extended field 3
-                  <input [(ngModel)]="form.custFeature3" name="custFeature3" placeholder="Extended value 3" />
+                  <input type="text" maxlength="255" [(ngModel)]="form.custFeature3" name="custFeature3" placeholder="Extended value 3" />
                 </label>
                 <label>
                   Extended field 4
-                  <input [(ngModel)]="form.custFeature4" name="custFeature4" placeholder="Extended value 4" />
+                  <input type="text" maxlength="255" [(ngModel)]="form.custFeature4" name="custFeature4" placeholder="Extended value 4" />
                 </label>
                 <label>
                   Extended field 5
-                  <input [(ngModel)]="form.custFeature5" name="custFeature5" placeholder="Extended value 5" />
+                  <input type="text" maxlength="255" [(ngModel)]="form.custFeature5" name="custFeature5" placeholder="Extended value 5" />
                 </label>
                 <label>
                   Extended field 6
-                  <input [(ngModel)]="form.custFeature6" name="custFeature6" placeholder="Extended value 6" />
+                  <input type="text" maxlength="255" [(ngModel)]="form.custFeature6" name="custFeature6" placeholder="Extended value 6" />
                 </label>
                 <label>
                   Extended field 7
-                  <input [(ngModel)]="form.custFeature7" name="custFeature7" placeholder="Extended value 7" />
+                  <input type="text" maxlength="255" [(ngModel)]="form.custFeature7" name="custFeature7" placeholder="Extended value 7" />
                 </label>
               </div>
             </div>
@@ -144,6 +144,19 @@ import { StoreService, type StoreRecord } from '../core/services/store.service';
 
           @if (importProgress(); as job) {
             <p class="status-msg">{{ locale.t('labelsImportProgress', { processed: job.processed, total: job.totalRows, failed: job.failed }) }}</p>
+          }
+
+          @if (importDetails().length > 0) {
+            <div class="table-scroll import-details">
+              <table class="preview-table">
+                <thead><tr><th>Product Code</th><th>Operation</th><th>Status</th><th>Code</th><th>Message</th></tr></thead>
+                <tbody>
+                  @for (detail of importDetails(); track $index) {
+                    <tr><td>{{ detail.productCode || '-' }}</td><td>{{ detail.operation }}</td><td>{{ detail.status }}</td><td>{{ detail.code || '-' }}</td><td>{{ detail.message }}</td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
           }
 
           @if (importErrors().length > 0) {
@@ -307,6 +320,7 @@ export class ProductsPageComponent implements OnInit {
   protected readonly importPreview = signal<ArticleImportPreviewRow[]>([]);
   protected readonly importErrors = signal<string[]>([]);
   protected readonly importProgress = signal<ArticleImportJob | null>(null);
+  protected readonly importDetails = signal<ArticleImportJob['details']>([]);
   protected readonly syncToZkongOnImport = signal(true);
   protected readonly companyStores = computed(() => {
     const companyId = this.empresaId();
@@ -527,14 +541,17 @@ export class ProductsPageComponent implements OnInit {
       };
 
       const editingId = this.editingId();
-      if (editingId) {
-        await this.articleService.update(editingId, payload);
-      } else {
-        await this.articleService.create(payload);
-      }
+      const result = editingId
+        ? await this.articleService.update(editingId, payload)
+        : await this.articleService.create(payload);
 
       await this.loadArticles(empresaId);
       this.resetForm();
+      this.statusMessage.set(
+        result.sync?.success === false
+          ? `Item guardado localmente. ZKONG: ${result.sync.message || 'Sincronizacion pendiente.'}`
+          : result.sync?.message || 'Item guardado y sincronizado.'
+      );
     } finally {
       this.saving.set(false);
     }
@@ -569,8 +586,8 @@ export class ProductsPageComponent implements OnInit {
         `Sync OK: remotos procesados ${result.remoteProcessed ?? (result.created + result.updated + (result.unchanged ?? 0) + result.skipped)}, creados ${result.created}, actualizados ${result.updated}, sin cambios ${result.unchanged ?? 0}, desactivados localmente ${result.deactivated ?? 0}, omitidos ${result.skipped}.`
       );
       await this.loadArticles(empresaId);
-    } catch {
-      this.statusMessage.set(this.locale.t('productsSyncFromZkongFailed'));
+    } catch (error) {
+      this.statusMessage.set(this.describeImportError(error) || this.locale.t('productsSyncFromZkongFailed'));
     } finally {
       this.syncing.set(false);
     }
@@ -682,9 +699,12 @@ export class ProductsPageComponent implements OnInit {
       const finished = await this.pollImportJob(job);
 
       if (finished.status === 'failed') {
+        this.importDetails.set(finished.details || []);
         this.importErrors.set([finished.error?.message || 'La importacion fallo.']);
         return;
       }
+
+      this.importDetails.set(finished.details || []);
 
       this.statusMessage.set(this.locale.t('productsImportSummaryResult', {
         processed: finished.processed,
@@ -726,6 +746,7 @@ export class ProductsPageComponent implements OnInit {
 
   private async prepareImportDraft(file: File): Promise<void> {
     this.importErrors.set([]);
+    this.importDetails.set([]);
     const empresaId = this.empresaId();
 
     if (!empresaId) {

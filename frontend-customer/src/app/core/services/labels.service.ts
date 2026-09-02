@@ -66,6 +66,16 @@ export type UnbindLabelPayload = {
   priceTagCodes?: string[];
 };
 
+export type LabelProviderActionResult = {
+  success: boolean;
+  message?: string;
+};
+
+export type LabelSaveResult = {
+  data: LabelRecord;
+  sync?: { attempted: boolean; success: boolean; message: string | null; errorCode: string | null };
+};
+
 export type ImportPreviewRow = {
   productCode: string;
   productSku: string | null;
@@ -112,6 +122,14 @@ export type ImportJobStatus =
   | 'completed_with_errors'
   | 'failed';
 
+export type ImportJobDetail = {
+  productCode: string | null;
+  operation: string;
+  status: 'success' | 'error' | 'skipped';
+  code: string | number | null;
+  message: string;
+};
+
 export type ImportJob = {
   id: string;
   module: 'labels' | 'articles';
@@ -128,6 +146,7 @@ export type ImportJob = {
   skipped: number;
   credentialsError: string | null;
   error: { code: string; message: string } | null;
+  details: ImportJobDetail[];
 };
 
 @Injectable({ providedIn: 'root' })
@@ -159,20 +178,20 @@ export class LabelsService {
     return response.data;
   }
 
-  async create(payload: Partial<LabelRecord>): Promise<LabelRecord> {
+  async create(payload: Partial<LabelRecord>): Promise<LabelSaveResult> {
     const response = await firstValueFrom(
-      this.http.post<{ success: boolean; data: LabelRecord }>(`${API_BASE_URL}/labels`, payload)
+      this.http.post<{ success: boolean; data: LabelRecord; sync?: LabelSaveResult['sync'] }>(`${API_BASE_URL}/labels`, payload)
     );
 
-    return response.data;
+    return { data: response.data, sync: response.sync };
   }
 
-  async update(id: string, payload: Partial<LabelRecord>): Promise<LabelRecord> {
+  async update(id: string, payload: Partial<LabelRecord>): Promise<LabelSaveResult> {
     const response = await firstValueFrom(
-      this.http.patch<{ success: boolean; data: LabelRecord }>(`${API_BASE_URL}/labels/${id}`, payload)
+      this.http.patch<{ success: boolean; data: LabelRecord; sync?: LabelSaveResult['sync'] }>(`${API_BASE_URL}/labels/${id}`, payload)
     );
 
-    return response.data;
+    return { data: response.data, sync: response.sync };
   }
 
   async remove(id: string): Promise<void> {
@@ -300,12 +319,12 @@ export class LabelsService {
     }
   }
 
-  async bindLabel(payload: BindLabelPayload): Promise<{ success: boolean; message?: string }> {
+  async bindLabel(payload: BindLabelPayload): Promise<LabelProviderActionResult> {
     try {
       const response = await firstValueFrom(
         this.http.post<{
           success: boolean;
-          data?: { response?: { message?: string } };
+          data?: { response?: { code?: number; message?: string } };
           error?: { message?: string };
           message?: string;
         }>(
@@ -319,18 +338,18 @@ export class LabelsService {
         return { success: false, message: this.extractMessage(response) || 'No se pudo vincular la etiqueta.' };
       }
 
-      return { success: true, message: response.data?.response?.message || 'Vinculacion enviada.' };
+      return { success: true, message: this.formatProviderResponse(response.data?.response) || 'Vinculacion enviada.' };
     } catch (error) {
       return { success: false, message: this.extractMessage(error) || 'No se pudo vincular la etiqueta.' };
     }
   }
 
-  async unbindLabel(payload: UnbindLabelPayload): Promise<{ success: boolean; message?: string }> {
+  async unbindLabel(payload: UnbindLabelPayload): Promise<LabelProviderActionResult> {
     try {
       const response = await firstValueFrom(
         this.http.post<{
           success: boolean;
-          data?: { response?: { message?: string } };
+          data?: { response?: { code?: number; message?: string } };
           error?: { message?: string };
           message?: string;
         }>(
@@ -344,7 +363,7 @@ export class LabelsService {
         return { success: false, message: this.extractMessage(response) || 'No se pudo desvincular la etiqueta.' };
       }
 
-      return { success: true, message: response.data?.response?.message || 'Desvinculacion enviada.' };
+      return { success: true, message: this.formatProviderResponse(response.data?.response) || 'Desvinculacion enviada.' };
     } catch (error) {
       return { success: false, message: this.extractMessage(error) || 'No se pudo desvincular la etiqueta.' };
     }
@@ -417,6 +436,16 @@ export class LabelsService {
     }
 
     return undefined;
+  }
+
+  private formatProviderResponse(response?: { code?: number; message?: string }): string | undefined {
+    if (!response?.message) {
+      return undefined;
+    }
+
+    return response.code !== undefined
+      ? `ZKONG ${response.code}: ${response.message}`
+      : response.message;
   }
 }
 

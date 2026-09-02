@@ -42,7 +42,8 @@ function createImportJob({ module, empresaId, fileName, totalRows, syncToZkong }
     failed: 0,
     skipped: 0,
     credentialsError: null,
-    error: null
+    error: null,
+    details: []
   };
 
   importJobs.set(job.id, job);
@@ -75,7 +76,8 @@ function serializeImportJob(job) {
     failed: job.failed,
     skipped: job.skipped,
     credentialsError: job.credentialsError,
-    error: job.error
+    error: job.error,
+    details: job.details
   };
 }
 
@@ -84,6 +86,10 @@ function applyProgress(job, progress = {}) {
     if (typeof progress[key] === 'number') {
       job[key] = progress[key];
     }
+  }
+
+  if (Array.isArray(progress.details)) {
+    job.details = progress.details.slice(0, 1000);
   }
 }
 

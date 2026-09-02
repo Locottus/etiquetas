@@ -139,6 +139,44 @@ test('syncLabelToZkong posts the batch import payload to ZKONG', async () => {
   assert.ok(Array.isArray(result.warnings));
 });
 
+test('syncLabelToZkong reauthenticates once when the provider session expires', async () => {
+  let authCalls = 0;
+  let requestCalls = 0;
+
+  const result = await syncLabelToZkong({
+    productCode: 'FP-REAUTH',
+    productSku: 'FP-REAUTH',
+    barCode: 'FP-REAUTH',
+    itemTitle: 'Reauth item',
+    price: '1',
+    zkongStoreId: '1630484444737'
+  }, {
+    account: 'demo',
+    password: 'secret',
+    baseUrl: 'https://zkong.test',
+    language: 'en'
+  }, async () => {
+    requestCalls += 1;
+    if (requestCalls === 1) {
+      return { ok: false, status: 401 };
+    }
+    return { ok: true, json: async () => ({ success: true, code: 10000 }) };
+  }, async () => {
+    authCalls += 1;
+    return {
+      success: true,
+      data: {
+        token: `token-${authCalls}`,
+        currentUser: { agencyId: 1558577702698, merchantId: 1757990632420 }
+      }
+    };
+  });
+
+  assert.equal(authCalls, 2);
+  assert.equal(requestCalls, 2);
+  assert.equal(result.batchImport.code, 10000);
+});
+
 test('syncLabelToZkong retries with fallback payload when provider returns 17051', async () => {
   const requests = [];
   let callCount = 0;
@@ -264,6 +302,34 @@ test('bindZkongLabel maps local label values to bindItemPriceTag endpoint', asyn
   assert.equal(body.priceTagCode, 'A0A3B807F374');
   assert.equal(body.shelfNum, 'A-01');
   assert.equal(result.response.code, 10000);
+});
+
+test('bindZkongLabel treats an existing product and ESL bond as success', async () => {
+  const result = await bindZkongLabel({
+    account: 'demo',
+    password: 'secret',
+    baseUrl: 'https://zkong.test',
+    language: 'en'
+  }, {}, {
+    storeId: '1588041156676',
+    itemBarCode: 'IO22716',
+    priceTagCode: '865995933'
+  }, {}, async () => ({
+    ok: true,
+    json: async () => ({
+      success: false,
+      code: 13026,
+      message: 'The bond between the product and the ESL already exists,',
+      originalMessage: '该商品和价签的绑定关系已存在'
+    })
+  }), async () => ({
+    success: true,
+    data: { token: 'abc' }
+  }));
+
+  assert.equal(result.response.success, true);
+  assert.equal(result.response.code, 13026);
+  assert.equal(result.response.alreadyBound, true);
 });
 
 test('unbindZkongPriceTags calls batchUnbind with unique esl barcodes', async () => {

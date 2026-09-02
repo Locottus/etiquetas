@@ -36,7 +36,7 @@ test('requireAdmin rejects non-admin users', () => {
 test('requireTenantAccess allows authenticated non-admin users', () => {
   let nextCalled = false;
 
-  const req = { user: { empresa_id: 'tenant-123', es_administrador: false } };
+  const req = { user: { empresaId: 'tenant-123', es_administrador: false } };
   const res = {
     status() {
       throw new Error('should not reject an authenticated tenant user');

@@ -74,7 +74,7 @@ function isAllowedOrigin(origin, allowedOrigins) {
 
 const allowedCorsOrigins = parseCorsOrigins(
   process.env.CORS_ORIGINS ||
-    'http://localhost:4200,http://localhost:4300,https://*.fast-price.com,https://fast-price.com'
+    'http://localhost:4200,http://localhost:4201,http://localhost:4300,https://*.fast-price.com,https://fast-price.com'
 );
 
 app.use(requestIdMiddleware);

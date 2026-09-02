@@ -33,7 +33,7 @@ import { StoreService, type StoreRecord } from '../core/services/store.service';
         <div class="form-row">
           <label>
             {{ locale.t('productsCompanyRequiredLabel') }}
-            <select [ngModel]="selectedCompanyId()" (ngModelChange)="onCompanyChange($event)">
+            <select [ngModel]="selectedCompanyId()" (ngModelChange)="onCompanyChange($event)" [disabled]="loading()">
               <option [ngValue]="null">{{ locale.t('selectCompanyPlaceholder') }}</option>
               @for (company of companies(); track company.id) {
                 <option [ngValue]="company.id">{{ company.nombre }}</option>
@@ -43,7 +43,7 @@ import { StoreService, type StoreRecord } from '../core/services/store.service';
 
           <label>
             {{ locale.t('productsScopeStoreLabel') }}
-            <select [ngModel]="selectedStoreId()" (ngModelChange)="selectedStoreId.set($event || null)">
+            <select [ngModel]="selectedStoreId()" (ngModelChange)="selectedStoreId.set($event || null)" [disabled]="loading()">
               <option [ngValue]="null">{{ locale.t('productsAllStoresWithZkong') }}</option>
               @for (store of companyStores(); track store.id) {
                 <option [ngValue]="store.id">{{ store.nombre }} ({{ store.zkongStoreId || 'sin zkongStoreId' }})</option>

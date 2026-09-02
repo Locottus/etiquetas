@@ -79,6 +79,14 @@ export type ArticleImportJobStatus =
   | 'completed_with_errors'
   | 'failed';
 
+export type ArticleImportJobDetail = {
+  productCode: string | null;
+  operation: string;
+  status: 'success' | 'error' | 'skipped';
+  code: string | number | null;
+  message: string;
+};
+
 export type ArticleImportJob = {
   id: string;
   module: 'labels' | 'articles';
@@ -93,6 +101,12 @@ export type ArticleImportJob = {
   skipped: number;
   credentialsError: string | null;
   error: { code: string; message: string } | null;
+  details: ArticleImportJobDetail[];
+};
+
+export type ArticleSaveResult = {
+  data: ArticleRecord;
+  sync?: { attempted: boolean; success: boolean; message: string | null; errorCode: string | null };
 };
 
 @Injectable({ providedIn: 'root' })
@@ -258,26 +272,26 @@ export class ArticleService {
     return formData;
   }
 
-  async create(payload: ArticlePayload): Promise<ArticleRecord> {
+  async create(payload: ArticlePayload): Promise<ArticleSaveResult> {
     const token = this.authService.getToken();
     const response = await firstValueFrom(
-      this.http.post<{ success: boolean; data: ArticleRecord }>(`${API_BASE_URL}/articles`, payload, {
+      this.http.post<{ success: boolean; data: ArticleRecord; sync?: ArticleSaveResult['sync'] }>(`${API_BASE_URL}/articles`, payload, {
         headers: token ? { Authorization: `Bearer ${token}` } : undefined
       })
     );
 
-    return response.data;
+    return { data: response.data, sync: response.sync };
   }
 
-  async update(id: string, payload: ArticlePayload): Promise<ArticleRecord> {
+  async update(id: string, payload: ArticlePayload): Promise<ArticleSaveResult> {
     const token = this.authService.getToken();
     const response = await firstValueFrom(
-      this.http.patch<{ success: boolean; data: ArticleRecord }>(`${API_BASE_URL}/articles/${id}`, payload, {
+      this.http.patch<{ success: boolean; data: ArticleRecord; sync?: ArticleSaveResult['sync'] }>(`${API_BASE_URL}/articles/${id}`, payload, {
         headers: token ? { Authorization: `Bearer ${token}` } : undefined
       })
     );
 
-    return response.data;
+    return { data: response.data, sync: response.sync };
   }
 
   async deactivate(id: string): Promise<void> {

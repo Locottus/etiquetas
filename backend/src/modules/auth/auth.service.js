@@ -46,6 +46,16 @@ function mapUser(row) {
   };
 }
 
+function buildZkongJwtClaims(row) {
+  return {
+    store_id: toNullableString(row?.empresa_zkong_store_id),
+    external_store_id: row?.empresa_external_store_id ?? null,
+    agency_id: toNullableString(row?.empresa_agency_id),
+    merchant_id: toNullableString(row?.empresa_merchant_id),
+    merchant_name: row?.empresa_merchant_name ?? null
+  };
+}
+
 function isUserOutsideValidityWindow(user, now) {
   if (user.fecha_inicio && now < new Date(user.fecha_inicio)) {
     return true;
@@ -66,7 +76,9 @@ function buildLocalFallbackResponse(email) {
       usuario: normalizedEmail,
       tipo_usuario: 'administrador',
       tipo_usuario_id: 'local-admin-role',
-      es_administrador: true
+      es_administrador: true,
+      empresa_id: null,
+      zkong: buildZkongJwtClaims(null)
     },
     process.env.JWT_SECRET || 'development-only-secret-change-me',
     {
@@ -116,7 +128,9 @@ async function authenticateUser(email, password) {
       usuario: user.usuario,
       tipo_usuario: user.tipo_usuario_descripcion,
       tipo_usuario_id: user.tipo_usuario_id,
-      es_administrador: user.es_administrador
+      es_administrador: user.es_administrador,
+      empresa_id: user.empresa_id ?? null,
+      zkong: buildZkongJwtClaims(user)
     },
     process.env.JWT_SECRET || 'development-only-secret-change-me',
     {

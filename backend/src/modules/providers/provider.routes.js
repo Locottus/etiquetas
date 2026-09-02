@@ -2,7 +2,7 @@ const express = require('express');
 const { randomUUID } = require('crypto');
 const { z } = require('zod');
 const { authenticateJwt } = require('../../middlewares/auth.middleware');
-const { requireAdmin } = require('../../middlewares/authorization.middleware');
+const { requireAdmin, requireTenantAccess } = require('../../middlewares/authorization.middleware');
 const {
   receiveZkongProductImageFile,
   receiveZkongPictureProductFile,
@@ -502,7 +502,7 @@ providerRouter.post('/zkong/sync-label', authenticateJwt, requireAdmin, async (r
   }
 });
 
-providerRouter.post('/zkong/bind-label', authenticateJwt, requireAdmin, async (req, res, next) => {
+providerRouter.post('/zkong/bind-label', authenticateJwt, requireTenantAccess, async (req, res, next) => {
   const parsed = bindLabelSchema.safeParse(req.body || {});
   if (!parsed.success) {
     return res.status(400).json({
@@ -524,6 +524,17 @@ providerRouter.post('/zkong/bind-label', authenticateJwt, requireAdmin, async (r
         error: {
           code: 'LABEL_NOT_FOUND',
           message: 'Label not found'
+        },
+        requestId: req.requestId
+      });
+    }
+
+    if (label && label.empresaId !== req.tenant) {
+      return res.status(403).json({
+        success: false,
+        error: {
+          code: 'AUTH_FORBIDDEN',
+          message: 'Label does not belong to the authenticated company'
         },
         requestId: req.requestId
       });
@@ -618,7 +629,7 @@ providerRouter.post('/zkong/bind-label', authenticateJwt, requireAdmin, async (r
   }
 });
 
-providerRouter.post('/zkong/unbind-label', authenticateJwt, requireAdmin, async (req, res, next) => {
+providerRouter.post('/zkong/unbind-label', authenticateJwt, requireTenantAccess, async (req, res, next) => {
   const parsed = unbindLabelSchema.safeParse(req.body || {});
   if (!parsed.success) {
     return res.status(400).json({
@@ -640,6 +651,17 @@ providerRouter.post('/zkong/unbind-label', authenticateJwt, requireAdmin, async 
         error: {
           code: 'LABEL_NOT_FOUND',
           message: 'Label not found'
+        },
+        requestId: req.requestId
+      });
+    }
+
+    if (label && label.empresaId !== req.tenant) {
+      return res.status(403).json({
+        success: false,
+        error: {
+          code: 'AUTH_FORBIDDEN',
+          message: 'Label does not belong to the authenticated company'
         },
         requestId: req.requestId
       });

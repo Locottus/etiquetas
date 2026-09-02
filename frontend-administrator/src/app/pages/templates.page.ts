@@ -25,7 +25,7 @@ import { LocalizationService } from '../core/services/localization.service';
         <div class="row">
           <label>
             {{ locale.t('formCompany') }}
-            <select [ngModel]="selectedCompanyId()" (ngModelChange)="onCompanyChange($event)">
+            <select [ngModel]="selectedCompanyId()" (ngModelChange)="onCompanyChange($event)" [disabled]="loading()">
               <option [ngValue]="null">{{ locale.t('selectCompanyPlaceholder') }}</option>
               @for (company of companies(); track company.id) {
                 <option [ngValue]="company.id">{{ company.nombre }}</option>
@@ -35,7 +35,7 @@ import { LocalizationService } from '../core/services/localization.service';
 
           <label>
             {{ locale.t('templatesStoreRequiredHint') }}
-            <select [ngModel]="selectedStoreId()" (ngModelChange)="onStoreChange($event)">
+            <select [ngModel]="selectedStoreId()" (ngModelChange)="onStoreChange($event)" [disabled]="loading()">
               <option [ngValue]="null">{{ locale.t('selectStorePlaceholder') }}</option>
               @for (store of companyStores(); track store.id) {
                 <option [ngValue]="store.id">{{ store.nombre }} ({{ store.zkongStoreId || 'sin zkongStoreId' }})</option>
