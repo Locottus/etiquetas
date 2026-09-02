@@ -23,6 +23,6 @@ describe('App', () => {
     fixture.detectChanges();
     await fixture.whenStable();
     const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.querySelector('h2')?.textContent).toContain('Buenvenido');
+    expect(compiled.querySelector('h2')?.textContent).toContain('Fast-Price');
   });
 });

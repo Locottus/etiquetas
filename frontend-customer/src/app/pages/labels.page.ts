@@ -18,7 +18,7 @@ import { StoreService, type StoreRecord } from '../core/services/store.service';
           <h1>{{ locale.t('labelsTitle') }}</h1>
           <p>{{ locale.t('labelsMessage') }}</p>
           @if (currentEmpresaName()) {
-            <p class="empresa-badge">Empresa: {{ currentEmpresaName() }}</p>
+            <p class="empresa-badge">Company: {{ currentEmpresaName() }}</p>
           }
           @if (statusMessage()) {
             <p class="helper">{{ statusMessage() }}</p>
