@@ -114,6 +114,22 @@ export class ArticleService {
   private readonly http = inject(HttpClient);
   private readonly authService = inject(AuthService);
 
+  private getCurrentEmpresaId(): string {
+    const empresaId = this.authService.currentEmpresa()?.id ?? null;
+    if (!empresaId) {
+      throw new Error('No active company selected.');
+    }
+
+    return empresaId;
+  }
+
+  private scopePayload(payload: ArticlePayload): ArticlePayload {
+    return {
+      ...payload,
+      empresaId: this.getCurrentEmpresaId()
+    };
+  }
+
   async list(empresaId?: string | null): Promise<ArticleRecord[]> {
     const token = this.authService.getToken();
     const params = empresaId ? { empresaId } : undefined;
@@ -274,8 +290,9 @@ export class ArticleService {
 
   async create(payload: ArticlePayload): Promise<ArticleSaveResult> {
     const token = this.authService.getToken();
+    const scopedPayload = this.scopePayload(payload);
     const response = await firstValueFrom(
-      this.http.post<{ success: boolean; data: ArticleRecord; sync?: ArticleSaveResult['sync'] }>(`${API_BASE_URL}/articles`, payload, {
+      this.http.post<{ success: boolean; data: ArticleRecord; sync?: ArticleSaveResult['sync'] }>(`${API_BASE_URL}/articles`, scopedPayload, {
         headers: token ? { Authorization: `Bearer ${token}` } : undefined
       })
     );
@@ -285,8 +302,9 @@ export class ArticleService {
 
   async update(id: string, payload: ArticlePayload): Promise<ArticleSaveResult> {
     const token = this.authService.getToken();
+    const scopedPayload = this.scopePayload(payload);
     const response = await firstValueFrom(
-      this.http.patch<{ success: boolean; data: ArticleRecord; sync?: ArticleSaveResult['sync'] }>(`${API_BASE_URL}/articles/${id}`, payload, {
+      this.http.patch<{ success: boolean; data: ArticleRecord; sync?: ArticleSaveResult['sync'] }>(`${API_BASE_URL}/articles/${id}`, scopedPayload, {
         headers: token ? { Authorization: `Bearer ${token}` } : undefined
       })
     );

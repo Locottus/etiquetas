@@ -3,6 +3,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom, timeout } from 'rxjs';
 
 import { API_BASE_URL } from '../config/api.config';
+import { AuthService } from './auth.service';
 import { ZkongCredentialsService } from './zkong-credentials.service';
 
 export type LabelRecord = {
@@ -155,7 +156,24 @@ export class LabelsService {
   private static readonly IMPORT_TIMEOUT_MS = 10 * 60 * 1000;
 
   private readonly http = inject(HttpClient);
+  private readonly authService = inject(AuthService);
   private readonly zkong = inject(ZkongCredentialsService);
+
+  private getCurrentEmpresaId(): string {
+    const empresaId = this.authService.currentEmpresa()?.id ?? null;
+    if (!empresaId) {
+      throw new Error('No active company selected.');
+    }
+
+    return empresaId;
+  }
+
+  private scopePayload(payload: Partial<LabelRecord>): Partial<LabelRecord> {
+    return {
+      ...payload,
+      empresaId: this.getCurrentEmpresaId()
+    };
+  }
 
   async list(empresaId?: string | null): Promise<LabelRecord[]> {
     const params = empresaId ? { empresaId } : undefined;
@@ -179,16 +197,18 @@ export class LabelsService {
   }
 
   async create(payload: Partial<LabelRecord>): Promise<LabelSaveResult> {
+    const scopedPayload = this.scopePayload(payload);
     const response = await firstValueFrom(
-      this.http.post<{ success: boolean; data: LabelRecord; sync?: LabelSaveResult['sync'] }>(`${API_BASE_URL}/labels`, payload)
+      this.http.post<{ success: boolean; data: LabelRecord; sync?: LabelSaveResult['sync'] }>(`${API_BASE_URL}/labels`, scopedPayload)
     );
 
     return { data: response.data, sync: response.sync };
   }
 
   async update(id: string, payload: Partial<LabelRecord>): Promise<LabelSaveResult> {
+    const scopedPayload = this.scopePayload(payload);
     const response = await firstValueFrom(
-      this.http.patch<{ success: boolean; data: LabelRecord; sync?: LabelSaveResult['sync'] }>(`${API_BASE_URL}/labels/${id}`, payload)
+      this.http.patch<{ success: boolean; data: LabelRecord; sync?: LabelSaveResult['sync'] }>(`${API_BASE_URL}/labels/${id}`, scopedPayload)
     );
 
     return { data: response.data, sync: response.sync };
