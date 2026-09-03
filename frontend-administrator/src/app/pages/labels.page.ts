@@ -100,7 +100,7 @@ import { TemplateService, type TemplateBindingRecord } from '../core/services/te
             <div class="form-row">
               <label>
                 Item Title
-                <input [(ngModel)]="form.itemTitle" name="itemTitle" placeholder="ZKONG 2.9 ESL-BWRY" />
+                <input [(ngModel)]="form.itemTitle" name="itemTitle" placeholder="ESL 2.9 BWRY" />
               </label>
               <label>
                 Promotion Text
@@ -1404,7 +1404,7 @@ export class LabelsPageComponent implements OnInit {
   protected async diagnoseLabel(label: LabelRecord): Promise<void> {
     const diagnostics = await this.labelsService.runZkongDiagnostics(label);
     if (!diagnostics) {
-      this.syncDetails.update((current) => ({ ...current, [label.id]: 'No se pudo obtener diagnostico ZKONG.' }));
+      this.syncDetails.update((current) => ({ ...current, [label.id]: 'No se pudo obtener diagnostico de la plataforma.' }));
       return;
     }
 

@@ -46,7 +46,7 @@ import { StoreService, type StoreRecord } from '../core/services/store.service';
             <select [ngModel]="selectedStoreId()" (ngModelChange)="selectedStoreId.set($event || null)" [disabled]="loading()">
               <option [ngValue]="null">{{ locale.t('productsAllStoresWithZkong') }}</option>
               @for (store of companyStores(); track store.id) {
-                <option [ngValue]="store.id">{{ store.nombre }} ({{ store.zkongStoreId || 'sin zkongStoreId' }})</option>
+                <option [ngValue]="store.id">{{ store.nombre }} ({{ store.zkongStoreId || 'sin ID externo' }})</option>
               }
             </select>
           </label>
@@ -78,7 +78,7 @@ import { StoreService, type StoreRecord } from '../core/services/store.service';
             <div class="form-row">
               <label>
                 Item Title
-                <input [(ngModel)]="form.itemTitle" name="itemTitle" placeholder="ZKONG 2.9 ESL-BWRY" />
+                <input [(ngModel)]="form.itemTitle" name="itemTitle" placeholder="ESL 2.9 BWRY" />
               </label>
               <label>
                 Price

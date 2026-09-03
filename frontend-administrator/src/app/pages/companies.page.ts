@@ -99,7 +99,7 @@ import { DrawerComponent } from '../shared/drawer.component';
       }
     </section>
 
-    <app-drawer [open]="drawerOpen()" [title]="drawerTitle()" eyebrow="ZKONG Store" (closed)="closeDrawer()">
+    <app-drawer [open]="drawerOpen()" [title]="drawerTitle()" eyebrow="Store" (closed)="closeDrawer()">
       <form [formGroup]="form" (ngSubmit)="save()" class="form">
         <label class="field">
           <span>{{ locale.t('fieldStoreName') }}</span>

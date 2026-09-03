@@ -38,7 +38,7 @@ import { LocalizationService } from '../core/services/localization.service';
             <select [ngModel]="selectedStoreId()" (ngModelChange)="onStoreChange($event)" [disabled]="loading()">
               <option [ngValue]="null">{{ locale.t('selectStorePlaceholder') }}</option>
               @for (store of companyStores(); track store.id) {
-                <option [ngValue]="store.id">{{ store.nombre }} ({{ store.zkongStoreId || 'sin zkongStoreId' }})</option>
+                <option [ngValue]="store.id">{{ store.nombre }} ({{ store.zkongStoreId || 'sin ID externo' }})</option>
               }
             </select>
           </label>

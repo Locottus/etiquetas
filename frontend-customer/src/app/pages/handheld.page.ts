@@ -655,7 +655,7 @@ export class HandheldPageComponent {
       );
 
       if (!storeId) {
-        this.feedback.set('Falta Store ID para ejecutar la desvinculacion. Configura zkongStoreId en la empresa o en Settings.');
+        this.feedback.set('Falta Store ID para ejecutar la desvinculacion. Configura el store id externo en la empresa o en Settings.');
         this.diagnostics.update((current) =>
           current
             ? {

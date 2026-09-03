@@ -28,7 +28,7 @@ import { AuthService } from '../core/services/auth.service';
         </article>
         <article class="stat-card">
           <span>{{ locale.t('settingsProviderLabel') }}</span>
-          <strong>ZKONG</strong>
+          <strong>ESL</strong>
         </article>
       </div>
 
@@ -45,7 +45,7 @@ import { AuthService } from '../core/services/auth.service';
           </label>
           <label>
             {{ locale.t('settingsBaseUrlLabel') }}
-            <input [(ngModel)]="baseUrl" name="baseUrl" placeholder="https://zkong.example" />
+            <input [(ngModel)]="baseUrl" name="baseUrl" placeholder="https://provider.example" />
           </label>
           <label>
             {{ locale.t('settingsProviderLanguageLabel') }}
@@ -72,7 +72,7 @@ export class SettingsPageComponent implements OnInit {
 
   protected readonly account = signal('');
   protected readonly password = signal('');
-  protected readonly baseUrl = signal('https://esl-eu.zkong.com');
+  protected readonly baseUrl = signal('');
   protected readonly language = signal('en');
   protected readonly isSubmitting = signal(false);
   protected readonly message = signal('');
@@ -81,7 +81,7 @@ export class SettingsPageComponent implements OnInit {
   async ngOnInit(): Promise<void> {
     this.account.set((await this.authService.loadProviderSetting('zkong.account')) || '');
     this.password.set((await this.authService.loadProviderSetting('zkong.password')) || '');
-    this.baseUrl.set((await this.authService.loadProviderSetting('zkong.baseUrl')) || 'https://esl-eu.zkong.com');
+    this.baseUrl.set((await this.authService.loadProviderSetting('zkong.baseUrl')) || '');
     this.language.set((await this.authService.loadProviderSetting('zkong.language')) || 'en');
   }
 
@@ -93,7 +93,7 @@ export class SettingsPageComponent implements OnInit {
     const saved = await this.authService.saveProviderSettings([
       { name: 'zkong.account', value: this.account() },
       { name: 'zkong.password', value: this.password() },
-      { name: 'zkong.baseUrl', value: this.baseUrl() || 'https://esl-eu.zkong.com' },
+      { name: 'zkong.baseUrl', value: this.baseUrl() },
       { name: 'zkong.language', value: this.language() || 'en' }
     ]);
 
@@ -116,7 +116,7 @@ export class SettingsPageComponent implements OnInit {
     const saved = await this.authService.saveProviderSettings([
       { name: 'zkong.account', value: this.account() },
       { name: 'zkong.password', value: this.password() },
-      { name: 'zkong.baseUrl', value: this.baseUrl() || 'https://esl-eu.zkong.com' },
+      { name: 'zkong.baseUrl', value: this.baseUrl() },
       { name: 'zkong.language', value: this.language() || 'en' }
     ]);
 

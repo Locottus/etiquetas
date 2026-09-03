@@ -88,7 +88,7 @@ import { StoreService, type StoreRecord } from '../core/services/store.service';
               </label>
             </div>
             <div class="extended-fields">
-              <p>Extended Fields (ZKong custFeature3..7)</p>
+              <p>Extended Fields (custFeature3..7)</p>
               <div class="extended-grid">
                 <label>
                   Extended field 3
@@ -549,7 +549,7 @@ export class ProductsPageComponent implements OnInit {
       this.resetForm();
       this.statusMessage.set(
         result.sync?.success === false
-          ? `Item guardado localmente. ZKONG: ${result.sync.message || 'Sincronizacion pendiente.'}`
+          ? `Item guardado localmente. Plataforma: ${result.sync.message || 'Sincronizacion pendiente.'}`
           : result.sync?.message || 'Item guardado y sincronizado.'
       );
     } finally {

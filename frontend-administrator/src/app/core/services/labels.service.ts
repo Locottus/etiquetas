@@ -602,7 +602,7 @@ export class LabelsService {
       }
 
       const providerMessage = response.data?.response?.message;
-      return { success: true, message: providerMessage || 'Vinculacion enviada a ZKONG' };
+      return { success: true, message: providerMessage || 'Vinculacion enviada a la plataforma' };
     } catch (error) {
       return { success: false, message: this.extractSyncMessage(error) || 'No se pudo vincular la etiqueta' };
     }
@@ -641,7 +641,7 @@ export class LabelsService {
       }
 
       const providerMessage = response.data?.response?.message;
-      return { success: true, message: providerMessage || 'Desvinculacion enviada a ZKONG' };
+      return { success: true, message: providerMessage || 'Desvinculacion enviada a la plataforma' };
     } catch (error) {
       return { success: false, message: this.extractSyncMessage(error) || 'No se pudo desvincular la etiqueta' };
     }

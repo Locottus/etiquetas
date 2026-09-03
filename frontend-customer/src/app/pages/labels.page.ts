@@ -585,7 +585,7 @@ export class LabelsPageComponent implements OnInit {
       this.resetForm();
       this.statusMessage.set(
         result.sync?.success === false
-          ? `Etiqueta guardada localmente. ZKONG: ${result.sync.message || 'Sincronizacion pendiente.'}`
+          ? `Etiqueta guardada localmente. Plataforma: ${result.sync.message || 'Sincronizacion pendiente.'}`
           : this.locale.t('labelsSavedOk')
       );
     } catch (error) {
