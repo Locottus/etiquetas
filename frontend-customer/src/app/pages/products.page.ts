@@ -234,7 +234,7 @@ import { StoreService, type StoreRecord } from '../core/services/store.service';
                       <td>{{ article.activo ? locale.t('fieldYes') : locale.t('fieldNo') }}</td>
                       <td>
                         <button type="button" class="secondary small" (click)="edit(article)">{{ locale.t('formEdit') }}</button>
-                        <button type="button" class="danger small" (click)="deactivate(article)">{{ locale.t('actionDeactivate') }}</button>
+                        <button type="button" class="danger small" (click)="deactivate(article)">{{ locale.t('actionDelete') }}</button>
                       </td>
                     </tr>
                   }

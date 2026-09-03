@@ -1379,6 +1379,61 @@ async function unbindZkongPriceTags(credentials = {}, payload = {}, options = {}
   };
 }
 
+async function batchDeleteZkongItems(credentials = {}, payload = {}, fetcher = null, authFn = null) {
+  const provider = authFn ? await authFn(credentials) : await authenticateZkongProvider(credentials);
+  const token = provider?.data?.token || provider?.token || null;
+
+  if (!token) {
+    throw new Error('ZKONG token is not available');
+  }
+
+  const baseUrl = getZkongBaseUrl(credentials);
+  const language = getZkongLanguage(credentials);
+  const list = Array.from(new Set([
+    ...(Array.isArray(payload?.list) ? payload.list : []),
+    ...(Array.isArray(payload?.barCodes) ? payload.barCodes : [])
+  ].map((value) => asStringOrNull(value)).filter(Boolean)));
+
+  if (list.length === 0) {
+    throw new Error('At least one barcode is required for ZKONG batch delete');
+  }
+
+  const query = {};
+  const useExternalStoreId = payload?.useExternalStoreId;
+  const externalStoreId = asStringOrNull(payload?.externalStoreId);
+  const storeId = asStringOrNull(payload?.storeId || credentials?.storeId || null);
+
+  if (useExternalStoreId !== undefined && useExternalStoreId !== null) {
+    query.useExternalStoreId = String(useExternalStoreId);
+  }
+
+  if (externalStoreId) {
+    query.externalStoreId = externalStoreId;
+  }
+
+  const response = await executeZkongRequest(
+    buildZkongRequestUrl(`${baseUrl}/zk/item/batchDeleteItem`, query).toString(),
+    token,
+    language,
+    {
+      ...(storeId ? { storeId } : {}),
+      list
+    },
+    fetcher,
+    'DELETE'
+  );
+
+  validateZkongSuccess(response, 'ZKONG batch delete');
+
+  return {
+    storeId,
+    list,
+    externalStoreId,
+    useExternalStoreId: query.useExternalStoreId || null,
+    response
+  };
+}
+
 function pickStoreUpdateValue(inputValue, currentValue) {
   const value = asStringOrNull(inputValue);
   return value === null ? asStringOrNull(currentValue) : value;
@@ -1556,5 +1611,6 @@ module.exports = {
   uploadZkongMerchantMedia,
   uploadZkongMerchantVideo,
   authenticateZkongProvider,
-  syncLabelToZkong
+  syncLabelToZkong,
+  batchDeleteZkongItems
 };

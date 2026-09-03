@@ -305,7 +305,7 @@ import { StoreService, type StoreRecord } from '../core/services/store.service';
                           </button>
                           <button type="button" class="secondary small" (click)="prepareBindingFromRow(label)">{{ locale.t('labelsPrepareBind') }}</button>
                           <button type="button" class="danger small" [disabled]="deletingId() === label.id" (click)="deleteLabel(label)">
-                            {{ deletingId() === label.id ? locale.t('labelsDeletingButton') : locale.t('actionDeactivate') }}
+                            {{ deletingId() === label.id ? locale.t('labelsDeletingButton') : locale.t('actionDelete') }}
                           </button>
                         </div>
                         @if (syncDetails()[label.id]) {

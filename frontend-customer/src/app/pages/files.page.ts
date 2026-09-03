@@ -21,19 +21,19 @@ import { ZkongMediaMode, ZkongMediaResponse, ZkongMediaService } from '../core/s
             <p class="subtle">Company: {{ currentCompanyName() }}</p>
           }
         </div>
-        <div class="mode-pill">Tenant scoped upload</div>
+        <div class="mode-pill">{{ locale.t('filesModePill') }}</div>
       </div>
 
       <div class="card">
         <div class="field-grid">
           <label>
-            Upload mode
+            {{ locale.t('filesModeLabel') }}
             <select [ngModel]="mode()" (ngModelChange)="onModeChange($event)">
-              <option value="product-image">Ordinary product image</option>
-              <option value="picture-product">Picture product</option>
-              <option value="delete-product-images">Delete product images</option>
-              <option value="merchant-asset">Merchant asset</option>
-              <option value="merchant-video">Merchant video</option>
+              <option value="product-image">{{ locale.t('filesModeProductImage') }}</option>
+              <option value="picture-product">{{ locale.t('filesModePictureProduct') }}</option>
+              <option value="delete-product-images">{{ locale.t('filesModeDeleteProductImages') }}</option>
+              <option value="merchant-asset">{{ locale.t('filesModeMerchantAsset') }}</option>
+              <option value="merchant-video">{{ locale.t('filesModeMerchantVideo') }}</option>
             </select>
           </label>
         </div>
@@ -41,27 +41,27 @@ import { ZkongMediaMode, ZkongMediaResponse, ZkongMediaService } from '../core/s
         @if (mode() === 'picture-product') {
           <div class="field-grid">
             <label>
-              Bar Code
+              {{ locale.t('filesBarCodeLabel') }}
               <input [(ngModel)]="form.barCode" name="pictureBarCode" placeholder="816753723" />
             </label>
             <label>
-              Model color
+              {{ locale.t('filesModelColorLabel') }}
               <input [(ngModel)]="form.modelColor" name="modelColor" placeholder="black" />
             </label>
             <label>
-              Model size
+              {{ locale.t('filesModelSizeLabel') }}
               <input [(ngModel)]="form.modelSize" name="modelSize" placeholder="M" />
             </label>
             <label>
-              Pic size
+              {{ locale.t('filesPicSizeLabel') }}
               <input [(ngModel)]="form.picSize" name="picSize" placeholder="600" />
             </label>
             <label>
-              Item title
+              {{ locale.t('filesItemTitleLabel') }}
               <input [(ngModel)]="form.itemTitle" name="itemTitle" placeholder="Retail item" />
             </label>
             <label>
-              Parse algorithm
+              {{ locale.t('filesParseAlgorithmLabel') }}
               <input [(ngModel)]="form.parseAlgorithm" name="parseAlgorithm" placeholder="default" />
             </label>
           </div>
@@ -70,11 +70,11 @@ import { ZkongMediaMode, ZkongMediaResponse, ZkongMediaService } from '../core/s
         @if (mode() === 'product-image') {
           <div class="field-grid">
             <label>
-              Barcode
+              {{ locale.t('filesBarcodeLabel') }}
               <input [(ngModel)]="form.barcode" name="productBarcode" placeholder="816753723" />
             </label>
             <label>
-              Pic num
+              {{ locale.t('filesPicNumLabel') }}
               <input [(ngModel)]="form.picNum" name="picNum" placeholder="1" />
             </label>
           </div>
@@ -83,27 +83,27 @@ import { ZkongMediaMode, ZkongMediaResponse, ZkongMediaService } from '../core/s
         @if (mode() === 'delete-product-images') {
           <div class="field-grid">
             <label>
-              Barcode
+              {{ locale.t('filesBarcodeLabel') }}
               <input [(ngModel)]="form.barcode" name="deleteBarcode" placeholder="816753723" />
             </label>
             <label>
-              Pic indexes
+              {{ locale.t('filesPicIndexesLabel') }}
               <input [(ngModel)]="form.picIndexes" name="picIndexes" placeholder="1,2,3" />
             </label>
           </div>
         }
 
         <label class="file-picker" [class.disabled]="mode() === 'delete-product-images'">
-          <span>{{ selectedFileName() || 'Select a file' }}</span>
+          <span>{{ selectedFileName() || locale.t('filesSelectFile') }}</span>
           <input type="file" [accept]="accept()" [disabled]="busy() || mode() === 'delete-product-images'" (change)="onFileSelected($event)" />
         </label>
 
         <div class="actions">
           <button type="button" class="primary" [disabled]="busy()" (click)="submit()">
-            {{ busy() ? 'Uploading...' : (mode() === 'delete-product-images' ? 'Delete images' : 'Upload media') }}
+            {{ busy() ? locale.t('filesUploading') : (mode() === 'delete-product-images' ? locale.t('filesDeleteImages') : locale.t('filesUploadMedia')) }}
           </button>
-          <button type="button" class="secondary" [disabled]="busy()" (click)="reset()">Clear</button>
-          <button type="button" class="secondary" [disabled]="!result()?.mediaPath" (click)="copyResultPath()">Copy path</button>
+          <button type="button" class="secondary" [disabled]="busy()" (click)="reset()">{{ locale.t('filesClear') }}</button>
+          <button type="button" class="secondary" [disabled]="!result()?.mediaPath" (click)="copyResultPath()">{{ locale.t('filesCopyPath') }}</button>
         </div>
 
         @if (errorMessage()) {
@@ -116,10 +116,10 @@ import { ZkongMediaMode, ZkongMediaResponse, ZkongMediaService } from '../core/s
 
         @if (result(); as mediaResult) {
           <div class="result-card">
-            <div><strong>Endpoint:</strong> {{ mediaResult.endpointUsed }}</div>
-            <div><strong>Provider code:</strong> {{ mediaResult.providerCode ?? '-' }}</div>
-            <div><strong>Provider message:</strong> {{ mediaResult.providerMessage || '-' }}</div>
-            <div><strong>Media path:</strong> {{ mediaResult.mediaPath || '-' }}</div>
+            <div><strong>{{ locale.t('filesEndpointLabel') }}</strong> {{ mediaResult.endpointUsed }}</div>
+            <div><strong>{{ locale.t('filesProviderCodeLabel') }}</strong> {{ mediaResult.providerCode ?? '-' }}</div>
+            <div><strong>{{ locale.t('filesProviderMessageLabel') }}</strong> {{ mediaResult.providerMessage || '-' }}</div>
+            <div><strong>{{ locale.t('filesMediaPathLabel') }}</strong> {{ mediaResult.mediaPath || '-' }}</div>
             <pre>{{ mediaResult.requestSummary | json }}</pre>
           </div>
         }
@@ -229,13 +229,13 @@ export class FilesPageComponent {
           picIndex
         });
         this.result.set(response);
-        this.statusMessage.set('Delete request sent successfully.');
+        this.statusMessage.set(this.locale.t('filesDeleteRequestSent'));
         return;
       }
 
       const file = this.currentFile;
       if (!file) {
-        this.errorMessage.set('Select a file before uploading.');
+        this.errorMessage.set(this.locale.t('filesSelectFileBeforeUpload'));
         return;
       }
 
@@ -249,7 +249,7 @@ export class FilesPageComponent {
             : await this.media.uploadProductImage(file, this.buildCommonParams());
 
       this.result.set(response);
-      this.statusMessage.set('Upload completed successfully.');
+      this.statusMessage.set(this.locale.t('filesUploadCompleted'));
     } catch (error) {
       this.errorMessage.set(this.describeError(error));
     } finally {
@@ -264,7 +264,7 @@ export class FilesPageComponent {
     }
 
     await navigator.clipboard.writeText(path);
-    this.statusMessage.set('Media path copied to clipboard.');
+    this.statusMessage.set(this.locale.t('filesMediaPathCopied'));
   }
 
   protected reset(): void {
@@ -329,7 +329,7 @@ export class FilesPageComponent {
     const allowedExtensions = this.accept().split(',').map((value) => value.trim().toLowerCase());
     const extension = `.${(file.name.split('.').pop() || '').toLowerCase()}`;
     if (!allowedExtensions.includes(extension)) {
-      return 'The selected file type is not allowed for this mode.';
+      return this.locale.t('filesInvalidType');
     }
 
     const limits: Record<ZkongMediaMode, number> = {
@@ -342,7 +342,7 @@ export class FilesPageComponent {
 
     const limit = limits[this.mode()];
     if (limit > 0 && file.size > limit) {
-      return `The selected file exceeds the ${Math.round(limit / 1024)} KB limit.`;
+      return this.locale.t('filesTooLarge').replace('{limit}', String(Math.round(limit / 1024)));
     }
 
     return null;
@@ -350,13 +350,13 @@ export class FilesPageComponent {
 
   private describeError(error: unknown): string {
     if (error instanceof HttpErrorResponse) {
-      return error.error?.error?.message || error.error?.message || 'Upload failed.';
+      return error.error?.error?.message || error.error?.message || this.locale.t('filesUploadFailed');
     }
 
     if (error && typeof error === 'object' && 'message' in error) {
-      return String((error as { message?: string }).message || 'Upload failed.');
+      return String((error as { message?: string }).message || this.locale.t('filesUploadFailed'));
     }
 
-    return 'Upload failed.';
+    return this.locale.t('filesUploadFailed');
   }
 }

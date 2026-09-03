@@ -598,7 +598,7 @@ import { TemplateService, type TemplateBindingRecord } from '../core/services/te
                           <button type="button" class="secondary small" [disabled]="syncStatuses()[label.id] === locale.t('labelsSyncingRow')" (click)="syncLabel(label)">{{ syncStatuses()[label.id] === locale.t('labelsSyncingRow') ? locale.t('labelsSyncingRow') : locale.t('labelsSyncRowButton') }}</button>
                           <button type="button" class="secondary small" (click)="diagnoseLabel(label)">{{ locale.t('labelsDiagnoseButton') }}</button>
                           <button type="button" class="danger small" [disabled]="!isLocalLabel(label) || deletingId() === label.id" (click)="deleteLabel(label)">
-                            {{ deletingId() === label.id ? locale.t('labelsDeletingButton') : locale.t('companiesDeactivateButton') }}
+                            {{ deletingId() === label.id ? locale.t('labelsDeletingButton') : locale.t('actionDelete') }}
                           </button>
                         </div>
                         @if (syncDetails()[label.id]) {

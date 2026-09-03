@@ -11,7 +11,7 @@ const {
 const { SPREADSHEET_IMPORT_ERROR_CODES } = require('../../shared/spreadsheet');
 const { createImportJob, getImportJob, serializeImportJob, startImportJob } = require('../../shared/import-jobs');
 const { getSetting } = require('../providers/provider-setting.service');
-const { authenticateZkongProvider } = require('../providers/provider.service');
+const { authenticateZkongProvider, unbindZkongPriceTags } = require('../providers/provider.service');
 const { listLabels, getLabel, createLabel, updateLabel, deleteLabel, listLabelsFromZkong, syncLabelsFromZkongToLocal } = require('./label.service');
 const { normalizeImportedLabelRows, parseSpreadsheetToRows } = require('./label-import');
 const { runLabelImport } = require('./label-import.runner');
@@ -553,6 +553,39 @@ labelRouter.delete('/:id', authenticateJwt, requireTenantAccess, async (req, res
     }
     if (!requireTenantOwnership(req, res, existing.empresaId)) {
       return;
+    }
+
+    const priceTagCode = existing.priceTagBarCode || null;
+    if (!priceTagCode) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'LABEL_DELETE_FAILED', message: 'priceTagBarCode is required to unbind the label in ZKONG' },
+        requestId: req.requestId
+      });
+    }
+
+    try {
+      const credentials = await resolveZkongCredentials({});
+      await unbindZkongPriceTags(
+        credentials,
+        {
+          labelId: existing.id,
+          storeId: existing.zkongStoreId || credentials.storeId || null,
+          priceTagCodes: [priceTagCode]
+        },
+        {},
+        null,
+        async (innerCredentials) => authenticateZkongProvider(innerCredentials)
+      );
+    } catch (syncError) {
+      return res.status(502).json({
+        success: false,
+        error: {
+          code: syncError?.code || 'LABEL_ZKONG_DELETE_FAILED',
+          message: syncError?.message || 'Unable to delete label in ZKONG'
+        },
+        requestId: req.requestId
+      });
     }
 
     const deleted = await deleteLabel(req.params.id);

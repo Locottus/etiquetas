@@ -12,7 +12,7 @@ const {
 const { parseSpreadsheetToRows, SPREADSHEET_IMPORT_ERROR_CODES } = require('../../shared/spreadsheet');
 const { createImportJob, getImportJob, serializeImportJob, startImportJob } = require('../../shared/import-jobs');
 const { getSetting } = require('../providers/provider-setting.service');
-const { authenticateZkongProvider, syncLabelToZkong } = require('../providers/provider.service');
+const { authenticateZkongProvider, syncLabelToZkong, batchDeleteZkongItems } = require('../providers/provider.service');
 const { getEmpresa } = require('../empresas/empresa.service');
 const {
   listArticulos,
@@ -624,6 +624,37 @@ articuloRouter.delete('/:id', authenticateJwt, requireTenantAccess, async (req, 
     }
     if (!requireTenantOwnership(req, res, existing.empresaId)) {
       return;
+    }
+
+    const barcode = existing.barCode || existing.productSku || existing.productCode;
+    if (!barcode) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'ARTICLE_DELETE_FAILED', message: 'Item barcode is required to delete from ZKONG' },
+        requestId: req.requestId
+      });
+    }
+
+    try {
+      const credentials = await resolveZkongCredentials({});
+      await batchDeleteZkongItems(
+        credentials,
+        {
+          storeId: existing.zkongStoreId || credentials.storeId || null,
+          list: [barcode]
+        },
+        null,
+        async (innerCredentials) => authenticateZkongProvider(innerCredentials)
+      );
+    } catch (syncError) {
+      return res.status(502).json({
+        success: false,
+        error: {
+          code: syncError?.code || 'ARTICLE_ZKONG_DELETE_FAILED',
+          message: syncError?.message || 'Unable to delete item in ZKONG'
+        },
+        requestId: req.requestId
+      });
     }
 
     const deleted = await deactivateArticulo(req.params.id);
