@@ -88,27 +88,47 @@ import { StoreService, type StoreRecord } from '../core/services/store.service';
               </label>
             </div>
             <div class="extended-fields">
-              <p>Extended Fields (custFeature3..7)</p>
+              <p>{{ locale.t('productsExtendedFieldsTitle') }}</p>
               <div class="extended-grid">
                 <label>
-                  Extended field 3
-                  <input type="text" maxlength="255" [(ngModel)]="form.custFeature3" name="custFeature3" placeholder="Extended value 3" />
+                  {{ locale.t('productsExtendedFieldLabel', { number: 3 }) }}
+                  <input type="text" maxlength="255" [(ngModel)]="form.custFeature3" name="custFeature3" [placeholder]="locale.t('productsExtendedFieldPlaceholder', { number: 3 })" />
                 </label>
                 <label>
-                  Extended field 4
-                  <input type="text" maxlength="255" [(ngModel)]="form.custFeature4" name="custFeature4" placeholder="Extended value 4" />
+                  {{ locale.t('productsExtendedFieldLabel', { number: 4 }) }}
+                  <input type="text" maxlength="255" [(ngModel)]="form.custFeature4" name="custFeature4" [placeholder]="locale.t('productsExtendedFieldPlaceholder', { number: 4 })" />
                 </label>
                 <label>
-                  Extended field 5
-                  <input type="text" maxlength="255" [(ngModel)]="form.custFeature5" name="custFeature5" placeholder="Extended value 5" />
+                  {{ locale.t('productsExtendedFieldLabel', { number: 5 }) }}
+                  <input type="text" maxlength="255" [(ngModel)]="form.custFeature5" name="custFeature5" [placeholder]="locale.t('productsExtendedFieldPlaceholder', { number: 5 })" />
                 </label>
                 <label>
-                  Extended field 6
-                  <input type="text" maxlength="255" [(ngModel)]="form.custFeature6" name="custFeature6" placeholder="Extended value 6" />
+                  {{ locale.t('productsExtendedFieldLabel', { number: 6 }) }}
+                  <input type="text" maxlength="255" [(ngModel)]="form.custFeature6" name="custFeature6" [placeholder]="locale.t('productsExtendedFieldPlaceholder', { number: 6 })" />
                 </label>
                 <label>
-                  Extended field 7
-                  <input type="text" maxlength="255" [(ngModel)]="form.custFeature7" name="custFeature7" placeholder="Extended value 7" />
+                  {{ locale.t('productsExtendedFieldLabel', { number: 7 }) }}
+                  <input type="text" maxlength="255" [(ngModel)]="form.custFeature7" name="custFeature7" [placeholder]="locale.t('productsExtendedFieldPlaceholder', { number: 7 })" />
+                </label>
+                <label>
+                  {{ locale.t('productsExtendedFieldLabel', { number: 8 }) }}
+                  <input type="text" maxlength="255" [(ngModel)]="form.custFeature8" name="custFeature8" [placeholder]="locale.t('productsExtendedFieldPlaceholder', { number: 8 })" />
+                </label>
+                <label>
+                  {{ locale.t('productsExtendedFieldLabel', { number: 9 }) }}
+                  <input type="text" maxlength="255" [(ngModel)]="form.custFeature9" name="custFeature9" [placeholder]="locale.t('productsExtendedFieldPlaceholder', { number: 9 })" />
+                </label>
+                <label>
+                  {{ locale.t('productsExtendedFieldLabel', { number: 10 }) }}
+                  <input type="text" maxlength="255" [(ngModel)]="form.custFeature10" name="custFeature10" [placeholder]="locale.t('productsExtendedFieldPlaceholder', { number: 10 })" />
+                </label>
+                <label>
+                  {{ locale.t('productsExtendedFieldLabel', { number: 11 }) }}
+                  <input type="text" maxlength="255" [(ngModel)]="form.custFeature11" name="custFeature11" [placeholder]="locale.t('productsExtendedFieldPlaceholder', { number: 11 })" />
+                </label>
+                <label>
+                  {{ locale.t('productsExtendedFieldLabel', { number: 12 }) }}
+                  <input type="text" maxlength="255" [(ngModel)]="form.custFeature12" name="custFeature12" [placeholder]="locale.t('productsExtendedFieldPlaceholder', { number: 12 })" />
                 </label>
               </div>
             </div>
@@ -385,6 +405,11 @@ export class ProductsPageComponent implements OnInit {
     custFeature5: string;
     custFeature6: string;
     custFeature7: string;
+    custFeature8: string;
+    custFeature9: string;
+    custFeature10: string;
+    custFeature11: string;
+    custFeature12: string;
   } = {
     productCode: '',
     productSku: '',
@@ -400,7 +425,12 @@ export class ProductsPageComponent implements OnInit {
     custFeature4: '',
     custFeature5: '',
     custFeature6: '',
-    custFeature7: ''
+    custFeature7: '',
+    custFeature8: '',
+    custFeature9: '',
+    custFeature10: '',
+    custFeature11: '',
+    custFeature12: ''
   };
 
   async ngOnInit(): Promise<void> {
@@ -490,7 +520,12 @@ export class ProductsPageComponent implements OnInit {
       custFeature4: article.custFeature4 || '',
       custFeature5: article.custFeature5 || '',
       custFeature6: article.custFeature6 || '',
-      custFeature7: article.custFeature7 || ''
+      custFeature7: article.custFeature7 || '',
+      custFeature8: article.custFeature8 || '',
+      custFeature9: article.custFeature9 || '',
+      custFeature10: article.custFeature10 || '',
+      custFeature11: article.custFeature11 || '',
+      custFeature12: article.custFeature12 || ''
     };
   }
 
@@ -511,7 +546,12 @@ export class ProductsPageComponent implements OnInit {
       custFeature4: '',
       custFeature5: '',
       custFeature6: '',
-      custFeature7: ''
+      custFeature7: '',
+      custFeature8: '',
+      custFeature9: '',
+      custFeature10: '',
+      custFeature11: '',
+      custFeature12: ''
     };
   }
 
@@ -550,6 +590,11 @@ export class ProductsPageComponent implements OnInit {
         custFeature5: this.toNullable(this.form.custFeature5),
         custFeature6: this.toNullable(this.form.custFeature6),
         custFeature7: this.toNullable(this.form.custFeature7),
+        custFeature8: this.toNullable(this.form.custFeature8),
+        custFeature9: this.toNullable(this.form.custFeature9),
+        custFeature10: this.toNullable(this.form.custFeature10),
+        custFeature11: this.toNullable(this.form.custFeature11),
+        custFeature12: this.toNullable(this.form.custFeature12),
         syncStatus: 'pendiente' as const,
         source: 'local' as const,
         activo: true
@@ -627,11 +672,21 @@ export class ProductsPageComponent implements OnInit {
       custFeature5: item.custFeature5 || '',
       custFeature6: item.custFeature6 || '',
       custFeature7: item.custFeature7 || '',
+      custFeature8: item.custFeature8 || '',
+      custFeature9: item.custFeature9 || '',
+      custFeature10: item.custFeature10 || '',
+      custFeature11: item.custFeature11 || '',
+      custFeature12: item.custFeature12 || '',
       extendedField1: item.custFeature3 || '',
       extendedField2: item.custFeature4 || '',
       extendedField3: item.custFeature5 || '',
       extendedField4: item.custFeature6 || '',
       extendedField5: item.custFeature7 || '',
+      extendedField6: item.custFeature8 || '',
+      extendedField7: item.custFeature9 || '',
+      extendedField8: item.custFeature10 || '',
+      extendedField9: item.custFeature11 || '',
+      extendedField10: item.custFeature12 || '',
       zkongStoreId: item.zkongStoreId || '',
       priceTagBarCode: item.priceTagBarCode || '',
       syncStatus: item.syncStatus || 'pendiente'

@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["src/styles.scss"],
+  "sourcesContent": ["﻿@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap');\n\n* {\n  box-sizing: border-box;\n}\n\nhtml,\nbody {\n  margin: 0;\n  padding: 0;\n  min-height: 100%;\n}\n\nbody {\n  font-family: 'Space Grotesk', 'Segoe UI', sans-serif;\n}\r\n"],
+  "mappings": ";;;AAEA;AACE,cAAA;;AAGF;AAAA;AAEE,UAAA;AACA,WAAA;AACA,cAAA;;AAGF;AACE;IAAA,eAAA;IAAA,UAAA;IAAA;;",
+  "names": []
+}

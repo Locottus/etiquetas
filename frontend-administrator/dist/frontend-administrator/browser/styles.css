@@ -1,0 +1,21 @@
+@import "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap";
+
+/* src/styles.scss */
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+}
+body {
+  font-family:
+    "Space Grotesk",
+    "Segoe UI",
+    sans-serif;
+}
+
+/* angular:styles/global:styles */
+/*# sourceMappingURL=styles.css.map */

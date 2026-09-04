@@ -545,7 +545,12 @@ async function syncLabelToZkongOnce(label = {}, credentials = {}, fetcher = null
               custFeature4: safeItem.custFeature4 ?? null,
               custFeature5: safeItem.custFeature5 ?? null,
               custFeature6: safeItem.custFeature6 ?? null,
-              custFeature7: safeItem.custFeature7 ?? null
+              custFeature7: safeItem.custFeature7 ?? null,
+              custFeature8: safeItem.custFeature8 ?? null,
+              custFeature9: safeItem.custFeature9 ?? null,
+              custFeature10: safeItem.custFeature10 ?? null,
+              custFeature11: safeItem.custFeature11 ?? null,
+              custFeature12: safeItem.custFeature12 ?? null
             }
           : null
       }
@@ -637,6 +642,11 @@ function buildZkongSyncPayload(label = {}, tenant = {}, options = {}) {
   const custFeature5 = asStringOrNull(label?.custFeature5);
   const custFeature6 = asStringOrNull(label?.custFeature6);
   const custFeature7 = asStringOrNull(label?.custFeature7);
+  const custFeature8 = asStringOrNull(label?.custFeature8);
+  const custFeature9 = asStringOrNull(label?.custFeature9);
+  const custFeature10 = asStringOrNull(label?.custFeature10);
+  const custFeature11 = asStringOrNull(label?.custFeature11);
+  const custFeature12 = asStringOrNull(label?.custFeature12);
 
   if (!numericStoreId) {
     throw new Error('ZKONG storeId must be numeric. Configure label.zkongStoreId or credentials.storeId.');
@@ -675,7 +685,12 @@ function buildZkongSyncPayload(label = {}, tenant = {}, options = {}) {
         ...(custFeature4 ? { custFeature4 } : {}),
         ...(custFeature5 ? { custFeature5 } : {}),
         ...(custFeature6 ? { custFeature6 } : {}),
-        ...(custFeature7 ? { custFeature7 } : {})
+        ...(custFeature7 ? { custFeature7 } : {}),
+        ...(custFeature8 ? { custFeature8 } : {}),
+        ...(custFeature9 ? { custFeature9 } : {}),
+        ...(custFeature10 ? { custFeature10 } : {}),
+        ...(custFeature11 ? { custFeature11 } : {}),
+        ...(custFeature12 ? { custFeature12 } : {})
       }
     ]
   };

@@ -26,6 +26,11 @@ export interface ArticleRecord {
   custFeature5: string | null;
   custFeature6: string | null;
   custFeature7: string | null;
+  custFeature8: string | null;
+  custFeature9: string | null;
+  custFeature10: string | null;
+  custFeature11: string | null;
+  custFeature12: string | null;
   syncStatus: 'pendiente' | 'sincronizado' | 'error' | 'desvinculada';
   zkongStoreId: string | null;
   priceTagBarCode: string | null;

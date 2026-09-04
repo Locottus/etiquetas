@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["src/app/pages/not-found.page.ts"],
+  "sourcesContent": ["\n    .page { display: grid; gap: 0.75rem; place-items: start; }\n    .code { margin: 0; color: #0fb3c8; font-weight: 700; letter-spacing: 0.2em; }\n    a { color: #0f2238; font-weight: 600; }\n  "],
+  "mappings": ";AACI,CAAA;AAAQ,WAAA;AAAe,OAAA;AAAc,eAAA;;AACrC,CAAA;AAAQ,UAAA;AAAW,SAAA;AAAgB,eAAA;AAAkB,kBAAA;;AACrD;AAAI,SAAA;AAAgB,eAAA;;",
+  "names": []
+}
