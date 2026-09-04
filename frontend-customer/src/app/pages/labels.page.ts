@@ -329,10 +329,11 @@ h1 { margin: 0 0 0.25rem; }
 p { margin: 0; color: #536273; }
 .empresa-badge { margin-top: 0.45rem; color: #0f6fff; font-weight: 700; }
 .section-header { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.75rem; flex-wrap: wrap; }
-.form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; margin-bottom: 0.75rem; }
-label { display: grid; gap: 0.35rem; font-weight: 600; color: #23313f; }
+.form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 0.75rem; margin-bottom: 0.75rem; }
+.form-row > *, .filter-row > *, label { min-width: 0; }
+label { display: grid; gap: 0.35rem; font-weight: 600; color: #23313f; min-width: 0; }
 input, select, button { font: inherit; }
-input, select { padding: 0.7rem 0.75rem; border: 1px solid #cad8e1; border-radius: 8px; }
+input, select { width: 100%; max-width: 100%; min-width: 0; padding: 0.7rem 0.75rem; border: 1px solid #cad8e1; border-radius: 8px; }
 .actions { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
 button { border: 0; border-radius: 999px; padding: 0.7rem 1rem; cursor: pointer; }
 button:disabled { opacity: 0.7; cursor: not-allowed; }
@@ -351,9 +352,9 @@ button:disabled { opacity: 0.7; cursor: not-allowed; }
 .preview-header { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.5rem; color: #23313f; }
 .preview-header span { display: block; color: #536273; font-size: 0.92rem; }
 .table-scroll { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
-.preview-table, table { width: 100%; border-collapse: collapse; }
+.preview-table, table { width: 100%; min-width: 620px; border-collapse: collapse; }
 .preview-table th, .preview-table td, th, td { padding: 0.65rem 0.45rem; border-bottom: 1px solid #e8edf2; text-align: left; }
-.filter-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.65rem; align-items: end; margin-bottom: 0.85rem; }
+.filter-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 0.65rem; align-items: end; margin-bottom: 0.85rem; }
 .binding-card { margin-bottom: 1rem; padding: 0.85rem; border: 1px solid #dce7f1; border-radius: 10px; background: linear-gradient(180deg, #f8fbff, #ffffff); }
 .section-header.compact { margin-bottom: 0.4rem; }
 .empty-state { border: 1px dashed #cad8e1; border-radius: 10px; padding: 1rem; display: grid; gap: 0.25rem; background: #f9fbfd; }
@@ -362,9 +363,18 @@ button:disabled { opacity: 0.7; cursor: not-allowed; }
 .row-message { margin-top: 0.35rem; max-width: 44ch; }
 @media (max-width: 900px) {
   .hero { flex-direction: column; align-items: flex-start; }
-  .preview-table, table { min-width: 680px; }
-  .actions button { width: 100%; }
-  .preview-header .actions { width: 100%; }
+  .actions { width: 100%; }
+  .actions > * { flex: 1 1 100%; }
+}
+@media (max-width: 640px) {
+  .page { gap: 0.75rem; }
+  .form-row, .filter-row { grid-template-columns: 1fr; }
+  .section-header, .preview-header, .import-block, .row-actions { flex-direction: column; align-items: stretch; }
+  .actions { width: 100%; }
+  .actions > * { width: 100%; }
+  .file-picker { width: 100%; justify-content: center; }
+  .checkbox-inline { width: 100%; justify-content: flex-start; }
+  .preview-table, table { min-width: 0; }
 }`
 })
 export class LabelsPageComponent implements OnInit {
