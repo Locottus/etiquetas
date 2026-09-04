@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="ESL logo">
+  <defs>
+    <linearGradient id="bg" x1="0" x2="1" y1="0" y2="1">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#1d4ed8"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0%" stop-color="#34d399"/>
+      <stop offset="100%" stop-color="#22c55e"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="56" height="56" rx="16" fill="url(#bg)"/>
+  <rect x="14" y="18" width="36" height="28" rx="6" fill="#f8fafc"/>
+  <rect x="18" y="22" width="28" height="20" rx="4" fill="none" stroke="#1e293b" stroke-width="1.5"/>
+  <g fill="#0f172a">
+    <rect x="22" y="26" width="2" height="12"/>
+    <rect x="27" y="26" width="2" height="12"/>
+    <rect x="32" y="26" width="2" height="12"/>
+    <rect x="37" y="26" width="2" height="12"/>
+    <rect x="42" y="26" width="2" height="12"/>
+  </g>
+  <rect x="14" y="14" width="20" height="8" rx="4" fill="url(#accent)"/>
+  <path d="M18 46h28" stroke="#0f172a" stroke-width="2" stroke-linecap="round"/>
+  <path d="M20 48c3-3 5-4 8-4s5 1 8 4" fill="none" stroke="#0f172a" stroke-width="2" stroke-linecap="round"/>
+</svg>
