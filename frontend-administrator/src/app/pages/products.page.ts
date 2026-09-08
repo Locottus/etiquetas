@@ -111,43 +111,43 @@ import { StoreService, type StoreRecord } from '../core/services/store.service';
               <p>{{ locale.t('productsExtendedFieldsTitle') }}</p>
               <div class="extended-grid">
                 <label>
-                  {{ locale.t('productsExtendedFieldLabel', { number: 3 }) }}
+                  {{ locale.t('productsExtendedFieldLabel3') }}
                   <input [(ngModel)]="form.custFeature3" name="custFeature3" [placeholder]="locale.t('productsExtendedFieldPlaceholder', { number: 3 })" />
                 </label>
                 <label>
-                  {{ locale.t('productsExtendedFieldLabel', { number: 4 }) }}
+                  {{ locale.t('productsExtendedFieldLabel4') }}
                   <input [(ngModel)]="form.custFeature4" name="custFeature4" [placeholder]="locale.t('productsExtendedFieldPlaceholder', { number: 4 })" />
                 </label>
                 <label>
-                  {{ locale.t('productsExtendedFieldLabel', { number: 5 }) }}
+                  {{ locale.t('productsExtendedFieldLabel5') }}
                   <input [(ngModel)]="form.custFeature5" name="custFeature5" [placeholder]="locale.t('productsExtendedFieldPlaceholder', { number: 5 })" />
                 </label>
                 <label>
-                  {{ locale.t('productsExtendedFieldLabel', { number: 6 }) }}
+                  {{ locale.t('productsExtendedFieldLabel6') }}
                   <input [(ngModel)]="form.custFeature6" name="custFeature6" [placeholder]="locale.t('productsExtendedFieldPlaceholder', { number: 6 })" />
                 </label>
                 <label>
-                  {{ locale.t('productsExtendedFieldLabel', { number: 7 }) }}
+                  {{ locale.t('productsExtendedFieldLabel7') }}
                   <input [(ngModel)]="form.custFeature7" name="custFeature7" [placeholder]="locale.t('productsExtendedFieldPlaceholder', { number: 7 })" />
                 </label>
                 <label>
-                  {{ locale.t('productsExtendedFieldLabel', { number: 8 }) }}
+                  {{ locale.t('productsExtendedFieldLabel8') }}
                   <input [(ngModel)]="form.custFeature8" name="custFeature8" [placeholder]="locale.t('productsExtendedFieldPlaceholder', { number: 8 })" />
                 </label>
                 <label>
-                  {{ locale.t('productsExtendedFieldLabel', { number: 9 }) }}
+                  {{ locale.t('productsExtendedFieldLabel9') }}
                   <input [(ngModel)]="form.custFeature9" name="custFeature9" [placeholder]="locale.t('productsExtendedFieldPlaceholder', { number: 9 })" />
                 </label>
                 <label>
-                  {{ locale.t('productsExtendedFieldLabel', { number: 10 }) }}
+                  {{ locale.t('productsExtendedFieldLabel10') }}
                   <input [(ngModel)]="form.custFeature10" name="custFeature10" [placeholder]="locale.t('productsExtendedFieldPlaceholder', { number: 10 })" />
                 </label>
                 <label>
-                  {{ locale.t('productsExtendedFieldLabel', { number: 11 }) }}
+                  {{ locale.t('productsExtendedFieldLabel11') }}
                   <input [(ngModel)]="form.custFeature11" name="custFeature11" [placeholder]="locale.t('productsExtendedFieldPlaceholder', { number: 11 })" />
                 </label>
                 <label>
-                  {{ locale.t('productsExtendedFieldLabel', { number: 12 }) }}
+                  {{ locale.t('productsExtendedFieldLabel12') }}
                   <input [(ngModel)]="form.custFeature12" name="custFeature12" [placeholder]="locale.t('productsExtendedFieldPlaceholder', { number: 12 })" />
                 </label>
               </div>

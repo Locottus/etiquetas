@@ -227,11 +227,11 @@ import { StoreService, type StoreRecord } from '../core/services/store.service';
 
             <div class="form-row">
               <label>
-                {{ locale.t('labelsShelfNumField') }}
+                {{ locale.t('labelsFieldShelfNum') }}
                 <input [ngModel]="bindingDraft.shelfNum" (ngModelChange)="bindingDraft.shelfNum = $event || ''" placeholder="A-01" />
               </label>
               <label>
-                {{ locale.t('labelsApMacField') }}
+                {{ locale.t('labelsFieldApMac') }}
                 <input [ngModel]="bindingDraft.apMac" (ngModelChange)="bindingDraft.apMac = $event || ''" placeholder="A0A3B962E350" />
               </label>
             </div>

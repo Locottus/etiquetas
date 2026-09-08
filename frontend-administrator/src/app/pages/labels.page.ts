@@ -292,7 +292,7 @@ import { TemplateService, type TemplateBindingRecord } from '../core/services/te
 
             <div class="form-row">
               <label>
-                {{ locale.t('labelsLocalLabelField') }}
+                {{ locale.t('labelsFieldLocalLabel') }}
                 <select [ngModel]="bindingLabelId()" (ngModelChange)="onBindingLabelChange($event)">
                   <option [ngValue]="null">{{ locale.t('labelsSelectLabelPlaceholder') }}</option>
                   @for (label of localLabels(); track label.id) {
@@ -301,7 +301,7 @@ import { TemplateService, type TemplateBindingRecord } from '../core/services/te
                 </select>
               </label>
               <label>
-                {{ locale.t('labelsStoreIdField') }}
+                {{ locale.t('labelsFieldStoreId') }}
                 <select [ngModel]="bindingDraft.storeId" (ngModelChange)="bindingDraft.storeId = $event || ''">
                   <option value="">{{ locale.t('labelsSelectStoreGeneric') }}</option>
                   @for (store of bindingStoreOptions(); track store.storeId) {
@@ -310,11 +310,11 @@ import { TemplateService, type TemplateBindingRecord } from '../core/services/te
                 </select>
               </label>
               <label>
-                {{ locale.t('labelsProductIdField') }}
+                {{ locale.t('labelsFieldProductId') }}
                 <input [ngModel]="bindingDraft.itemBarCode" (ngModelChange)="bindingDraft.itemBarCode = $event || ''" placeholder="10001013" list="binding-product-id-options" />
               </label>
               <label>
-                {{ locale.t('labelsEslBarcodeField') }}
+                {{ locale.t('labelsFieldEslBarcode') }}
                 <input [ngModel]="bindingDraft.priceTagCode" (ngModelChange)="onBindingPriceTagCodeChange($event)" placeholder="837407A05" list="binding-price-tag-options" />
               </label>
             </div>
@@ -333,11 +333,11 @@ import { TemplateService, type TemplateBindingRecord } from '../core/services/te
 
             <div class="form-row">
               <label>
-                {{ locale.t('labelsShelfNumField') }}
+                {{ locale.t('labelsFieldShelfNum') }}
                 <input [ngModel]="bindingDraft.shelfNum" (ngModelChange)="bindingDraft.shelfNum = $event || ''" placeholder="A-01" />
               </label>
               <label>
-                {{ locale.t('labelsApMacField') }}
+                {{ locale.t('labelsFieldApMac') }}
                 <input [ngModel]="bindingDraft.apMac" (ngModelChange)="bindingDraft.apMac = $event || ''" placeholder="A0A3B962E350" />
               </label>
             </div>
