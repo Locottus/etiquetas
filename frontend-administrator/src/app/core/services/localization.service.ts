@@ -1783,4 +1783,8 @@ export class LocalizationService {
       value as string
     );
   }
+
+  getTranslationsForLanguage(language: LanguageCode): Record<string, string> {
+    return { ...translations[language] };
+  }
 }

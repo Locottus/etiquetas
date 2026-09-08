@@ -6,6 +6,7 @@ const { requireAdmin, requireTenantAccess } = require('../../middlewares/authori
 const {
   listCustomizationsForScope,
   getCatalog,
+  rebuildCatalogFromFrontends,
   upsertCustomization,
   deleteCustomization,
   cloneCustomizations,
@@ -88,6 +89,15 @@ uiTextCustomizationRouter.get('/catalog', authenticateJwt, requireAdmin, async (
 
     const data = await getCatalog({ empresaId, portal, modulo, idioma });
     return res.json({ success: true, data, requestId: req.requestId });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+uiTextCustomizationRouter.post('/catalog/rebuild', authenticateJwt, requireAdmin, async (req, res, next) => {
+  try {
+    const data = await rebuildCatalogFromFrontends();
+    return res.status(200).json({ success: true, data, requestId: req.requestId });
   } catch (error) {
     return next(error);
   }

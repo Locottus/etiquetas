@@ -50,6 +50,15 @@ export type UiTextCustomizationUpsertPayload = {
   texto: string;
 };
 
+export type UiTextCustomizationCatalogRebuildResult = {
+  administrator: number;
+  customer: number;
+  files?: {
+    administrator?: string;
+    customer?: string;
+  };
+};
+
 @Injectable({ providedIn: 'root' })
 export class UiTextCustomizationService {
   private readonly http = inject(HttpClient);
@@ -113,6 +122,21 @@ export class UiTextCustomizationService {
     return response?.data ?? null;
   }
 
+  async rebuildCatalog(): Promise<UiTextCustomizationCatalogRebuildResult | null> {
+    const token = this.authService.getToken();
+    const response = await firstValueFrom(
+      this.http.post<{ success: boolean; data: UiTextCustomizationCatalogRebuildResult }>(
+        `${API_BASE_URL}/ui-text-customizations/catalog/rebuild`,
+        {},
+        {
+          headers: token ? { Authorization: `Bearer ${token}` } : undefined
+        }
+      )
+    );
+
+    return response?.data ?? null;
+  }
+
   async upsert(payload: UiTextCustomizationUpsertPayload): Promise<UiTextCustomizationRecord> {
     const token = this.authService.getToken();
     const response = await firstValueFrom(
@@ -125,13 +149,22 @@ export class UiTextCustomizationService {
     return response.data;
   }
 
-  async remove(id: string): Promise<void> {
+  async remove(id: string, scope?: {
+    empresaId: string;
+    portal: UiTextCustomizationPortal;
+    idioma: UiTextCustomizationLanguage;
+    modulo: UiTextCustomizationModule;
+  }): Promise<void> {
     const token = this.authService.getToken();
     await firstValueFrom(
       this.http.delete<{ success: boolean }>(`${API_BASE_URL}/ui-text-customizations/${id}`, {
         headers: token ? { Authorization: `Bearer ${token}` } : undefined
       })
     );
+
+    if (scope) {
+      this.invalidateScope(scope.empresaId, scope.portal, scope.idioma, scope.modulo);
+    }
   }
 
   invalidateScope(empresaId: string, portal: UiTextCustomizationPortal, idioma: UiTextCustomizationLanguage, modulo: UiTextCustomizationModule): void {
