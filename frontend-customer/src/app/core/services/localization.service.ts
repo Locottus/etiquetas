@@ -1,6 +1,13 @@
-import { Injectable, computed, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { firstValueFrom } from 'rxjs';
+
+import { API_BASE_URL } from '../config/api.config';
+import { AuthService } from './auth.service';
 
 export type LanguageCode = 'en' | 'es' | 'fr' | 'pt';
+export type UiTextModule = 'labels' | 'products' | 'stores' | 'dashboard' | 'files';
+export type UiTextOverrides = Record<string, string>;
 
 const translations = {
   en: {
@@ -99,6 +106,7 @@ const translations = {
     labelsMessage: 'Base module for onboarding, status, connectivity and product-label assignments.',
     productsTitle: 'Products',
     productsMessage: 'Area prepared for catalog, pricing and relationship with labels.',
+    productsSapCode: 'Product SKU',
     storesTitle: 'Stores and departments',
     storesMessage: 'Baseline for branches, floor areas and retail label placement.',
     usersTitle: 'Users, roles and permissions',
@@ -368,6 +376,7 @@ const translations = {
     labelsMessage: 'Modulo base para altas, estado, conectividad y asignaciones producto-etiqueta.',
     productsTitle: 'Productos',
     productsMessage: 'Area preparada para catalogo, precios y relacion con etiquetas.',
+    productsSapCode: 'Codigo SAP',
     storesTitle: 'Tiendas y departamentos',
     storesMessage: 'Base para sucursales, areas de piso y ubicacion de etiquetas en retail.',
     usersTitle: 'Usuarios, roles y permisos',
@@ -637,6 +646,7 @@ const translations = {
     labelsMessage: 'Module de base pour l integration, l etat, la connectivite et les affectations produit-etiquette.',
     productsTitle: 'Produits',
     productsMessage: 'Zone preparee pour catalogue, prix et relation avec les etiquettes.',
+    productsSapCode: 'Code SAP',
     storesTitle: 'Magasins et departements',
     storesMessage: 'Base pour succursales, zones de vente et positionnement des etiquettes en magasin.',
     usersTitle: 'Utilisateurs, roles et permissions',
@@ -906,6 +916,7 @@ const translations = {
     labelsMessage: 'Modulo base para cadastro, status, conectividade e vinculacao produto-etiqueta.',
     productsTitle: 'Produtos',
     productsMessage: 'Area preparada para catalogo, precos e relacionamento com etiquetas.',
+    productsSapCode: 'Codigo SAP',
     storesTitle: 'Lojas e departamentos',
     storesMessage: 'Base para filiais, areas de piso e localizacao de etiquetas no varejo.',
     usersTitle: 'Usuarios, papeis e permissoes',
@@ -1100,7 +1111,16 @@ function resolveInitialLanguage(): LanguageCode {
 
 @Injectable({ providedIn: 'root' })
 export class LocalizationService {
+  private readonly http = inject(HttpClient);
+  private readonly authService = inject(AuthService);
   private readonly currentLanguageSignal = signal<LanguageCode>(resolveInitialLanguage());
+  private readonly overridesSignal = signal<UiTextOverrides>({});
+  private readonly activeScopeSignal = signal<{
+    empresaId: string;
+    portal: 'customer' | 'administrator';
+    modulo: UiTextModule;
+    idioma: LanguageCode;
+  } | null>(null);
 
   readonly currentLanguage = computed(() => this.currentLanguageSignal());
   readonly availableLanguages = [
@@ -1122,10 +1142,65 @@ export class LocalizationService {
     this.currentLanguageSignal.set(language);
     globalThis.localStorage?.setItem(LANGUAGE_STORAGE_KEY, language);
     document.documentElement.lang = language;
+
+    const activeScope = this.activeScopeSignal();
+    if (activeScope) {
+      void this.loadOverridesForScope(activeScope.empresaId, activeScope.portal, activeScope.modulo, language);
+    }
+  }
+
+  async loadOverridesForScope(
+    empresaId?: string | null,
+    portal: 'customer' | 'administrator' = 'customer',
+    modulo: UiTextModule = 'products',
+    idioma: LanguageCode = this.currentLanguageSignal()
+  ): Promise<void> {
+    const companyId = empresaId ?? this.authService.currentEmpresa()?.id ?? null;
+    if (!companyId) {
+      this.clearOverrides();
+      this.activeScopeSignal.set(null);
+      return;
+    }
+
+    try {
+      const token = this.authService.getToken();
+      const response = await firstValueFrom(
+        this.http.get<{ success: boolean; data?: Array<{ clave: string; texto: string }> }>(`${API_BASE_URL}/ui-text-customizations`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+          params: {
+            empresaId: companyId,
+            portal,
+            idioma,
+            modulo
+          }
+        })
+      );
+
+      const nextOverrides = Object.fromEntries((response.data ?? []).map((entry) => [entry.clave, entry.texto]));
+      this.activeScopeSignal.set({ empresaId: companyId, portal, modulo, idioma });
+      this.overridesSignal.set(nextOverrides);
+    } catch {
+      this.activeScopeSignal.set({ empresaId: companyId, portal, modulo, idioma });
+      this.overridesSignal.set({});
+    }
+  }
+
+  async syncCompanyOverridesForModule(modulo: UiTextModule): Promise<void> {
+    const empresaId = this.authService.currentEmpresa()?.id ?? null;
+    await this.loadOverridesForScope(empresaId, 'customer', modulo, this.currentLanguageSignal());
+  }
+
+  setOverrides(overrides: UiTextOverrides): void {
+    this.overridesSignal.set(overrides ?? {});
+  }
+
+  clearOverrides(): void {
+    this.overridesSignal.set({});
   }
 
   t(key: TranslationKey, params?: Record<string, string | number>): string {
-    const value = translations[this.currentLanguageSignal()][key];
+    const overrideValue = this.overridesSignal()[key as string];
+    const value = overrideValue ?? translations[this.currentLanguageSignal()][key];
     if (!params) {
       return value;
     }

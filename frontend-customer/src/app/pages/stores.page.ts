@@ -58,9 +58,11 @@ export class StoresPageComponent implements OnInit {
   protected readonly error = signal<string | null>(null);
 
   async ngOnInit(): Promise<void> {
+    const empresaId = this.authService.currentEmpresa()?.id ?? null;
+
     try {
-      const empresaId = this.authService.currentEmpresa()?.id ?? null;
       this.stores.set(await this.storeService.list(empresaId));
+      await this.locale.loadOverridesForScope(empresaId, 'customer', 'stores', this.locale.currentLanguage());
     } catch (error) {
       this.error.set(error instanceof Error ? error.message : this.locale.t('storesLoadFailed'));
     } finally {

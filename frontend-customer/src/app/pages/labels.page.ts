@@ -499,7 +499,11 @@ export class LabelsPageComponent implements OnInit {
       return;
     }
 
-    await Promise.all([this.loadStores(empresaId), this.loadLabels(empresaId)]);
+    await Promise.all([
+      this.loadStores(empresaId),
+      this.loadLabels(empresaId),
+      this.locale.loadOverridesForScope(empresaId, 'customer', 'labels', this.locale.currentLanguage())
+    ]);
   }
 
   protected onDestinationStoreChange(value: string | null): void {

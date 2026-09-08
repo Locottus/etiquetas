@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -151,7 +151,7 @@ import { ZkongMediaMode, ZkongMediaResponse, ZkongMediaService } from '../core/s
     pre { margin: 0; overflow: auto; font-size: 0.82rem; background: #f8fbff; padding: 0.75rem; border-radius: 10px; }
   `
 })
-export class FilesPageComponent {
+export class FilesPageComponent implements OnInit {
   protected readonly locale = inject(LocalizationService);
   private readonly auth = inject(AuthService);
   private readonly media = inject(ZkongMediaService);
@@ -175,6 +175,15 @@ export class FilesPageComponent {
     itemTitle: '',
     parseAlgorithm: ''
   };
+
+  async ngOnInit(): Promise<void> {
+    await this.locale.loadOverridesForScope(
+      this.auth.currentEmpresa()?.id ?? null,
+      'customer',
+      'files',
+      this.locale.currentLanguage()
+    );
+  }
 
   protected accept(): string {
     return this.mode() === 'merchant-video'

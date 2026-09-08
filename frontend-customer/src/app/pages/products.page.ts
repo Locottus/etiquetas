@@ -47,8 +47,8 @@ import { StoreService, type StoreRecord } from '../core/services/store.service';
                 <input [(ngModel)]="form.productCode" name="productCode" required placeholder="816753723" />
               </label>
               <label>
-                Product SKU
-                <input [(ngModel)]="form.productSku" name="productSku" placeholder="SKU-816753723" />
+                {{ locale.t('productsSapCode') }}
+                <input [(ngModel)]="form.productSku" name="productSku" placeholder="SAP-816753723" />
               </label>
               <label>
                 BarCode
@@ -235,7 +235,7 @@ import { StoreService, type StoreRecord } from '../core/services/store.service';
                 <thead>
                   <tr>
                     <th>Product Code</th>
-                    <th>SKU</th>
+                    <th>{{ locale.t('productsSapCode') }}</th>
                     <th>Item Title</th>
                     <th>Price</th>
                     <th>Sync</th>
@@ -439,7 +439,11 @@ export class ProductsPageComponent implements OnInit {
       return;
     }
 
-    await Promise.all([this.loadStores(companyId), this.loadArticles(companyId)]);
+    await Promise.all([
+      this.loadStores(companyId),
+      this.loadArticles(companyId),
+      this.locale.loadOverridesForScope(companyId, 'customer', 'products', this.locale.currentLanguage())
+    ]);
   }
 
   private toNullable(value: string): string | null {

@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 
 import { AuthService } from '../core/services/auth.service';
@@ -138,7 +138,7 @@ import { LocalizationService } from '../core/services/localization.service';
     .metrics strong { font-size: 1.6rem; color: #081627; }
   `
 })
-export class DashboardPageComponent {
+export class DashboardPageComponent implements OnInit {
   protected readonly locale = inject(LocalizationService);
   private readonly auth = inject(AuthService);
 
@@ -163,5 +163,14 @@ export class DashboardPageComponent {
 
   constructor() {
     void this.auth.loadProfile();
+  }
+
+  async ngOnInit(): Promise<void> {
+    await this.locale.loadOverridesForScope(
+      this.auth.currentEmpresa()?.id ?? null,
+      'customer',
+      'dashboard',
+      this.locale.currentLanguage()
+    );
   }
 }

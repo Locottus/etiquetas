@@ -33,8 +33,26 @@ model Empresa {
   articulos       Articulo[]
   etiquetas       Etiqueta[]
   accessPoints    ZkongAccessPoint[]
+  personalizacionesTextoUi PersonalizacionTextoUi[]
 
   @@map("empresa")
+}
+
+model PersonalizacionTextoUi {
+  id                  String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  empresaId           String   @map("empresa_id") @db.Uuid
+  empresa             Empresa  @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  portal              String   @db.VarChar(20)
+  idioma              String   @db.VarChar(2)
+  modulo              String   @db.VarChar(60)
+  clave               String   @db.VarChar(120)
+  texto               String   @db.VarChar(500)
+  fechaCreacion       DateTime @default(now()) @map("fecha_creacion") @db.Timestamptz(6)
+  fechaActualizacion  DateTime @default(now()) @map("fecha_actualizacion") @db.Timestamptz(6)
+
+  @@unique([empresaId, portal, idioma, modulo, clave], map: "idx_personalizacion_texto_ui_empresa_portal_idioma_modulo_clave")
+  @@index([empresaId, portal, idioma, modulo], map: "idx_personalizacion_texto_ui_empresa_portal_idioma_modulo")
+  @@map("personalizacion_texto_ui")
 }
 
 model Tienda {
