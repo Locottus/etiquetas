@@ -1105,7 +1105,7 @@ export class LabelsPageComponent implements OnInit {
       this.resetForm();
     } catch (error) {
       console.error('Unable to save label', error);
-      this.importErrors.set(['No se pudo guardar la etiqueta. Revisa datos y vuelve a intentar.']);
+      this.importErrors.set([this.describeImportError(error, 'No se pudo guardar la etiqueta. Revisa datos y vuelve a intentar.')]);
     } finally {
       this.saving.set(false);
     }
@@ -1135,7 +1135,7 @@ export class LabelsPageComponent implements OnInit {
       }
     } catch (error) {
       console.error('Unable to delete label', error);
-      this.importErrors.set([this.locale.t('labelsErrDeactivateFailed')]);
+      this.importErrors.set([this.describeImportError(error, this.locale.t('labelsErrDeactivateFailed'))]);
     } finally {
       this.deletingId.set(null);
     }
@@ -1205,7 +1205,7 @@ export class LabelsPageComponent implements OnInit {
       const finished = await this.pollImportJob(job);
 
       if (finished.status === 'failed') {
-        this.importErrors.set([finished.error?.message || 'La importacion fallo.']);
+        this.importErrors.set([this.describeImportError(finished.error, 'La importacion fallo.')]);
         return;
       }
 
@@ -1233,12 +1233,79 @@ export class LabelsPageComponent implements OnInit {
     return current;
   }
 
-  private describeImportError(error: unknown): string {
-    const message = error instanceof HttpErrorResponse
-      ? error.error?.error?.message
-      : (error as { message?: string } | null)?.message;
+  private describeImportError(error: unknown, fallback?: string): string {
+    if (error instanceof HttpErrorResponse && error.status === 0) {
+      return 'No fue posible conectar con el servidor. Revisa tu red e intenta nuevamente.';
+    }
 
-    return message || 'No se pudo completar la importacion. Verifica columnas y contenido del archivo.';
+    const payload = this.extractPayload(error);
+    const message = this.pickMessage(payload) ?? this.pickMessage(error);
+    const details = this.extractDetails(payload);
+
+    if (message && details) {
+      return `${message} Detalle: ${details}`;
+    }
+
+    return message || fallback || 'No se pudo completar la importacion. Verifica columnas y contenido del archivo.';
+  }
+
+  private extractPayload(errorLike: unknown): unknown {
+    if (errorLike instanceof HttpErrorResponse) {
+      return errorLike.error;
+    }
+    if (!this.isRecord(errorLike)) {
+      return null;
+    }
+    const nestedError = errorLike['error'];
+    return this.isRecord(nestedError) ? nestedError : errorLike;
+  }
+
+  private pickMessage(source: unknown): string | undefined {
+    if (!this.isRecord(source)) {
+      return undefined;
+    }
+    const direct = source['message'];
+    if (typeof direct === 'string' && direct.trim()) {
+      return direct.trim();
+    }
+    const nestedError = source['error'];
+    if (!this.isRecord(nestedError)) {
+      return undefined;
+    }
+    const nestedMessage = nestedError['message'];
+    return typeof nestedMessage === 'string' && nestedMessage.trim() ? nestedMessage.trim() : undefined;
+  }
+
+  private extractDetails(source: unknown): string | null {
+    if (!this.isRecord(source)) {
+      return null;
+    }
+    const nestedError = source['error'];
+    const rawDetails = this.isRecord(nestedError) ? nestedError['details'] : source['details'];
+    if (!Array.isArray(rawDetails) || rawDetails.length === 0) {
+      return null;
+    }
+
+    const details = rawDetails
+      .slice(0, 3)
+      .map((detail) => {
+        if (!this.isRecord(detail)) {
+          return null;
+        }
+        const field = typeof detail['field'] === 'string' ? detail['field'] : '';
+        const message = typeof detail['message'] === 'string' ? detail['message'] : '';
+        if (!message) {
+          return null;
+        }
+        return field ? `${field}: ${message}` : message;
+      })
+      .filter((detail): detail is string => Boolean(detail));
+
+    return details.length ? details.join(' | ') : null;
+  }
+
+  private isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null;
   }
 
   protected async syncLabel(label: LabelRecord): Promise<void> {
@@ -1662,7 +1729,7 @@ export class LabelsPageComponent implements OnInit {
       this.importErrors.set([]);
     } catch (error) {
       console.error('Unable to load labels', error);
-      this.importErrors.set([this.locale.t('labelsErrLoadLabelsFailed')]);
+      this.importErrors.set([this.describeImportError(error, this.locale.t('labelsErrLoadLabelsFailed'))]);
       this.labels.set([]);
     } finally {
       this.loading.set(false);
@@ -1738,7 +1805,7 @@ export class LabelsPageComponent implements OnInit {
       this.accessPoints.set(synced);
     } catch (error) {
       console.error('Unable to sync access points', error);
-      this.importErrors.set([this.locale.t('labelsErrSyncApsFailed')]);
+      this.importErrors.set([this.describeImportError(error, this.locale.t('labelsErrSyncApsFailed'))]);
     } finally {
       this.syncingAccessPoints.set(false);
     }
@@ -1771,7 +1838,7 @@ export class LabelsPageComponent implements OnInit {
     } catch (error) {
       console.error('Unable to sync local labels from ZKONG', error);
       this.bulkSyncStatus.set(this.locale.t('labelsLocalSyncFailed'));
-      this.importErrors.set([this.locale.t('labelsLocalSyncFailedDetail')]);
+      this.importErrors.set([this.describeImportError(error, this.locale.t('labelsLocalSyncFailedDetail'))]);
     } finally {
       this.syncingLocalFromZkong.set(false);
     }
@@ -1946,7 +2013,7 @@ export class LabelsPageComponent implements OnInit {
       this.batchBindingPreview.set(preview);
     } catch (error) {
       console.error('Unable to parse batch binding file', error);
-      this.batchBindingErrors.set(['No se pudo leer el archivo. Usa formato Excel o CSV válido.']);
+      this.batchBindingErrors.set([this.describeImportError(error, 'No se pudo leer el archivo. Usa formato Excel o CSV valido.')]);
       this.batchBindingFile.set(null);
       this.batchBindingFileName.set('');
       this.batchBindingRows.set([]);
@@ -1993,7 +2060,7 @@ export class LabelsPageComponent implements OnInit {
       }
     } catch (error) {
       console.error('Unable to process batch binding', error);
-      this.batchBindingErrors.set(['No se pudo procesar el batch binding. Verifica credenciales ZKONG y datos.']);
+      this.batchBindingErrors.set([this.describeImportError(error, 'No se pudo procesar el batch binding. Verifica credenciales ZKONG y datos.')]);
     } finally {
       this.batchBindingRunning.set(false);
     }

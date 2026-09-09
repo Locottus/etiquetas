@@ -1,5 +1,6 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
+import { HttpErrorResponse } from '@angular/common/http';
 
 import { LocalizationService } from '../core/services/localization.service';
 import { EmpresaService, Empresa } from '../core/services/empresa.service';
@@ -55,6 +56,12 @@ import { DrawerComponent } from '../shared/drawer.component';
               </span>
             }
           </div>
+
+          @if (pageMessage()) {
+            <div class="api-feedback" [class.api-feedback--success]="pageMessage()!.type === 'success'" [class.api-feedback--error]="pageMessage()!.type === 'error'">
+              {{ pageMessage()!.text }}
+            </div>
+          }
 
           @if (loading()) {
             <div class="table-state">{{ locale.t('loading') }}</div>
@@ -206,6 +213,9 @@ import { DrawerComponent } from '../shared/drawer.component';
     .count-badge { background: #e2eff6; border-radius: 20px; padding: 0.15rem 0.55rem; font-size: 0.72rem; font-weight: 700; color: #0f2238; min-width: 24px; text-align: center; flex-shrink: 0; }
     .user-panel { border: 1px solid #cad8e1; border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; background: white; }
     .panel-toolbar { display: flex; gap: 0.75rem; align-items: center; padding: 0.85rem 1rem; border-bottom: 1px solid #cad8e1; background: #f8fbfd; flex-wrap: wrap; }
+    .api-feedback { margin: 0.85rem 1rem 0; padding: 0.6rem 0.8rem; border-radius: 10px; font-size: 0.84rem; font-weight: 600; }
+    .api-feedback--success { background: #e8f8ee; border: 1px solid #bfe8cf; color: #1b6f44; }
+    .api-feedback--error { background: #fde9e9; border: 1px solid #f5c2c2; color: #9d2020; }
     .search { flex: 1; min-width: 160px; border: 1px solid #cad8e1; border-radius: 8px; padding: 0.5rem 0.75rem; font: inherit; font-size: 0.88rem; }
     .filter-tag { display: flex; align-items: center; gap: 0.4rem; background: rgba(15,179,200,0.12); border: 1px solid rgba(15,179,200,0.4); border-radius: 20px; padding: 0.25rem 0.6rem; font-size: 0.8rem; color: #0f2238; font-weight: 600; }
     .filter-clear { border: 0; background: none; cursor: pointer; color: #536273; padding: 0; line-height: 1; font-size: 0.75rem; }
@@ -259,6 +269,7 @@ export class UsersPageComponent implements OnInit {
   protected readonly tipoUsuarios = signal<TipoUsuario[]>([]);
   protected readonly loading = signal(false);
   protected readonly error = signal('');
+  protected readonly pageMessage = signal<{ type: 'success' | 'error'; text: string } | null>(null);
   protected readonly selectedCompanyId = signal<string | null>(null);
   protected readonly searchQuery = signal('');
 
@@ -315,6 +326,7 @@ export class UsersPageComponent implements OnInit {
   private async loadAll(): Promise<void> {
     this.loading.set(true);
     this.error.set('');
+    this.pageMessage.set(null);
     try {
       const [companies, users, tipos] = await Promise.all([
         this.empresaService.list(),
@@ -324,8 +336,8 @@ export class UsersPageComponent implements OnInit {
       this.companies.set(companies);
       this.users.set(users);
       this.tipoUsuarios.set(tipos);
-    } catch {
-      this.error.set('Error loading data');
+    } catch (err: unknown) {
+      this.error.set(this.extractApiMessage(err, this.locale.t('usersLoadFailed')));
     } finally {
       this.loading.set(false);
     }
@@ -349,6 +361,7 @@ export class UsersPageComponent implements OnInit {
       this.userForm.patchValue({ empresaId: this.selectedCompanyId() });
     }
     this.formError.set('');
+    this.pageMessage.set(null);
     this.drawerOpen.set(true);
   }
 
@@ -368,6 +381,7 @@ export class UsersPageComponent implements OnInit {
       fechaExpiracion: user.fechaExpiracion ? user.fechaExpiracion.slice(0, 10) : ''
     });
     this.formError.set('');
+    this.pageMessage.set(null);
     this.drawerOpen.set(true);
   }
 
@@ -377,6 +391,7 @@ export class UsersPageComponent implements OnInit {
     this.pwTargetUser.set(user);
     this.pwForm.reset();
     this.pwError.set('');
+    this.pageMessage.set(null);
     this.pwDrawerOpen.set(true);
   }
 
@@ -386,6 +401,7 @@ export class UsersPageComponent implements OnInit {
     if (this.userForm.invalid) { this.userForm.markAllAsTouched(); return; }
     this.saving.set(true);
     this.formError.set('');
+    this.pageMessage.set(null);
     const raw = this.userForm.getRawValue();
     try {
       if (this.drawerMode() === 'create') {
@@ -418,10 +434,18 @@ export class UsersPageComponent implements OnInit {
           list.map((u) => u.id === updated.id ? { ...u, ...updated, tipoUsuarioDescripcion: raw.tipoUsuarioDescripcion!, empresaId: raw.empresaId ?? null, empresaNombre: empresa?.nombre ?? null } : u)
         );
       }
+      this.pageMessage.set({
+        type: 'success',
+        text: this.locale.t(
+          this.drawerMode() === 'create' ? 'usersCreateSuccess' : 'usersUpdateSuccess',
+          { email: raw.usuario ?? '' }
+        )
+      });
       this.closeDrawer();
     } catch (err: unknown) {
-      const msg = err && typeof err === 'object' && 'error' in err && (err as { error?: { message?: string } }).error?.message;
-      this.formError.set(typeof msg === 'string' ? msg : 'Error saving user');
+      const message = this.extractApiMessage(err, this.locale.t('usersSaveFailed'));
+      this.formError.set(message);
+      this.pageMessage.set({ type: 'error', text: message });
     } finally {
       this.saving.set(false);
     }
@@ -431,14 +455,98 @@ export class UsersPageComponent implements OnInit {
     if (this.pwForm.invalid) { this.pwForm.markAllAsTouched(); return; }
     this.saving.set(true);
     this.pwError.set('');
+    this.pageMessage.set(null);
     try {
-      await this.usersService.resetPassword(this.pwTargetUser()!.id, this.pwForm.value.newPassword!);
+      const targetUser = this.pwTargetUser();
+      await this.usersService.resetPassword(targetUser!.id, this.pwForm.value.newPassword!);
+      this.pageMessage.set({
+        type: 'success',
+        text: this.locale.t('usersPasswordResetSuccess', { email: targetUser?.usuario ?? '' })
+      });
       this.closePwDrawer();
-    } catch {
-      this.pwError.set('Error resetting password');
+    } catch (err: unknown) {
+      const message = this.extractApiMessage(err, this.locale.t('usersPasswordResetFailed'));
+      this.pwError.set(message);
+      this.pageMessage.set({ type: 'error', text: message });
     } finally {
       this.saving.set(false);
     }
+  }
+
+  private extractApiMessage(errorLike: unknown, fallback: string): string {
+    if (errorLike instanceof HttpErrorResponse && errorLike.status === 0) {
+      return this.locale.t('usersNetworkError');
+    }
+
+    const payload = this.extractPayload(errorLike);
+    const primaryMessage = this.pickMessage(payload) ?? this.pickMessage(errorLike);
+    const details = this.extractDetails(payload);
+
+    if (primaryMessage && details) {
+      return `${primaryMessage} ${this.locale.t('usersErrorDetails', { details })}`;
+    }
+    return primaryMessage ?? fallback;
+  }
+
+  private extractPayload(errorLike: unknown): unknown {
+    if (errorLike instanceof HttpErrorResponse) {
+      return errorLike.error;
+    }
+    if (!this.isRecord(errorLike)) {
+      return null;
+    }
+    const nestedError = errorLike['error'];
+    return this.isRecord(nestedError) ? nestedError : errorLike;
+  }
+
+  private pickMessage(source: unknown): string | undefined {
+    if (!this.isRecord(source)) {
+      return undefined;
+    }
+    const direct = source['message'];
+    if (typeof direct === 'string' && direct.trim()) {
+      return direct.trim();
+    }
+    const nestedError = source['error'];
+    if (this.isRecord(nestedError)) {
+      const nested = nestedError['message'];
+      if (typeof nested === 'string' && nested.trim()) {
+        return nested.trim();
+      }
+    }
+    return undefined;
+  }
+
+  private extractDetails(source: unknown): string | null {
+    if (!this.isRecord(source)) {
+      return null;
+    }
+    const nestedError = source['error'];
+    const detailsSource = this.isRecord(nestedError) ? nestedError['details'] : source['details'];
+    if (!Array.isArray(detailsSource) || detailsSource.length === 0) {
+      return null;
+    }
+
+    const details = detailsSource
+      .slice(0, 3)
+      .map((detail) => {
+        if (!this.isRecord(detail)) {
+          return null;
+        }
+        const field = typeof detail['field'] === 'string' ? detail['field'] : '';
+        const message = typeof detail['message'] === 'string' ? detail['message'] : '';
+        if (!message) {
+          return null;
+        }
+        return field ? `${field}: ${message}` : message;
+      })
+      .filter((detail): detail is string => Boolean(detail));
+
+    return details.length ? details.join(' | ') : null;
+  }
+
+  private isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null;
   }
 
   private refreshCompanyCount(empresaId: string | null, delta: number): void {

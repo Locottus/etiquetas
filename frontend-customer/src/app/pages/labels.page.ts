@@ -638,7 +638,7 @@ export class LabelsPageComponent implements OnInit {
           : this.locale.t('labelsSavedOk')
       );
     } catch (error) {
-      this.statusMessage.set(this.describeImportError(error) || this.locale.t('labelsSaveFailed'));
+      this.statusMessage.set(this.describeImportError(error, this.locale.t('labelsSaveFailed')));
     } finally {
       this.saving.set(false);
     }
@@ -662,6 +662,9 @@ export class LabelsPageComponent implements OnInit {
       if (this.editingLabelId() === label.id) {
         this.resetForm();
       }
+      this.statusMessage.set(`Etiqueta ${label.productCode} dada de baja correctamente.`);
+    } catch (error) {
+      this.statusMessage.set(this.describeImportError(error, 'No se pudo dar de baja la etiqueta seleccionada.'));
     } finally {
       this.deletingId.set(null);
     }
@@ -673,6 +676,8 @@ export class LabelsPageComponent implements OnInit {
     try {
       const result = await this.labelsService.syncToZkong(label);
       this.syncDetails.update((current) => ({ ...current, [label.id]: result.message || (result.success ? this.locale.t('labelsStatusSynced') : this.locale.t('labelsStatusError')) }));
+    } catch (error) {
+      this.syncDetails.update((current) => ({ ...current, [label.id]: this.describeImportError(error, this.locale.t('labelsLocalSyncFailed')) }));
     } finally {
       this.syncingLabelId.set(null);
     }
@@ -910,7 +915,7 @@ export class LabelsPageComponent implements OnInit {
 
       if (finished.status === 'failed') {
         this.importDetails.set(finished.details || []);
-        this.importErrors.set([finished.error?.message || 'La importacion fallo.']);
+        this.importErrors.set([this.describeImportError(finished.error, 'La importacion fallo.')]);
         return;
       }
 
@@ -950,12 +955,79 @@ export class LabelsPageComponent implements OnInit {
     return current;
   }
 
-  private describeImportError(error: unknown): string {
-    const message = error instanceof HttpErrorResponse
-      ? error.error?.error?.message
-      : (error as { message?: string } | null)?.message;
+  private describeImportError(error: unknown, fallback?: string): string {
+    if (error instanceof HttpErrorResponse && error.status === 0) {
+      return 'No fue posible conectar con el servidor. Revisa tu red e intenta nuevamente.';
+    }
 
-    return message || 'No se pudo completar la importacion. Verifica columnas y contenido del archivo.';
+    const payload = this.extractPayload(error);
+    const message = this.pickMessage(payload) ?? this.pickMessage(error);
+    const details = this.extractDetails(payload);
+
+    if (message && details) {
+      return `${message} Detalle: ${details}`;
+    }
+
+    return message || fallback || 'No se pudo completar la importacion. Verifica columnas y contenido del archivo.';
+  }
+
+  private extractPayload(errorLike: unknown): unknown {
+    if (errorLike instanceof HttpErrorResponse) {
+      return errorLike.error;
+    }
+    if (!this.isRecord(errorLike)) {
+      return null;
+    }
+    const nestedError = errorLike['error'];
+    return this.isRecord(nestedError) ? nestedError : errorLike;
+  }
+
+  private pickMessage(source: unknown): string | undefined {
+    if (!this.isRecord(source)) {
+      return undefined;
+    }
+    const direct = source['message'];
+    if (typeof direct === 'string' && direct.trim()) {
+      return direct.trim();
+    }
+    const nestedError = source['error'];
+    if (!this.isRecord(nestedError)) {
+      return undefined;
+    }
+    const nestedMessage = nestedError['message'];
+    return typeof nestedMessage === 'string' && nestedMessage.trim() ? nestedMessage.trim() : undefined;
+  }
+
+  private extractDetails(source: unknown): string | null {
+    if (!this.isRecord(source)) {
+      return null;
+    }
+    const nestedError = source['error'];
+    const rawDetails = this.isRecord(nestedError) ? nestedError['details'] : source['details'];
+    if (!Array.isArray(rawDetails) || rawDetails.length === 0) {
+      return null;
+    }
+
+    const details = rawDetails
+      .slice(0, 3)
+      .map((detail) => {
+        if (!this.isRecord(detail)) {
+          return null;
+        }
+        const field = typeof detail['field'] === 'string' ? detail['field'] : '';
+        const message = typeof detail['message'] === 'string' ? detail['message'] : '';
+        if (!message) {
+          return null;
+        }
+        return field ? `${field}: ${message}` : message;
+      })
+      .filter((detail): detail is string => Boolean(detail));
+
+    return details.length ? details.join(' | ') : null;
+  }
+
+  private isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null;
   }
 
   private async prepareImportDraft(file: File): Promise<void> {

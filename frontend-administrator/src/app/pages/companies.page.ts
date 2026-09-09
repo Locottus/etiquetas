@@ -1,6 +1,7 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { SlicePipe } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 
 import { LocalizationService } from '../core/services/localization.service';
 import {
@@ -505,11 +506,75 @@ export class CompaniesPageComponent implements OnInit {
   }
 
   private extractErrorMessage(err: unknown, fallback: string): string {
-    const fromApi = err && typeof err === 'object' && 'error' in err
-      ? (err as { error?: { error?: { message?: string } } }).error?.error?.message
-      : null;
+    if (err instanceof HttpErrorResponse && err.status === 0) {
+      return 'No fue posible conectar con el servidor. Revisa tu red e intenta nuevamente.';
+    }
 
-    return typeof fromApi === 'string' && fromApi.length > 0 ? fromApi : fallback;
+    const payload = this.extractPayload(err);
+    const message = this.pickMessage(payload) ?? this.pickMessage(err);
+    const details = this.extractDetails(payload);
+
+    if (message && details) {
+      return `${message} Detalle: ${details}`;
+    }
+    return message ?? fallback;
+  }
+
+  private extractPayload(errorLike: unknown): unknown {
+    if (errorLike instanceof HttpErrorResponse) {
+      return errorLike.error;
+    }
+    if (!this.isRecord(errorLike)) {
+      return null;
+    }
+    const nestedError = errorLike['error'];
+    return this.isRecord(nestedError) ? nestedError : errorLike;
+  }
+
+  private pickMessage(source: unknown): string | undefined {
+    if (!this.isRecord(source)) {
+      return undefined;
+    }
+    const direct = source['message'];
+    if (typeof direct === 'string' && direct.trim()) {
+      return direct.trim();
+    }
+    const nestedError = source['error'];
+    if (!this.isRecord(nestedError)) {
+      return undefined;
+    }
+    const nestedMessage = nestedError['message'];
+    return typeof nestedMessage === 'string' && nestedMessage.trim() ? nestedMessage.trim() : undefined;
+  }
+
+  private extractDetails(source: unknown): string | null {
+    if (!this.isRecord(source)) {
+      return null;
+    }
+    const nestedError = source['error'];
+    const rawDetails = this.isRecord(nestedError) ? nestedError['details'] : source['details'];
+    if (!Array.isArray(rawDetails) || rawDetails.length === 0) {
+      return null;
+    }
+    const details = rawDetails
+      .slice(0, 3)
+      .map((detail) => {
+        if (!this.isRecord(detail)) {
+          return null;
+        }
+        const field = typeof detail['field'] === 'string' ? detail['field'] : '';
+        const message = typeof detail['message'] === 'string' ? detail['message'] : '';
+        if (!message) {
+          return null;
+        }
+        return field ? `${field}: ${message}` : message;
+      })
+      .filter((detail): detail is string => Boolean(detail));
+    return details.length ? details.join(' | ') : null;
+  }
+
+  private isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null;
   }
 
   protected async save(): Promise<void> {
