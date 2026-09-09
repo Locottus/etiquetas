@@ -3,6 +3,7 @@ import { Component, inject, OnInit, signal } from '@angular/core';
 import { LocalizationService } from '../core/services/localization.service';
 import { StoreService, type StoreRecord } from '../core/services/store.service';
 import { AuthService } from '../core/services/auth.service';
+import { FieldVisibilityService, type FieldVisibilityComponent } from '../core/services/field-visibility.service';
 
 @Component({
   selector: 'app-stores-page',
@@ -14,9 +15,11 @@ import { AuthService } from '../core/services/auth.service';
           <p class="eyebrow">{{ locale.t('fieldStore') }}</p>
           <h1>{{ locale.t('storesTitle') }}</h1>
           <p>{{ locale.t('storesMessage') }}</p>
-          <button type="button" [disabled]="syncing()" (click)="syncStores()">
-            {{ syncing() ? locale.t('storesSyncingLocal') : locale.t('storesSyncLocalButton') }}
-          </button>
+          @if (isFieldVisible('syncButton')) {
+            <button type="button" [disabled]="syncing()" (click)="syncStores()">
+              {{ syncing() ? locale.t('storesSyncingLocal') : locale.t('storesSyncLocalButton') }}
+            </button>
+          }
         </div>
         <span class="count">{{ stores().length }} {{ locale.t('storesCountSuffix') }}</span>
       </header>
@@ -31,14 +34,14 @@ import { AuthService } from '../core/services/auth.service';
           @for (store of stores(); track store.id) {
             <article class="store">
               <div>
-                <h2>{{ store.nombre }}</h2>
-                <p>{{ store.direccion || locale.t('storesNoAddress') }}</p>
+                @if (isFieldVisible('storeName')) { <h2>{{ store.nombre }}</h2> }
+                @if (isFieldVisible('storeAddress')) { <p>{{ store.direccion || locale.t('storesNoAddress') }}</p> }
               </div>
               <dl>
-                <div><dt>Store ID</dt><dd>{{ store.zkongStoreId || locale.t('storesNotSyncedValue') }}</dd></div>
-                <div><dt>{{ locale.t('fieldExternalStoreId') }}</dt><dd>{{ store.externalStoreId || '—' }}</dd></div>
-                <div><dt>{{ locale.t('fieldContact') }}</dt><dd>{{ store.contacts || store.mailbox || '—' }}</dd></div>
-                <div><dt>{{ locale.t('fieldStatus') }}</dt><dd>{{ store.activo ? locale.t('statusActive') : locale.t('statusInactive') }}</dd></div>
+                @if (isFieldVisible('storeId')) { <div><dt>Store ID</dt><dd>{{ store.zkongStoreId || locale.t('storesNotSyncedValue') }}</dd></div> }
+                @if (isFieldVisible('externalStoreId')) { <div><dt>{{ locale.t('fieldExternalStoreId') }}</dt><dd>{{ store.externalStoreId || '—' }}</dd></div> }
+                @if (isFieldVisible('contact')) { <div><dt>{{ locale.t('fieldContact') }}</dt><dd>{{ store.contacts || store.mailbox || '—' }}</dd></div> }
+                @if (isFieldVisible('status')) { <div><dt>{{ locale.t('fieldStatus') }}</dt><dd>{{ store.activo ? locale.t('statusActive') : locale.t('statusInactive') }}</dd></div> }
               </dl>
             </article>
           }
@@ -52,15 +55,25 @@ export class StoresPageComponent implements OnInit {
   protected readonly locale = inject(LocalizationService);
   private readonly storeService = inject(StoreService);
   private readonly authService = inject(AuthService);
+  private readonly fieldVisibilityService = inject(FieldVisibilityService);
   protected readonly stores = signal<StoreRecord[]>([]);
   protected readonly loading = signal(true);
   protected readonly syncing = signal(false);
   protected readonly error = signal<string | null>(null);
+  protected readonly hiddenFields = signal<Record<string, boolean>>({});
+
+  protected isFieldVisible(field: string): boolean {
+    return this.hiddenFields()[field] !== false;
+  }
 
   async ngOnInit(): Promise<void> {
     const empresaId = this.authService.currentEmpresa()?.id ?? null;
 
     try {
+      if (empresaId) {
+        const config = await this.fieldVisibilityService.list(empresaId, 'stores' as FieldVisibilityComponent);
+        this.hiddenFields.set(config);
+      }
       this.stores.set(await this.storeService.list(empresaId));
       await this.locale.loadOverridesForScope(empresaId, 'customer', 'stores', this.locale.currentLanguage());
     } catch (error) {

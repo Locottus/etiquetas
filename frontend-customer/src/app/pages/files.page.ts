@@ -5,6 +5,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 
 import { AuthService } from '../core/services/auth.service';
 import { LocalizationService } from '../core/services/localization.service';
+import { FieldVisibilityService, type FieldVisibilityComponent } from '../core/services/field-visibility.service';
 import { ZkongMediaMode, ZkongMediaResponse, ZkongMediaService } from '../core/services/zkong-media.service';
 
 @Component({
@@ -40,56 +41,76 @@ import { ZkongMediaMode, ZkongMediaResponse, ZkongMediaService } from '../core/s
 
         @if (mode() === 'picture-product') {
           <div class="field-grid">
-            <label>
-              {{ locale.t('filesBarCodeLabel') }}
-              <input [(ngModel)]="form.barCode" name="pictureBarCode" placeholder="816753723" />
-            </label>
-            <label>
-              {{ locale.t('filesModelColorLabel') }}
-              <input [(ngModel)]="form.modelColor" name="modelColor" placeholder="black" />
-            </label>
-            <label>
-              {{ locale.t('filesModelSizeLabel') }}
-              <input [(ngModel)]="form.modelSize" name="modelSize" placeholder="M" />
-            </label>
-            <label>
-              {{ locale.t('filesPicSizeLabel') }}
-              <input [(ngModel)]="form.picSize" name="picSize" placeholder="600" />
-            </label>
-            <label>
-              {{ locale.t('filesItemTitleLabel') }}
-              <input [(ngModel)]="form.itemTitle" name="itemTitle" placeholder="Retail item" />
-            </label>
-            <label>
-              {{ locale.t('filesParseAlgorithmLabel') }}
-              <input [(ngModel)]="form.parseAlgorithm" name="parseAlgorithm" placeholder="default" />
-            </label>
+            @if (isFieldVisible('pictureBarCode')) {
+              <label>
+                {{ locale.t('filesBarCodeLabel') }}
+                <input [(ngModel)]="form.barCode" name="pictureBarCode" placeholder="816753723" />
+              </label>
+            }
+            @if (isFieldVisible('modelColor')) {
+              <label>
+                {{ locale.t('filesModelColorLabel') }}
+                <input [(ngModel)]="form.modelColor" name="modelColor" placeholder="black" />
+              </label>
+            }
+            @if (isFieldVisible('modelSize')) {
+              <label>
+                {{ locale.t('filesModelSizeLabel') }}
+                <input [(ngModel)]="form.modelSize" name="modelSize" placeholder="M" />
+              </label>
+            }
+            @if (isFieldVisible('picSize')) {
+              <label>
+                {{ locale.t('filesPicSizeLabel') }}
+                <input [(ngModel)]="form.picSize" name="picSize" placeholder="600" />
+              </label>
+            }
+            @if (isFieldVisible('itemTitle')) {
+              <label>
+                {{ locale.t('filesItemTitleLabel') }}
+                <input [(ngModel)]="form.itemTitle" name="itemTitle" placeholder="Retail item" />
+              </label>
+            }
+            @if (isFieldVisible('parseAlgorithm')) {
+              <label>
+                {{ locale.t('filesParseAlgorithmLabel') }}
+                <input [(ngModel)]="form.parseAlgorithm" name="parseAlgorithm" placeholder="default" />
+              </label>
+            }
           </div>
         }
 
         @if (mode() === 'product-image') {
           <div class="field-grid">
-            <label>
-              {{ locale.t('filesBarcodeLabel') }}
-              <input [(ngModel)]="form.barcode" name="productBarcode" placeholder="816753723" />
-            </label>
-            <label>
-              {{ locale.t('filesPicNumLabel') }}
-              <input [(ngModel)]="form.picNum" name="picNum" placeholder="1" />
-            </label>
+            @if (isFieldVisible('productBarcode')) {
+              <label>
+                {{ locale.t('filesBarcodeLabel') }}
+                <input [(ngModel)]="form.barcode" name="productBarcode" placeholder="816753723" />
+              </label>
+            }
+            @if (isFieldVisible('picNum')) {
+              <label>
+                {{ locale.t('filesPicNumLabel') }}
+                <input [(ngModel)]="form.picNum" name="picNum" placeholder="1" />
+              </label>
+            }
           </div>
         }
 
         @if (mode() === 'delete-product-images') {
           <div class="field-grid">
-            <label>
-              {{ locale.t('filesBarcodeLabel') }}
-              <input [(ngModel)]="form.barcode" name="deleteBarcode" placeholder="816753723" />
-            </label>
-            <label>
-              {{ locale.t('filesPicIndexesLabel') }}
-              <input [(ngModel)]="form.picIndexes" name="picIndexes" placeholder="1,2,3" />
-            </label>
+            @if (isFieldVisible('deleteBarcode')) {
+              <label>
+                {{ locale.t('filesBarcodeLabel') }}
+                <input [(ngModel)]="form.barcode" name="deleteBarcode" placeholder="816753723" />
+              </label>
+            }
+            @if (isFieldVisible('picIndexes')) {
+              <label>
+                {{ locale.t('filesPicIndexesLabel') }}
+                <input [(ngModel)]="form.picIndexes" name="picIndexes" placeholder="1,2,3" />
+              </label>
+            }
           </div>
         }
 
@@ -155,6 +176,7 @@ export class FilesPageComponent implements OnInit {
   protected readonly locale = inject(LocalizationService);
   private readonly auth = inject(AuthService);
   private readonly media = inject(ZkongMediaService);
+  private readonly fieldVisibilityService = inject(FieldVisibilityService);
 
   protected readonly currentCompanyName = computed(() => this.auth.currentEmpresa()?.nombre ?? null);
   protected readonly mode = signal<ZkongMediaMode>('product-image');
@@ -163,6 +185,7 @@ export class FilesPageComponent implements OnInit {
   protected readonly statusMessage = signal('');
   protected readonly errorMessage = signal('');
   protected readonly result = signal<ZkongMediaResponse | null>(null);
+  protected readonly hiddenFields = signal<Record<string, boolean>>({});
 
   protected form = {
     barcode: '',
@@ -177,12 +200,26 @@ export class FilesPageComponent implements OnInit {
   };
 
   async ngOnInit(): Promise<void> {
+    const empresaId = this.auth.currentEmpresa()?.id ?? null;
+    if (empresaId) {
+      await this.loadFieldVisibility(empresaId);
+    }
+
     await this.locale.loadOverridesForScope(
-      this.auth.currentEmpresa()?.id ?? null,
+      empresaId,
       'customer',
       'files',
       this.locale.currentLanguage()
     );
+  }
+
+  protected isFieldVisible(field: string): boolean {
+    return this.hiddenFields()[field] !== false;
+  }
+
+  private async loadFieldVisibility(empresaId: string): Promise<void> {
+    const config = await this.fieldVisibilityService.list(empresaId, 'files' as FieldVisibilityComponent);
+    this.hiddenFields.set(config);
   }
 
   protected accept(): string {

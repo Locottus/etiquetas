@@ -2,6 +2,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 
 import { AuthService } from '../core/services/auth.service';
+import { FieldVisibilityService, type FieldVisibilityComponent } from '../core/services/field-visibility.service';
 import { LocalizationService } from '../core/services/localization.service';
 
 @Component({
@@ -17,80 +18,84 @@ import { LocalizationService } from '../core/services/localization.service';
       </header>
 
       <div class="cards">
-        <article class="card">
-          <h2>{{ locale.t('userInfoTitle') }}</h2>
-          @if (user(); as currentUser) {
-            <dl>
-              <div><dt>{{ locale.t('fieldUser') }}</dt><dd>{{ currentUser.usuario }}</dd></div>
-              <div><dt>{{ locale.t('fieldRole') }}</dt><dd>{{ currentUser.tipoUsuarioDescripcion }}</dd></div>
-              <div>
-                <dt>{{ locale.t('fieldStatus') }}</dt>
-                <dd>
-                  <span class="badge" [class.badge-off]="!currentUser.activo">
-                    {{ currentUser.activo ? locale.t('statusActive') : locale.t('statusInactive') }}
-                  </span>
-                </dd>
-              </div>
-              <div>
-                <dt>{{ locale.t('fieldAccessStart') }}</dt>
-                <dd>{{ (currentUser.fechaInicio | date: 'mediumDate') || locale.t('notAvailable') }}</dd>
-              </div>
-              <div>
-                <dt>{{ locale.t('fieldAccessEnd') }}</dt>
-                <dd>{{ (currentUser.fechaExpiracion | date: 'mediumDate') || locale.t('notAvailable') }}</dd>
-              </div>
-            </dl>
-          } @else {
-            <p class="muted">{{ locale.t('notAvailable') }}</p>
-          }
-        </article>
+        @if (isFieldVisible('userInfo')) {
+          <article class="card">
+            <h2>{{ locale.t('userInfoTitle') }}</h2>
+            @if (user(); as currentUser) {
+              <dl>
+                <div><dt>{{ locale.t('fieldUser') }}</dt><dd>{{ currentUser.usuario }}</dd></div>
+                <div><dt>{{ locale.t('fieldRole') }}</dt><dd>{{ currentUser.tipoUsuarioDescripcion }}</dd></div>
+                <div>
+                  <dt>{{ locale.t('fieldStatus') }}</dt>
+                  <dd>
+                    <span class="badge" [class.badge-off]="!currentUser.activo">
+                      {{ currentUser.activo ? locale.t('statusActive') : locale.t('statusInactive') }}
+                    </span>
+                  </dd>
+                </div>
+                <div>
+                  <dt>{{ locale.t('fieldAccessStart') }}</dt>
+                  <dd>{{ (currentUser.fechaInicio | date: 'mediumDate') || locale.t('notAvailable') }}</dd>
+                </div>
+                <div>
+                  <dt>{{ locale.t('fieldAccessEnd') }}</dt>
+                  <dd>{{ (currentUser.fechaExpiracion | date: 'mediumDate') || locale.t('notAvailable') }}</dd>
+                </div>
+              </dl>
+            } @else {
+              <p class="muted">{{ locale.t('notAvailable') }}</p>
+            }
+          </article>
+        }
 
-        <article class="card">
-          <h2>{{ locale.t('companyInfoTitle') }}</h2>
-          @if (empresa(); as company) {
-            <dl>
-              <div><dt>{{ locale.t('fieldCompany') }}</dt><dd>{{ company.nombre }}</dd></div>
-              <div><dt>{{ locale.t('fieldAddress') }}</dt><dd>{{ company.direccion || locale.t('notAvailable') }}</dd></div>
-              <div><dt>{{ locale.t('fieldPhone') }}</dt><dd>{{ company.telefono || locale.t('notAvailable') }}</dd></div>
-              <div><dt>{{ locale.t('fieldWebsite') }}</dt><dd>{{ company.paginaWeb || locale.t('notAvailable') }}</dd></div>
-              <div>
-                <dt>{{ locale.t('fieldStatus') }}</dt>
-                <dd>
-                  <span class="badge" [class.badge-off]="!company.activo">
-                    {{ company.activo ? locale.t('statusActive') : locale.t('statusInactive') }}
-                  </span>
-                </dd>
-              </div>
-              <div>
-                <dt>{{ locale.t('fieldServiceStart') }}</dt>
-                <dd>{{ (company.fechaInicio | date: 'mediumDate') || locale.t('notAvailable') }}</dd>
-              </div>
-              <div class="highlight">
-                <dt>{{ locale.t('fieldServiceEnd') }}</dt>
-                <dd>
-                  {{ (company.fechaExpiracion | date: 'mediumDate') || locale.t('notAvailable') }}
-                  @if (serviceDaysRemaining() !== null) {
-                    <small [class.expired]="isServiceExpired()">
-                      @if (isServiceExpired()) {
-                        {{ locale.t('serviceExpired') }}
-                      } @else {
-                        {{ serviceDaysRemaining() }} {{ locale.t('fieldDaysRemaining') }}
-                      }
-                    </small>
-                  }
-                </dd>
-              </div>
-              <div><dt>{{ locale.t('fieldMerchant') }}</dt><dd>{{ company.merchantName || locale.t('notAvailable') }}</dd></div>
-              <div><dt>{{ locale.t('fieldZkongStore') }}</dt><dd>{{ company.zkongStoreId || locale.t('notAvailable') }}</dd></div>
-              <div>
-                <dt>{{ locale.t('fieldLastSync') }}</dt>
-                <dd>{{ (company.fechaSincronizacion | date: 'medium') || locale.t('notAvailable') }}</dd>
-              </div>
-            </dl>
-          } @else {
-            <p class="muted">{{ locale.t('noCompany') }}</p>
-          }
-        </article>
+        @if (isFieldVisible('companyInfo')) {
+          <article class="card">
+            <h2>{{ locale.t('companyInfoTitle') }}</h2>
+            @if (empresa(); as company) {
+              <dl>
+                <div><dt>{{ locale.t('fieldCompany') }}</dt><dd>{{ company.nombre }}</dd></div>
+                <div><dt>{{ locale.t('fieldAddress') }}</dt><dd>{{ company.direccion || locale.t('notAvailable') }}</dd></div>
+                <div><dt>{{ locale.t('fieldPhone') }}</dt><dd>{{ company.telefono || locale.t('notAvailable') }}</dd></div>
+                <div><dt>{{ locale.t('fieldWebsite') }}</dt><dd>{{ company.paginaWeb || locale.t('notAvailable') }}</dd></div>
+                <div>
+                  <dt>{{ locale.t('fieldStatus') }}</dt>
+                  <dd>
+                    <span class="badge" [class.badge-off]="!company.activo">
+                      {{ company.activo ? locale.t('statusActive') : locale.t('statusInactive') }}
+                    </span>
+                  </dd>
+                </div>
+                <div>
+                  <dt>{{ locale.t('fieldServiceStart') }}</dt>
+                  <dd>{{ (company.fechaInicio | date: 'mediumDate') || locale.t('notAvailable') }}</dd>
+                </div>
+                <div class="highlight">
+                  <dt>{{ locale.t('fieldServiceEnd') }}</dt>
+                  <dd>
+                    {{ (company.fechaExpiracion | date: 'mediumDate') || locale.t('notAvailable') }}
+                    @if (serviceDaysRemaining() !== null) {
+                      <small [class.expired]="isServiceExpired()">
+                        @if (isServiceExpired()) {
+                          {{ locale.t('serviceExpired') }}
+                        } @else {
+                          {{ serviceDaysRemaining() }} {{ locale.t('fieldDaysRemaining') }}
+                        }
+                      </small>
+                    }
+                  </dd>
+                </div>
+                <div><dt>{{ locale.t('fieldMerchant') }}</dt><dd>{{ company.merchantName || locale.t('notAvailable') }}</dd></div>
+                <div><dt>{{ locale.t('fieldZkongStore') }}</dt><dd>{{ company.zkongStoreId || locale.t('notAvailable') }}</dd></div>
+                <div>
+                  <dt>{{ locale.t('fieldLastSync') }}</dt>
+                  <dd>{{ (company.fechaSincronizacion | date: 'medium') || locale.t('notAvailable') }}</dd>
+                </div>
+              </dl>
+            } @else {
+              <p class="muted">{{ locale.t('noCompany') }}</p>
+            }
+          </article>
+        }
       </div>
 <!--
       <div class="metrics">
@@ -141,9 +146,11 @@ import { LocalizationService } from '../core/services/localization.service';
 export class DashboardPageComponent implements OnInit {
   protected readonly locale = inject(LocalizationService);
   private readonly auth = inject(AuthService);
+  private readonly fieldVisibilityService = inject(FieldVisibilityService);
 
   protected readonly user = computed(() => this.auth.currentUser());
   protected readonly empresa = computed(() => this.auth.currentEmpresa());
+  protected readonly hiddenFields = signal<Record<string, boolean>>({});
 
   protected readonly serviceDaysRemaining = computed(() => {
     const end = this.auth.currentEmpresa()?.fechaExpiracion;
@@ -161,13 +168,23 @@ export class DashboardPageComponent implements OnInit {
 
   protected readonly isServiceExpired = computed(() => (this.serviceDaysRemaining() ?? 0) < 0);
 
+  protected isFieldVisible(field: string): boolean {
+    return this.hiddenFields()[field] !== false;
+  }
+
   constructor() {
     void this.auth.loadProfile();
   }
 
   async ngOnInit(): Promise<void> {
+    const empresaId = this.auth.currentEmpresa()?.id ?? null;
+    if (empresaId) {
+      const config = await this.fieldVisibilityService.list(empresaId, 'dashboard' as FieldVisibilityComponent);
+      this.hiddenFields.set(config);
+    }
+
     await this.locale.loadOverridesForScope(
-      this.auth.currentEmpresa()?.id ?? null,
+      empresaId,
       'customer',
       'dashboard',
       this.locale.currentLanguage()

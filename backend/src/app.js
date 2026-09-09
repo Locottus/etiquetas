@@ -16,6 +16,7 @@ const { providerSettingRouter } = require('./modules/providers/provider-setting.
 const { accessPointRouter } = require('./modules/access-points/access-point.routes');
 const { templateRouter } = require('./modules/templates/template.routes');
 const { uiTextCustomizationRouter } = require('./modules/ui-text-customizations/ui-text-customizations.routes');
+const { fieldVisibilityRouter } = require('./modules/field-visibility/field-visibility.routes');
 const { requestIdMiddleware } = require('./middlewares/request-id.middleware');
 const { errorHandler } = require('./middlewares/error-handler.middleware');
 
@@ -136,6 +137,7 @@ app.use('/api/v1/provider-settings', providerSettingRouter);
 app.use('/api/v1/access-points', accessPointRouter);
 app.use('/api/v1/templates', templateRouter);
 app.use('/api/v1/ui-text-customizations', uiTextCustomizationRouter);
+app.use('/api/v1/field-visibility', fieldVisibilityRouter);
 
 app.use((req, res) => {
   res.status(404).json({

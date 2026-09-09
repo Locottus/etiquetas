@@ -12,6 +12,7 @@ import { FilesPageComponent } from './pages/files.page';
 import { AuditPageComponent } from './pages/audit.page';
 import { SettingsPageComponent } from './pages/settings.page';
 import { UiTextCustomizationPageComponent } from './pages/ui-text-customizations.page';
+import { FieldVisibilityPageComponent } from './pages/field-visibility.page';
 import { LoginPageComponent } from './pages/login.page';
 import { NotFoundPageComponent } from './pages/not-found.page';
 
@@ -31,5 +32,6 @@ export const routes: Routes = [
   { path: 'audit', component: AuditPageComponent, canActivate: [authGuard] },
   { path: 'settings', component: SettingsPageComponent, canActivate: [authGuard] },
   { path: 'ui-text-customizations', component: UiTextCustomizationPageComponent, canActivate: [authGuard] },
+  { path: 'field-visibility', component: FieldVisibilityPageComponent, canActivate: [authGuard] },
   { path: '**', component: NotFoundPageComponent }
 ];

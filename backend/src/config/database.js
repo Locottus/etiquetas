@@ -397,6 +397,23 @@ async function initializeDatabase() {
     `);
 
     await query(`
+      CREATE TABLE IF NOT EXISTS campo_visibilidad_personalizada (
+        id UUID PRIMARY KEY,
+        empresa_id UUID NOT NULL REFERENCES empresa(id) ON DELETE CASCADE,
+        componente VARCHAR(40) NOT NULL,
+        campo VARCHAR(120) NOT NULL,
+        visible BOOLEAN NOT NULL DEFAULT TRUE,
+        fecha_creacion TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        fecha_actualizacion TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+
+    await query(`
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_campo_visibilidad_personalizada_empresa_componente_campo
+      ON campo_visibilidad_personalizada(empresa_id, componente, campo)
+    `);
+
+    await query(`
       ALTER TABLE empresa
       ADD COLUMN IF NOT EXISTS zkong_store_id BIGINT,
       ADD COLUMN IF NOT EXISTS external_store_id VARCHAR(120),

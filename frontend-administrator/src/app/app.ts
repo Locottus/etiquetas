@@ -28,7 +28,8 @@ export class App {
     { label: this.locale.t('navCompanies'), path: '/companies' },
     { label: this.locale.t('navUsers'), path: '/users' },
     { label: this.locale.t('navSettings'), path: '/settings' },
-    { label: 'Textos UI', path: '/ui-text-customizations' }
+    { label: 'Textos UI', path: '/ui-text-customizations' },
+    { label: 'Campos visibles', path: '/field-visibility' }
   ]);
 
   protected toggleMobileMenu(): void {

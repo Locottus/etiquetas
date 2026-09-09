@@ -6,6 +6,7 @@ import { LocalizationService } from '../core/services/localization.service';
 import { AuthService } from '../core/services/auth.service';
 import { LabelsService, type ImportJob, type ImportPreviewRow, type LabelRecord } from '../core/services/labels.service';
 import { StoreService, type StoreRecord } from '../core/services/store.service';
+import { FieldVisibilityService, type FieldVisibilityComponent } from '../core/services/field-visibility.service';
 
 @Component({
   selector: 'app-labels-page',
@@ -44,69 +45,91 @@ import { StoreService, type StoreRecord } from '../core/services/store.service';
         <div class="form-card">
           <form (ngSubmit)="submitLabel()">
             <div class="form-row">
-              <label>
-                Product Code
-                <input [(ngModel)]="form.productCode" name="productCode" placeholder="816753723" required />
-              </label>
-              <label>
-                Product SKU
-                <input [(ngModel)]="form.productSku" name="productSku" placeholder="816753723" />
-              </label>
-              <label>
-                BarCode
-                <input [(ngModel)]="form.barCode" name="barCode" placeholder="816753723" />
-              </label>
+              @if (isFieldVisible('productCode')) {
+                <label>
+                  Product Code
+                  <input [(ngModel)]="form.productCode" name="productCode" placeholder="816753723" required />
+                </label>
+              }
+              @if (isFieldVisible('productSku')) {
+                <label>
+                  Product SKU
+                  <input [(ngModel)]="form.productSku" name="productSku" placeholder="816753723" />
+                </label>
+              }
+              @if (isFieldVisible('barCode')) {
+                <label>
+                  BarCode
+                  <input [(ngModel)]="form.barCode" name="barCode" placeholder="816753723" />
+                </label>
+              }
             </div>
 
             <div class="form-row">
-              <label>
-                Item Title
-                <input [(ngModel)]="form.itemTitle" name="itemTitle" placeholder="ESL 2.9 BWRY" />
-              </label>
-              <label>
-                Promotion Text
-                <input [(ngModel)]="form.promotionText" name="promotionText" placeholder="Texto promocional" />
-              </label>
+              @if (isFieldVisible('itemTitle')) {
+                <label>
+                  Item Title
+                  <input [(ngModel)]="form.itemTitle" name="itemTitle" placeholder="ESL 2.9 BWRY" />
+                </label>
+              }
+              @if (isFieldVisible('promotionText')) {
+                <label>
+                  Promotion Text
+                  <input [(ngModel)]="form.promotionText" name="promotionText" placeholder="Texto promocional" />
+                </label>
+              }
             </div>
 
             <div class="form-row">
-              <label>
-                Original Price
-                <input [(ngModel)]="form.originalPrice" name="originalPrice" placeholder="157.90" />
-              </label>
-              <label>
-                Price
-                <input [(ngModel)]="form.price" name="price" placeholder="157.90" />
-              </label>
-              <label>
-                Sync Status
-                <select [(ngModel)]="form.syncStatus" name="syncStatus">
-                  <option value="pendiente">Pendiente</option>
-                  <option value="sincronizado">Sincronizado</option>
-                  <option value="error">Error</option>
-                  <option value="desvinculada">Desvinculada</option>
-                </select>
-              </label>
+              @if (isFieldVisible('originalPrice')) {
+                <label>
+                  Original Price
+                  <input [(ngModel)]="form.originalPrice" name="originalPrice" placeholder="157.90" />
+                </label>
+              }
+              @if (isFieldVisible('price')) {
+                <label>
+                  Price
+                  <input [(ngModel)]="form.price" name="price" placeholder="157.90" />
+                </label>
+              }
+              @if (isFieldVisible('syncStatus')) {
+                <label>
+                  Sync Status
+                  <select [(ngModel)]="form.syncStatus" name="syncStatus">
+                    <option value="pendiente">Pendiente</option>
+                    <option value="sincronizado">Sincronizado</option>
+                    <option value="error">Error</option>
+                    <option value="desvinculada">Desvinculada</option>
+                  </select>
+                </label>
+              }
             </div>
 
             <div class="form-row">
-              <label>
-                {{ locale.t('storesScopeLabel') }}
-                <select [ngModel]="form.tiendaId" (ngModelChange)="onDestinationStoreChange($event)" name="tiendaId" required>
-                  <option [ngValue]="null">{{ locale.t('selectStorePlaceholder') }}</option>
-                  @for (store of destinationStores(); track store.id) {
-                    <option [ngValue]="store.id">{{ store.nombre }} ({{ store.codigo || locale.t('fieldNo') }})</option>
-                  }
-                </select>
-              </label>
-              <label>
-                Store ID
-                <input [(ngModel)]="form.zkongStoreId" name="zkongStoreId" placeholder="1588041156676" />
-              </label>
-              <label>
-                PriceTag BarCode
-                <input [(ngModel)]="form.priceTagBarCode" name="priceTagBarCode" placeholder="837407A05" />
-              </label>
+              @if (isFieldVisible('tiendaId')) {
+                <label>
+                  {{ locale.t('storesScopeLabel') }}
+                  <select [ngModel]="form.tiendaId" (ngModelChange)="onDestinationStoreChange($event)" name="tiendaId" required>
+                    <option [ngValue]="null">{{ locale.t('selectStorePlaceholder') }}</option>
+                    @for (store of destinationStores(); track store.id) {
+                      <option [ngValue]="store.id">{{ store.nombre }} ({{ store.codigo || locale.t('fieldNo') }})</option>
+                    }
+                  </select>
+                </label>
+              }
+              @if (isFieldVisible('zkongStoreId')) {
+                <label>
+                  Store ID
+                  <input [(ngModel)]="form.zkongStoreId" name="zkongStoreId" placeholder="1588041156676" />
+                </label>
+              }
+              @if (isFieldVisible('priceTagBarCode')) {
+                <label>
+                  PriceTag BarCode
+                  <input [(ngModel)]="form.priceTagBarCode" name="priceTagBarCode" placeholder="837407A05" />
+                </label>
+              }
             </div>
 
             <div class="actions">
@@ -382,6 +405,7 @@ export class LabelsPageComponent implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly labelsService = inject(LabelsService);
   private readonly storeService = inject(StoreService);
+  private readonly fieldVisibilityService = inject(FieldVisibilityService);
 
   protected readonly empresaId = computed(() => this.auth.currentEmpresa()?.id ?? null);
   protected readonly currentEmpresaName = computed(() => this.auth.currentEmpresa()?.nombre ?? null);
@@ -404,6 +428,7 @@ export class LabelsPageComponent implements OnInit {
   protected readonly selectedImportFileName = signal('');
   protected readonly pendingImportFile = signal<File | null>(null);
   protected readonly importValidRows = signal(0);
+  protected readonly hiddenFields = signal<Record<string, boolean>>({});
   protected readonly importTotalRows = signal(0);
   protected readonly importPreview = signal<ImportPreviewRow[]>([]);
   protected readonly importErrors = signal<string[]>([]);
@@ -502,8 +527,18 @@ export class LabelsPageComponent implements OnInit {
     await Promise.all([
       this.loadStores(empresaId),
       this.loadLabels(empresaId),
+      this.loadFieldVisibility(empresaId),
       this.locale.loadOverridesForScope(empresaId, 'customer', 'labels', this.locale.currentLanguage())
     ]);
+  }
+
+  protected isFieldVisible(field: string): boolean {
+    return this.hiddenFields()[field] !== false;
+  }
+
+  private async loadFieldVisibility(empresaId: string): Promise<void> {
+    const config = await this.fieldVisibilityService.list(empresaId, 'labels' as FieldVisibilityComponent);
+    this.hiddenFields.set(config);
   }
 
   protected onDestinationStoreChange(value: string | null): void {
