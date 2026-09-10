@@ -7,7 +7,7 @@ const { getFieldVisibilityCatalog, setFieldVisibility } = require('./field-visib
 
 const router = express.Router();
 
-const componentSchema = z.enum(['products', 'labels', 'dashboard', 'files', 'handheld']);
+const componentSchema = z.enum(['products', 'labels', 'dashboard', 'stores', 'users', 'settings', 'audit', 'files', 'handheld']);
 
 router.get('/', authenticateJwt, requireTenantAccess, async (req, res, next) => {
   try {

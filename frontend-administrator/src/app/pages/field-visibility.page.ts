@@ -41,7 +41,7 @@ const FIELD_MAP: Record<FieldVisibilityComponent, string[]> = {
     'priceTagBarCode'
   ],
   dashboard: ['userInfo', 'companyInfo'],
-  stores: ['storeName', 'storeAddress', 'storeId', 'externalStoreId', 'contact', 'status'],
+  stores: ['storeName', 'storeAddress', 'storeId', 'externalStoreId', 'contact', 'status', 'syncButton'],
   users: ['userList', 'userEmail', 'userRole', 'userCompany', 'userAdmin', 'userStatus'],
   settings: ['account', 'password', 'baseUrl', 'language', 'storeId'],
   audit: ['title', 'message'],

@@ -111,46 +111,66 @@ import { FieldVisibilityService, type FieldVisibilityComponent } from '../core/s
             <div class="extended-fields">
               <p>{{ locale.t('productsExtendedFieldsTitle') }}</p>
               <div class="extended-grid">
-                <label>
-                  {{ locale.t('productsExtendedFieldLabel3') }}
-                  <input type="text" maxlength="255" [(ngModel)]="form.custFeature3" name="custFeature3" [placeholder]="locale.t('productsExtendedFieldPlaceholder', { number: 3 })" />
-                </label>
-                <label>
-                  {{ locale.t('productsExtendedFieldLabel4') }}
-                  <input type="text" maxlength="255" [(ngModel)]="form.custFeature4" name="custFeature4" [placeholder]="locale.t('productsExtendedFieldPlaceholder', { number: 4 })" />
-                </label>
-                <label>
-                  {{ locale.t('productsExtendedFieldLabel5') }}
-                  <input type="text" maxlength="255" [(ngModel)]="form.custFeature5" name="custFeature5" [placeholder]="locale.t('productsExtendedFieldPlaceholder', { number: 5 })" />
-                </label>
-                <label>
-                  {{ locale.t('productsExtendedFieldLabel6') }}
-                  <input type="text" maxlength="255" [(ngModel)]="form.custFeature6" name="custFeature6" [placeholder]="locale.t('productsExtendedFieldPlaceholder', { number: 6 })" />
-                </label>
-                <label>
-                  {{ locale.t('productsExtendedFieldLabel7') }}
-                  <input type="text" maxlength="255" [(ngModel)]="form.custFeature7" name="custFeature7" [placeholder]="locale.t('productsExtendedFieldPlaceholder', { number: 7 })" />
-                </label>
-                <label>
-                  {{ locale.t('productsExtendedFieldLabel8') }}
-                  <input type="text" maxlength="255" [(ngModel)]="form.custFeature8" name="custFeature8" [placeholder]="locale.t('productsExtendedFieldPlaceholder', { number: 8 })" />
-                </label>
-                <label>
-                  {{ locale.t('productsExtendedFieldLabel9') }}
-                  <input type="text" maxlength="255" [(ngModel)]="form.custFeature9" name="custFeature9" [placeholder]="locale.t('productsExtendedFieldPlaceholder', { number: 9 })" />
-                </label>
-                <label>
-                  {{ locale.t('productsExtendedFieldLabel10') }}
-                  <input type="text" maxlength="255" [(ngModel)]="form.custFeature10" name="custFeature10" [placeholder]="locale.t('productsExtendedFieldPlaceholder', { number: 10 })" />
-                </label>
-                <label>
-                  {{ locale.t('productsExtendedFieldLabel11') }}
-                  <input type="text" maxlength="255" [(ngModel)]="form.custFeature11" name="custFeature11" [placeholder]="locale.t('productsExtendedFieldPlaceholder', { number: 11 })" />
-                </label>
-                <label>
-                  {{ locale.t('productsExtendedFieldLabel12') }}
-                  <input type="text" maxlength="255" [(ngModel)]="form.custFeature12" name="custFeature12" [placeholder]="locale.t('productsExtendedFieldPlaceholder', { number: 12 })" />
-                </label>
+                @if (isFieldVisible('custFeature3')) {
+                  <label>
+                    {{ locale.t('productsExtendedFieldLabel3') }}
+                    <input type="text" maxlength="255" [(ngModel)]="form.custFeature3" name="custFeature3" [placeholder]="locale.t('productsExtendedFieldPlaceholder', { number: 3 })" />
+                  </label>
+                }
+                @if (isFieldVisible('custFeature4')) {
+                  <label>
+                    {{ locale.t('productsExtendedFieldLabel4') }}
+                    <input type="text" maxlength="255" [(ngModel)]="form.custFeature4" name="custFeature4" [placeholder]="locale.t('productsExtendedFieldPlaceholder', { number: 4 })" />
+                  </label>
+                }
+                @if (isFieldVisible('custFeature5')) {
+                  <label>
+                    {{ locale.t('productsExtendedFieldLabel5') }}
+                    <input type="text" maxlength="255" [(ngModel)]="form.custFeature5" name="custFeature5" [placeholder]="locale.t('productsExtendedFieldPlaceholder', { number: 5 })" />
+                  </label>
+                }
+                @if (isFieldVisible('custFeature6')) {
+                  <label>
+                    {{ locale.t('productsExtendedFieldLabel6') }}
+                    <input type="text" maxlength="255" [(ngModel)]="form.custFeature6" name="custFeature6" [placeholder]="locale.t('productsExtendedFieldPlaceholder', { number: 6 })" />
+                  </label>
+                }
+                @if (isFieldVisible('custFeature7')) {
+                  <label>
+                    {{ locale.t('productsExtendedFieldLabel7') }}
+                    <input type="text" maxlength="255" [(ngModel)]="form.custFeature7" name="custFeature7" [placeholder]="locale.t('productsExtendedFieldPlaceholder', { number: 7 })" />
+                  </label>
+                }
+                @if (isFieldVisible('custFeature8')) {
+                  <label>
+                    {{ locale.t('productsExtendedFieldLabel8') }}
+                    <input type="text" maxlength="255" [(ngModel)]="form.custFeature8" name="custFeature8" [placeholder]="locale.t('productsExtendedFieldPlaceholder', { number: 8 })" />
+                  </label>
+                }
+                @if (isFieldVisible('custFeature9')) {
+                  <label>
+                    {{ locale.t('productsExtendedFieldLabel9') }}
+                    <input type="text" maxlength="255" [(ngModel)]="form.custFeature9" name="custFeature9" [placeholder]="locale.t('productsExtendedFieldPlaceholder', { number: 9 })" />
+                  </label>
+                }
+                @if (isFieldVisible('custFeature10')) {
+                  <label>
+                    {{ locale.t('productsExtendedFieldLabel10') }}
+                    <input type="text" maxlength="255" [(ngModel)]="form.custFeature10" name="custFeature10" [placeholder]="locale.t('productsExtendedFieldPlaceholder', { number: 10 })" />
+                  </label>
+                }
+                @if (isFieldVisible('custFeature11')) {
+                  <label>
+                    {{ locale.t('productsExtendedFieldLabel11') }}
+                    <input type="text" maxlength="255" [(ngModel)]="form.custFeature11" name="custFeature11" [placeholder]="locale.t('productsExtendedFieldPlaceholder', { number: 11 })" />
+                  </label>
+                }
+                @if (isFieldVisible('custFeature12')) {
+                  <label>
+                    {{ locale.t('productsExtendedFieldLabel12') }}
+                    <input type="text" maxlength="255" [(ngModel)]="form.custFeature12" name="custFeature12" [placeholder]="locale.t('productsExtendedFieldPlaceholder', { number: 12 })" />
+                  </label>
+                }
               </div>
             </div>
             <div class="actions">

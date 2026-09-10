@@ -7,6 +7,7 @@ import { AuthService } from '../core/services/auth.service';
 import { BindLabelPayload, LabelRecord, LabelsService, UnbindLabelPayload } from '../core/services/labels.service';
 import { LocalizationService } from '../core/services/localization.service';
 import { HandheldCapture, HandheldCaptureTarget, normalizeCode } from '../core/models/handheld-capture.model';
+import { FieldVisibilityService, type FieldVisibilityComponent } from '../core/services/field-visibility.service';
 
 type HandheldState =
   | 'idle'
@@ -53,85 +54,103 @@ type HandheldProvisionDiagnostics = {
         <p class="notice" role="status">{{ locale.t('handheldErrUnsupported') }}</p>
       }
 
-      <article class="capture" [class.done]="capture().producto !== null">
-        <div class="capture-head">
-          <h2>{{ locale.t('handheldProductSection') }}</h2>
-          @if (capture().producto !== null) {
-            <span class="ok">&#10003; {{ locale.t('handheldProductCaptured') }}</span>
+      @if (isFieldVisible('productSection')) {
+        <article class="capture" [class.done]="capture().producto !== null">
+          <div class="capture-head">
+            <h2>{{ locale.t('handheldProductSection') }}</h2>
+            @if (capture().producto !== null) {
+              <span class="ok">&#10003; {{ locale.t('handheldProductCaptured') }}</span>
+            }
+          </div>
+
+          @if (isFieldVisible('productManualCode')) {
+            <label class="field">
+              <span>{{ locale.t('handheldManualHint') }}</span>
+              <input
+                type="text"
+                inputmode="text"
+                autocomplete="off"
+                [value]="capture().producto ?? ''"
+                (input)="setManual('producto', $event)"
+                [attr.aria-label]="locale.t('handheldProductSection')"
+              />
+            </label>
           }
-        </div>
 
-        <label class="field">
-          <span>{{ locale.t('handheldManualHint') }}</span>
-          <input
-            type="text"
-            inputmode="text"
-            autocomplete="off"
-            [value]="capture().producto ?? ''"
-            (input)="setManual('producto', $event)"
-            [attr.aria-label]="locale.t('handheldProductSection')"
-          />
-        </label>
-
-        <button type="button" class="primary" [disabled]="isScanning()" (click)="openScanner('producto')">
-          <span aria-hidden="true">&#128247;</span>
-          {{ capture().producto === null ? locale.t('handheldScanProduct') : locale.t('handheldRescan') }}
-        </button>
-
-        @if (capture().producto !== null && !hasProductMatch()) {
-          <p class="notice warn" role="status">El producto escaneado no existe en el catalogo precargado.</p>
-        }
-      </article>
-
-      <article class="capture" [class.done]="capture().etiqueta !== null">
-        <div class="capture-head">
-          <h2>{{ locale.t('handheldLabelSection') }}</h2>
-          @if (capture().etiqueta !== null) {
-            <span class="ok">&#10003; {{ locale.t('handheldLabelCaptured') }}</span>
+          @if (isFieldVisible('scanProductButton')) {
+            <button type="button" class="primary" [disabled]="isScanning()" (click)="openScanner('producto')">
+              <span aria-hidden="true">&#128247;</span>
+              {{ capture().producto === null ? locale.t('handheldScanProduct') : locale.t('handheldRescan') }}
+            </button>
           }
-        </div>
 
-        <label class="field">
-          <span>{{ locale.t('handheldManualHint') }}</span>
-          <input
-            type="text"
-            inputmode="text"
-            autocomplete="off"
-            [value]="capture().etiqueta ?? ''"
-            (input)="setManual('etiqueta', $event)"
-            [attr.aria-label]="locale.t('handheldLabelSection')"
-          />
-        </label>
+          @if (capture().producto !== null && !hasProductMatch()) {
+            <p class="notice warn" role="status">El producto escaneado no existe en el catalogo precargado.</p>
+          }
+        </article>
+      }
 
-        <button type="button" class="primary" [disabled]="isScanning()" (click)="openScanner('etiqueta')">
-          <span aria-hidden="true">&#128247;</span>
-          {{ capture().etiqueta === null ? locale.t('handheldScanLabel') : locale.t('handheldRescan') }}
+      @if (isFieldVisible('labelSection')) {
+        <article class="capture" [class.done]="capture().etiqueta !== null">
+          <div class="capture-head">
+            <h2>{{ locale.t('handheldLabelSection') }}</h2>
+            @if (capture().etiqueta !== null) {
+              <span class="ok">&#10003; {{ locale.t('handheldLabelCaptured') }}</span>
+            }
+          </div>
+
+          @if (isFieldVisible('labelManualCode')) {
+            <label class="field">
+              <span>{{ locale.t('handheldManualHint') }}</span>
+              <input
+                type="text"
+                inputmode="text"
+                autocomplete="off"
+                [value]="capture().etiqueta ?? ''"
+                (input)="setManual('etiqueta', $event)"
+                [attr.aria-label]="locale.t('handheldLabelSection')"
+              />
+            </label>
+          }
+
+          @if (isFieldVisible('scanLabelButton')) {
+            <button type="button" class="primary" [disabled]="isScanning()" (click)="openScanner('etiqueta')">
+              <span aria-hidden="true">&#128247;</span>
+              {{ capture().etiqueta === null ? locale.t('handheldScanLabel') : locale.t('handheldRescan') }}
+            </button>
+          }
+        </article>
+      }
+
+      @if (isFieldVisible('syncButton')) {
+        <button type="button" class="sync" [disabled]="!canSync() || syncing()" (click)="sync()">
+          {{ syncing() ? locale.t('handheldSyncing') : locale.t('handheldSync') }}
         </button>
-      </article>
+      }
 
-      <button type="button" class="sync" [disabled]="!canSync() || syncing()" (click)="sync()">
-        {{ syncing() ? locale.t('handheldSyncing') : locale.t('handheldSync') }}
-      </button>
-
-      <button type="button" class="danger" [disabled]="!canUnbind() || syncing()" (click)="unbindScannedLabel()">
-        {{ syncing() ? 'Desvinculando...' : 'Desvincular etiqueta escaneada' }}
-      </button>
-
-      <article class="catalog-state">
-        <div>
-          <strong>Catalogo local</strong>
-          <p>{{ productsCatalog().length }} productos | {{ labelsCatalog().length }} etiquetas</p>
-        </div>
-        <button type="button" class="ghost" [disabled]="syncing() || loadingCatalog()" (click)="reloadCatalog()">
-          {{ loadingCatalog() ? 'Cargando...' : 'Recargar catalogo' }}
+      @if (isFieldVisible('unbindButton')) {
+        <button type="button" class="danger" [disabled]="!canUnbind() || syncing()" (click)="unbindScannedLabel()">
+          {{ syncing() ? 'Desvinculando...' : 'Desvincular etiqueta escaneada' }}
         </button>
-      </article>
+      }
+
+      @if (isFieldVisible('catalogState')) {
+        <article class="catalog-state">
+          <div>
+            <strong>Catalogo local</strong>
+            <p>{{ productsCatalog().length }} productos | {{ labelsCatalog().length }} etiquetas</p>
+          </div>
+          <button type="button" class="ghost" [disabled]="syncing() || loadingCatalog()" (click)="reloadCatalog()">
+            {{ loadingCatalog() ? 'Cargando...' : 'Recargar catalogo' }}
+          </button>
+        </article>
+      }
 
       @if (feedback(); as message) {
         <p class="notice" role="status">{{ message }}</p>
       }
 
-      @if (diagnostics(); as debug) {
+      @if (isFieldVisible('diagnostics') && diagnostics(); as debug) {
         <article class="diagnostics" aria-label="Diagnostico de provisioning handheld">
           <div class="diagnostics-head">
             <h3>Diagnostico de provisioning</h3>
@@ -297,6 +316,7 @@ export class HandheldPageComponent {
   private readonly articleService = inject(ArticleService);
   private readonly auth = inject(AuthService);
   private readonly labels = inject(LabelsService);
+  private readonly fieldVisibilityService = inject(FieldVisibilityService);
 
   protected readonly capture = signal<HandheldCapture>({ producto: null, etiqueta: null });
   protected readonly scanTarget = signal<HandheldCaptureTarget | null>(null);
@@ -307,6 +327,7 @@ export class HandheldPageComponent {
   protected readonly productsCatalog = signal<ArticleRecord[]>([]);
   protected readonly labelsCatalog = signal<LabelRecord[]>([]);
   protected readonly lastBindPayload = signal<BindLabelPayload | null>(null);
+  protected readonly hiddenFields = signal<Record<string, boolean>>({});
 
   protected readonly cameraSupported = this.scanner.isSupported();
   protected readonly isScanning = computed(() => this.scanTarget() !== null);
@@ -325,6 +346,10 @@ export class HandheldPageComponent {
   });
   protected readonly canUnbind = computed(() => this.capture().etiqueta !== null);
 
+  protected isFieldVisible(field: string): boolean {
+    return this.hiddenFields()[field] !== false;
+  }
+
   protected readonly state = computed<HandheldState>(() => {
     const target = this.scanTarget();
     if (target === 'producto') return 'scanning-product';
@@ -338,7 +363,22 @@ export class HandheldPageComponent {
   });
 
   constructor() {
+    void this.loadFieldVisibility();
     void this.reloadCatalog();
+  }
+
+  private async loadFieldVisibility(): Promise<void> {
+    const empresaId = this.auth.currentEmpresa()?.id ?? null;
+    if (!empresaId) {
+      return;
+    }
+
+    try {
+      const config = await this.fieldVisibilityService.list(empresaId, 'handheld' as FieldVisibilityComponent);
+      this.hiddenFields.set(config);
+    } catch {
+      this.hiddenFields.set({});
+    }
   }
 
   protected openScanner(target: HandheldCaptureTarget): void {
