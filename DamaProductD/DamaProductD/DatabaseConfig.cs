@@ -24,6 +24,12 @@ namespace DamaProductD
 
         public string QueryFile { get; set; }
 
+        public string FastPriceUser { get; set; }
+
+        public string FastPricePassword { get; set; }
+
+        public string FastPriceApiUrl { get; set; }
+
         public static DatabaseConfig LoadFromDefaultPath()
         {
             var basePath = AppDomain.CurrentDomain.BaseDirectory;
@@ -64,7 +70,10 @@ namespace DamaProductD
                 SqlServerDatabase = GetJsonString(json, "SQLSERVER_DATABASE"),
                 SqlServerPort = GetJsonInt(json, "SQLSERVER_PORT"),
                 TimerExecutionTime = GetJsonStringOptional(json, "TIMER_EXECUTION_TIME", "02:00"),
-                QueryFile = GetJsonStringOptional(json, "QUERY_FILE", "ejecutaQuery.sql")
+                QueryFile = GetJsonStringOptional(json, "QUERY_FILE", "ejecutaQuery.sql"),
+                FastPriceUser = GetJsonStringOptional(json, "FAST_PRICE_USER", string.Empty),
+                FastPricePassword = GetJsonStringOptional(json, "FAST_PRICE_PASSWORD", string.Empty),
+                FastPriceApiUrl = GetJsonStringOptional(json, "FAST_PRICE_API_URL", "https://api.fast-price.com/api/v1")
             };
         }
 
@@ -80,6 +89,23 @@ namespace DamaProductD
             var updatedJson = SetJsonStringValue(json, "TIMER_EXECUTION_TIME", timeValue);
             File.WriteAllText(filePath, updatedJson);
             TimerExecutionTime = timeValue;
+        }
+
+        public void SaveFastPriceCredentials(string user, string password)
+        {
+            var filePath = ConfigFilePath;
+            if (string.IsNullOrWhiteSpace(filePath))
+            {
+                throw new InvalidOperationException("No se pudo resolver la ruta del archivo de configuración.");
+            }
+
+            var json = File.ReadAllText(filePath);
+            var updatedJson = SetJsonStringValue(json, "FAST_PRICE_USER", user ?? string.Empty);
+            updatedJson = SetJsonStringValue(updatedJson, "FAST_PRICE_PASSWORD", password ?? string.Empty);
+            File.WriteAllText(filePath, updatedJson);
+
+            FastPriceUser = user ?? string.Empty;
+            FastPricePassword = password ?? string.Empty;
         }
 
         private static string GetJsonString(string json, string key)

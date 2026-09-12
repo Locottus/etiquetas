@@ -1,10 +1,13 @@
 {
-  "MSSQL_SA_PASSWORD": "LocalSqlServer!2026",
+  "MSSQL_SA_PASSWORD": "SAPB1Admin",
   "SQLSERVER_USE": "localhost",
-  "SQLSERVER_USER": "usrRodadosCrudDesa",
-  "SQLSERVER_PASSWORD": "LocalRodados!2026",
-  "SQLSERVER_DATABASE": "ms_rodados_crud",
+  "SQLSERVER_USER": "sa",
+  "SQLSERVER_PASSWORD": "SAPB1Admin",
+  "SQLSERVER_DATABASE": "SBO_KAY_DAMAS",
   "SQLSERVER_PORT": 1433,
   "TIMER_EXECUTION_TIME": "02:00",
-  "QUERY_FILE": "ejecutaQuery.sql"
+  "QUERY_FILE": "ejecutaQuery.sql",
+  "FAST_PRICE_USER": "dama1@dama.com",
+  "FAST_PRICE_PASSWORD": "Inagagadadavida1@",
+  "FAST_PRICE_API_URL": "https://api.fast-price.com/api/v1"
 }
