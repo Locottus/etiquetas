@@ -34,6 +34,7 @@
             this.dtpHoraEjecucion = new System.Windows.Forms.DateTimePicker();
             this.label1 = new System.Windows.Forms.Label();
             this.ejecucionManual = new System.Windows.Forms.Button();
+            this.errorTextBox = new System.Windows.Forms.TextBox();
             this.SuspendLayout();
             // 
             // timer1
@@ -80,11 +81,22 @@
             this.ejecucionManual.UseVisualStyleBackColor = true;
             this.ejecucionManual.Click += new System.EventHandler(this.ejecucionManual_Click);
             // 
+            // errorTextBox
+            // 
+            this.errorTextBox.Location = new System.Drawing.Point(27, 156);
+            this.errorTextBox.Multiline = true;
+            this.errorTextBox.Name = "errorTextBox";
+            this.errorTextBox.ReadOnly = true;
+            this.errorTextBox.ScrollBars = System.Windows.Forms.ScrollBars.Vertical;
+            this.errorTextBox.Size = new System.Drawing.Size(742, 269);
+            this.errorTextBox.TabIndex = 4;
+            // 
             // Form1
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(8F, 16F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.ClientSize = new System.Drawing.Size(800, 450);
+            this.Controls.Add(this.errorTextBox);
             this.Controls.Add(this.ejecucionManual);
             this.Controls.Add(this.label1);
             this.Controls.Add(this.dtpHoraEjecucion);
@@ -105,6 +117,7 @@
         private System.Windows.Forms.DateTimePicker dtpHoraEjecucion;
         private System.Windows.Forms.Label label1;
         private System.Windows.Forms.Button ejecucionManual;
+        private System.Windows.Forms.TextBox errorTextBox;
     }
 }
 
