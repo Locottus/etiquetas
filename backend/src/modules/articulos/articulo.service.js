@@ -155,14 +155,79 @@ async function createArticulo(data) {
     throw new Error('productCode is required');
   }
 
-  const row = await createArticuloRecord(normalized);
-  return mapArticulo(row);
+  const row = await upsertArticuloByEmpresaAndProductCode(normalized);
+  const mapped = mapArticulo(row);
+
+  if (normalized.priceTagBarCode) {
+    try {
+      const { upsertLabelByEmpresaAndProductCode } = require('../labels/label.repository');
+      await upsertLabelByEmpresaAndProductCode({
+        empresaId: normalized.empresaId,
+        articuloId: mapped.id,
+        productCode: normalized.productCode,
+        productSku: normalized.productSku,
+        itemTitle: normalized.itemTitle,
+        promotionText: normalized.promotionText,
+        barCode: normalized.barCode,
+        originalPrice: normalized.originalPrice,
+        price: normalized.price,
+        unitName: normalized.unitName,
+        attrCategory: normalized.attrCategory,
+        attrName: normalized.attrName,
+        custFeature1: normalized.custFeature1,
+        custFeature2: normalized.custFeature2,
+        zkongStoreId: normalized.zkongStoreId,
+        priceTagBarCode: normalized.priceTagBarCode,
+        zkongTemplateId: normalized.zkongTemplateId,
+        zkongTemplateName: normalized.zkongTemplateName,
+        syncStatus: normalized.syncStatus || 'pendiente'
+      });
+    } catch {
+      // label upsert fallback
+    }
+  }
+
+  return mapped;
 }
 
 async function updateArticulo(id, data) {
   const normalized = normalizeArticuloPatchInput(data);
   const row = await updateArticuloRecord(id, normalized);
-  return row ? mapArticulo(row) : null;
+  if (!row) {
+    return null;
+  }
+
+  const mapped = mapArticulo(row);
+  if (mapped.priceTagBarCode || mapped.productCode) {
+    try {
+      const { upsertLabelByEmpresaAndProductCode } = require('../labels/label.repository');
+      await upsertLabelByEmpresaAndProductCode({
+        empresaId: mapped.empresaId,
+        articuloId: mapped.id,
+        productCode: mapped.productCode,
+        productSku: mapped.productSku,
+        itemTitle: mapped.itemTitle,
+        promotionText: mapped.promotionText,
+        barCode: mapped.barCode,
+        originalPrice: mapped.originalPrice,
+        price: mapped.price,
+        unitName: mapped.unitName,
+        attrCategory: mapped.attrCategory,
+        attrName: mapped.attrName,
+        custFeature1: mapped.custFeature1,
+        custFeature2: mapped.custFeature2,
+        zkongStoreId: mapped.zkongStoreId,
+        priceTagBarCode: mapped.priceTagBarCode,
+        zkongTemplateId: mapped.zkongTemplateId,
+        zkongTemplateName: mapped.zkongTemplateName,
+        syncStatus: mapped.syncStatus || 'pendiente'
+      });
+    } catch {
+      // label upsert fallback
+    }
+  }
+
+  return mapped;
 }
 
 async function deactivateArticulo(id) {
@@ -618,6 +683,35 @@ async function importArticulosFromRows(options = {}) {
     let mapped = mapArticulo(saved);
     let detail = { productCode: mapped.productCode, operation: 'upsert', status: 'success', code: null, message: 'Saved locally.' };
 
+    if (normalized.priceTagBarCode) {
+      try {
+        const { upsertLabelByEmpresaAndProductCode } = require('../labels/label.repository');
+        await upsertLabelByEmpresaAndProductCode({
+          empresaId: normalized.empresaId,
+          articuloId: mapped.id,
+          productCode: normalized.productCode,
+          productSku: normalized.productSku,
+          itemTitle: normalized.itemTitle,
+          promotionText: normalized.promotionText,
+          barCode: normalized.barCode,
+          originalPrice: normalized.originalPrice,
+          price: normalized.price,
+          unitName: normalized.unitName,
+          attrCategory: normalized.attrCategory,
+          attrName: normalized.attrName,
+          custFeature1: normalized.custFeature1,
+          custFeature2: normalized.custFeature2,
+          zkongStoreId: normalized.zkongStoreId,
+          priceTagBarCode: normalized.priceTagBarCode,
+          zkongTemplateId: normalized.zkongTemplateId,
+          zkongTemplateName: normalized.zkongTemplateName,
+          syncStatus: mapped.syncStatus || 'pendiente'
+        });
+      } catch {
+        // label upsert fallback
+      }
+    }
+
     if (syncToZkong && syncFn) {
       try {
         await syncFn(mapped, credentials, null, authFn);
@@ -628,6 +722,20 @@ async function importArticulosFromRows(options = {}) {
         mapped = saved ? mapArticulo(saved) : mapped;
         synced += 1;
         detail = { productCode: mapped.productCode, operation: 'synced', status: 'success', code: null, message: 'Synced to ZKONG.' };
+
+        if (mapped.priceTagBarCode) {
+          try {
+            const { upsertLabelByEmpresaAndProductCode } = require('../labels/label.repository');
+            await upsertLabelByEmpresaAndProductCode({
+              empresaId: mapped.empresaId,
+              articuloId: mapped.id,
+              productCode: mapped.productCode,
+              syncStatus: 'sincronizado'
+            });
+          } catch {
+            // ignore
+          }
+        }
       } catch (error) {
         saved = await updateArticuloRecord(mapped.id, {
           syncStatus: 'error',

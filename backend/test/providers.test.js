@@ -8,6 +8,8 @@ const {
   buildZkongSyncDiagnostics,
   syncLabelToZkong,
   bindZkongLabel,
+  bindZkongItemPriceTag,
+  refreshZkongPriceTags,
   unbindZkongPriceTags,
   uploadZkongOrdinaryProductImage,
   deleteZkongProductImages,
@@ -133,8 +135,8 @@ test('syncLabelToZkong posts the batch import payload to ZKONG', async () => {
   assert.equal(requests[0].options.headers.Authorization, 'abc');
   assert.equal(JSON.parse(requests[0].options.body).itemList[0].promotionText, 'Oferta especial');
   assert.equal(JSON.parse(requests[0].options.body).itemList[0].price, '12.50');
-  assert.equal(JSON.parse(requests[0].options.body).agencyId, '1558577702698');
-  assert.equal(JSON.parse(requests[0].options.body).merchantId, '1757990632420');
+  assert.equal(Number(JSON.parse(requests[0].options.body).agencyId), 1558577702698);
+  assert.equal(Number(JSON.parse(requests[0].options.body).merchantId), 1757990632420);
   assert.equal(result.batchImport.code, 10000);
   assert.ok(Array.isArray(result.warnings));
 });
@@ -498,4 +500,80 @@ test('uploadZkongMerchantVideo sends multipart payload to the video endpoint', a
   assert.ok(requests[0].url.includes('/lcd/content/uploadVideo'));
   assert.ok(requests[0].url.includes('merchantId=1757990632420'));
   assert.equal(result.mediaPath, 'group1/M00/clip.mp4');
+});
+
+test('bindZkongItemPriceTag auto-creates product when product does not exist (code 17004) and retries binding', async () => {
+  const requests = [];
+
+  const result = await bindZkongItemPriceTag({
+    account: 'demo',
+    password: 'secret',
+    baseUrl: 'https://zkong.test',
+    language: 'en'
+  }, {
+    storeId: '1588041156676',
+    itemBarCode: 'PROD-NEW-99',
+    priceTagCode: 'ESL-TAG-99'
+  }, {}, async (url, options) => {
+    requests.push({ url, options });
+    if (requests.length === 1) {
+      return {
+        ok: true,
+        json: async () => ({
+          success: false,
+          code: 17004,
+          message: 'Product does not exist'
+        })
+      };
+    }
+    return {
+      ok: true,
+      json: async () => ({ success: true, code: 10000, message: 'ok' })
+    };
+  }, async () => ({
+    success: true,
+    data: {
+      token: 'abc',
+      currentUser: {
+        agencyId: 1558577702698,
+        merchantId: 1757990632420
+      }
+    }
+  }));
+
+  assert.equal(requests.length, 3);
+  assert.ok(requests[0].url.includes('/zk/bind/bindItemPriceTag/1'));
+  assert.ok(requests[1].url.includes('/zk/item/batchImportItem'));
+  assert.ok(requests[2].url.includes('/zk/bind/bindItemPriceTag/1'));
+  assert.equal(result.code, 10000);
+});
+
+test('refreshZkongPriceTags posts to /zk/bind/updateForceByBarCodes with storeId and barCodeList', async () => {
+  const requests = [];
+
+  const result = await refreshZkongPriceTags({
+    account: 'demo',
+    password: 'secret',
+    baseUrl: 'https://zkong.test',
+    language: 'en'
+  }, {
+    storeId: '1588041156676',
+    barCodeList: ['ESL-TAG-1', 'ESL-TAG-2']
+  }, {}, async (url, options) => {
+    requests.push({ url, options });
+    return {
+      ok: true,
+      json: async () => ({ success: true, code: 10000, message: 'refreshed' })
+    };
+  }, async () => ({
+    success: true,
+    data: { token: 'abc' }
+  }));
+
+  assert.equal(requests.length, 1);
+  assert.ok(requests[0].url.includes('/zk/bind/updateForceByBarCodes'));
+  const body = JSON.parse(requests[0].options.body);
+  assert.equal(body.storeId, 1588041156676);
+  assert.deepEqual(body.barCodeList, ['ESL-TAG-1', 'ESL-TAG-2']);
+  assert.equal(result.code, 10000);
 });

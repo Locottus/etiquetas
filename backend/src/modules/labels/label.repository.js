@@ -397,12 +397,81 @@ async function deleteLabelRecord(id) {
   return result.rows[0] ?? null;
 }
 
+async function findLabelByEmpresaAndProductCode(empresaId, productCode) {
+  if (!empresaId || !productCode) {
+    return null;
+  }
+
+  const result = await query(`
+    SELECT
+      l.id,
+      l.empresa_id,
+      e.nombre AS empresa_nombre,
+      l.tienda_id,
+      t.nombre AS tienda_nombre,
+      t.codigo AS tienda_codigo,
+      l.articulo_id,
+      l.sync_status,
+      COALESCE(a.product_code, l.product_code) AS product_code,
+      COALESCE(a.product_sku, l.product_sku) AS product_sku,
+      COALESCE(a.item_title, l.item_title) AS item_title,
+      COALESCE(a.promotion_text, l.promotion_text) AS promotion_text,
+      COALESCE(a.bar_code, l.bar_code) AS bar_code,
+      COALESCE(a.original_price, l.original_price) AS original_price,
+      COALESCE(a.price, l.price) AS price,
+      COALESCE(a.unit_name, l.unit_name) AS unit_name,
+      COALESCE(a.attr_category, l.attr_category) AS attr_category,
+      COALESCE(a.attr_name, l.attr_name) AS attr_name,
+      COALESCE(a.cust_feature1, l.cust_feature1) AS cust_feature1,
+      COALESCE(a.cust_feature2, l.cust_feature2) AS cust_feature2,
+      lap.access_point_id,
+      zap.ap_mac AS access_point_mac,
+      zap.ap_name AS access_point_name,
+      zap.online AS access_point_online,
+      lap.sync_status AS access_point_sync_status,
+      lap.fecha_sincronizacion AS access_point_fecha_sincronizacion,
+      l.zkong_store_id,
+      l.price_tag_bar_code,
+      l.zkong_template_id,
+      l.zkong_template_name,
+      l.fecha_creacion,
+      l.fecha_actualizacion,
+      l.fecha_sincronizacion
+    FROM etiqueta l
+    LEFT JOIN empresa e ON e.id = l.empresa_id
+    LEFT JOIN tienda t ON t.id = l.tienda_id
+    LEFT JOIN articulo a ON a.id = l.articulo_id
+    LEFT JOIN etiqueta_access_point lap ON lap.etiqueta_id = l.id
+    LEFT JOIN zkong_access_point zap ON zap.id = lap.access_point_id
+    WHERE l.empresa_id = $1
+      AND (l.product_code = $2 OR a.product_code = $2)
+    LIMIT 1
+  `, [empresaId, productCode]);
+
+  return result.rows[0] ?? null;
+}
+
+async function upsertLabelByEmpresaAndProductCode(data) {
+  if (!data?.empresaId || !data?.productCode) {
+    return null;
+  }
+
+  const existing = await findLabelByEmpresaAndProductCode(data.empresaId, data.productCode);
+  if (existing) {
+    return updateLabelRecord(existing.id, data);
+  }
+
+  return createLabelRecord(data);
+}
+
 module.exports = {
   findAllLabels,
   findLabelsByIds,
   findLabelsByCodes,
   findLabelById,
+  findLabelByEmpresaAndProductCode,
   createLabelRecord,
   updateLabelRecord,
+  upsertLabelByEmpresaAndProductCode,
   deleteLabelRecord
 };

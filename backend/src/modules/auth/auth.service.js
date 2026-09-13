@@ -1,7 +1,17 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 
-const { findUserByEmail, findTipoUsuarioIdByDescription, createUserRecord, findUserById, findUserProfileById, updateUserPassword, updateUserRecord, findAllUsers, findAllTipoUsuario } = require('./auth.repository');
+const authRepository = require('./auth.repository');
+const {
+  findTipoUsuarioIdByDescription,
+  createUserRecord,
+  findUserById,
+  findUserProfileById,
+  updateUserPassword,
+  updateUserRecord,
+  findAllUsers,
+  findAllTipoUsuario
+} = authRepository;
 
 function toNullableString(value) {
   return value === null || value === undefined ? null : String(value);
@@ -110,7 +120,7 @@ async function authenticateUser(email, password) {
     return buildLocalFallbackResponse(email);
   }
 
-  const user = await findUserByEmail(email);
+  const user = await authRepository.findUserByEmail(email);
   const now = new Date();
 
   if (!user || !user.activo || isUserOutsideValidityWindow(user, now)) {

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -184,7 +185,8 @@ namespace DamaProductD
                 {
                     var errorMessage = importResponse?.Error?.Message ?? response.ReasonPhrase ?? "Error desconocido en importación.";
                     var errorCode = importResponse?.Error?.Code ?? ((int)response.StatusCode).ToString();
-                    throw new InvalidOperationException($"Fallo al importar artículos ({errorCode}): {errorMessage}");
+                    var httpCode = (int)response.StatusCode;
+                    throw new InvalidOperationException($"Fallo al importar artículos (HTTP {httpCode}, código {errorCode}) en '{importUrl}': {errorMessage}. Respuesta: {TruncateForLog(responseBody)}");
                 }
 
                 return importResponse;
@@ -223,6 +225,7 @@ namespace DamaProductD
                 var count = Math.Min(effectiveBatchSize, allRows.Count - startIndex);
                 var batchRows = allRows.GetRange(startIndex, count);
                 var batchNum = i + 1;
+                var reintentoAutenticacionZkong = false;
 
                 logCallback?.Invoke($"Enviando Lote {batchNum}/{totalBatches} (filas {startIndex + 1} a {startIndex + count} de {allRows.Count})...");
 
@@ -237,7 +240,75 @@ namespace DamaProductD
                         summary.Failed += response.Data.Failed;
                         summary.Skipped += response.Data.Skipped;
 
-                        logCallback?.Invoke($"Lote {batchNum}/{totalBatches} completado con éxito -> Procesados: {response.Data.Processed}, Guardados: {response.Data.Imported}, Sincronizados ZKong: {response.Data.Synced}, Fallidos: {response.Data.Failed}, Omitidos: {response.Data.Skipped}.");
+                        var resultadoLote = response.Data.Failed > 0 ? "completado con errores" : "completado con éxito";
+                        logCallback?.Invoke($"Lote {batchNum}/{totalBatches} {resultadoLote} -> Procesados: {response.Data.Processed}, Guardados: {response.Data.Imported}, Sincronizados ZKong: {response.Data.Synced}, Fallidos: {response.Data.Failed}, Omitidos: {response.Data.Skipped}.");
+
+                        if (response.Data.Details != null)
+                        {
+                            var errores = response.Data.Details.FindAll(detail => string.Equals(detail.Status, "error", StringComparison.OrdinalIgnoreCase));
+                            if (errores.Count > 0)
+                            {
+                                var resumenPorCodigo = errores
+                                    .GroupBy(d => Convert.ToString(d.Code) ?? "N/A")
+                                    .Select(g => g.Key + ": " + g.Count())
+                                    .ToArray();
+
+                                if (resumenPorCodigo.Length > 0)
+                                {
+                                    logCallback?.Invoke("  Resumen errores por código: " + string.Join(" | ", resumenPorCodigo));
+                                }
+                            }
+
+                            var erroresAMostrar = Math.Min(errores.Count, 10);
+                            for (var errorIndex = 0; errorIndex < erroresAMostrar; errorIndex++)
+                            {
+                                var detalle = errores[errorIndex];
+                                logCallback?.Invoke($"  Error ZKong [{detalle.ProductCode}] Op:{detalle.Operation ?? "N/A"} Estado:{detalle.Status ?? "N/A"} Código:{detalle.Code ?? "N/A"}: {detalle.Message}");
+                            }
+
+                            if (errores.Count > erroresAMostrar)
+                            {
+                                logCallback?.Invoke($"  ... {errores.Count - erroresAMostrar} errores adicionales no mostrados en este lote.");
+                            }
+
+                            var loteRechazadoPorAutenticacion = response.Data.Failed == count && errores.Any(detail =>
+                                (detail.Message ?? string.Empty).IndexOf("401", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                string.Equals(Convert.ToString(detail.Code), "401", StringComparison.OrdinalIgnoreCase));
+                            if (loteRechazadoPorAutenticacion)
+                            {
+                                if (!reintentoAutenticacionZkong)
+                                {
+                                    reintentoAutenticacionZkong = true;
+                                    logCallback?.Invoke("  Reintentando el lote una vez para renovar la sesión ZKong...");
+
+                                    try
+                                    {
+                                        await Task.Delay(TimeSpan.FromSeconds(1)).ConfigureAwait(false);
+                                        var retryResponse = await ImportArticlesAsync(empresaId, batchRows, syncToZkong, token, endpointPath).ConfigureAwait(false);
+                                        if (retryResponse?.Data != null)
+                                        {
+                                            summary.Synced += retryResponse.Data.Synced;
+                                            summary.Failed += retryResponse.Data.Failed - response.Data.Failed;
+                                            logCallback?.Invoke($"  Reintento -> Sincronizados ZKong: {retryResponse.Data.Synced}, Fallidos: {retryResponse.Data.Failed}.");
+
+                                            if (retryResponse.Data.Failed == 0)
+                                            {
+                                                continue;
+                                            }
+                                        }
+                                    }
+                                    catch (Exception retryError)
+                                    {
+                                        logCallback?.Invoke($"  El reintento de autenticación ZKong falló: {retryError.Message}");
+                                    }
+                                }
+
+                                var mensajeDetencion = $"Lote {batchNum}/{totalBatches} detenido: todas las filas fueron rechazadas por autenticación ZKong (401). Despliegue/reinicie el backend antes de reintentar.";
+                                summary.BatchErrors.Add(mensajeDetencion);
+                                logCallback?.Invoke("  " + mensajeDetencion);
+                                break;
+                            }
+                        }
                     }
                     else
                     {
@@ -249,7 +320,7 @@ namespace DamaProductD
                 catch (Exception ex)
                 {
                     summary.Failed += count;
-                    var errorMsg = $"Error en Lote {batchNum}/{totalBatches} (filas {startIndex + 1}-{startIndex + count}): {ex.Message}";
+                    var errorMsg = $"Error en Lote {batchNum}/{totalBatches} (filas {startIndex + 1}-{startIndex + count}): {ex.Message} [{ex.GetType().Name}]";
                     summary.BatchErrors.Add(errorMsg);
                     logCallback?.Invoke(errorMsg);
                 }
@@ -307,6 +378,22 @@ namespace DamaProductD
             }
 
             return cleanBase + cleanPath;
+        }
+
+        private static string TruncateForLog(string value, int maxLength = 600)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return string.Empty;
+            }
+
+            var normalized = value.Replace("\r", " ").Replace("\n", " ").Trim();
+            if (normalized.Length <= maxLength)
+            {
+                return normalized;
+            }
+
+            return normalized.Substring(0, maxLength) + "...";
         }
     }
 }

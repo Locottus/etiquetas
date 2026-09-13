@@ -143,12 +143,32 @@ function normalizePriceForZkong(value, fallbackValue = '1') {
 }
 
 function isAlreadyBoundError(error) {
+  const code = error?.details?.providerCode ?? error?.code;
+  if (code === 13026 || code === 13027) {
+    return true;
+  }
   const message = String(error?.message || '').toLowerCase();
   const providerMessage = String(error?.details?.providerMessage || '').toLowerCase();
   const originalMessage = String(error?.details?.providerOriginalMessage || '').toLowerCase();
   const combined = `${message} ${providerMessage} ${originalMessage}`;
 
   return combined.includes('already exists') || combined.includes('already bound');
+}
+
+function isProductNotExistError(error) {
+  const code = error?.details?.providerCode ?? error?.code;
+  if (code === 17004 || code === 17052 || code === 17001 || code === 13040) {
+    return true;
+  }
+  const message = String(error?.message || '').toLowerCase();
+  const providerMessage = String(error?.details?.providerMessage || '').toLowerCase();
+  const originalMessage = String(error?.details?.providerOriginalMessage || '').toLowerCase();
+  const combined = `${message} ${providerMessage} ${originalMessage}`;
+
+  return combined.includes('product does not exist') ||
+         combined.includes('item does not exist') ||
+         combined.includes('barcode does not exist') ||
+         combined.includes('not exist');
 }
 
 function buildFallbackBatchImportPayload(payload = {}, errorDetails = {}) {
@@ -641,7 +661,7 @@ function buildZkongSyncPayload(label = {}, tenant = {}, options = {}) {
   const tiendaNombre = label?.tiendaNombre || label?.custFeature2 || 'general';
   const explicitStoreId = options.storeId || null;
   const numericStoreId = toNumericStringOrNull(explicitStoreId) || toNumericStringOrNull(label?.zkongStoreId);
-  const numericMerchantId = toNumericStringOrNull(tenant.merchantId || process.env.ZKONG_MERCHANT_ID);
+  const numericMerchantId = toNumericStringOrNull(tenant.merchantId || process.env.ZKONG_MERCHANT_ID) || '1';
   const numericAgencyId = toNumericStringOrNull(tenant.agencyId || process.env.ZKONG_AGENCY_ID);
   const priceValue = label?.price ?? label?.originalPrice ?? '0';
   const descriptionValue = label?.promotionText ?? label?.itemTitle ?? 'Etiqueta ESL';
@@ -1179,8 +1199,89 @@ async function bindZkongItemPriceTag(credentials = {}, payload = {}, options = {
     ...(apMac ? { apMac } : {})
   };
 
+  let response;
+  try {
+    response = await executeZkongRequest(requestUrl.toString(), token, language, requestBody, fetcher, 'POST');
+    validateZkongSuccess(response, 'ZKONG bind single template');
+  } catch (error) {
+    if (isProductNotExistError(error)) {
+      const tenant = resolveZkongTenant(provider, credentials);
+      if (tenant.merchantId && tenant.agencyId) {
+        try {
+          const createItemPayload = {
+            agencyId: Number(tenant.agencyId),
+            merchantId: Number(tenant.merchantId),
+            storeId: Number(storeId),
+            itemList: [
+              {
+                barCode: itemBarCode,
+                productCode: itemBarCode,
+                productSku: itemBarCode,
+                itemTitle: payload?.itemTitle || itemBarCode,
+                price: normalizePriceForZkong(payload?.price, '1'),
+                originalPrice: normalizePriceForZkong(payload?.originalPrice || payload?.price, '1'),
+                attrCategory: payload?.attrCategory || 'default',
+                attrName: payload?.attrName || 'default'
+              }
+            ]
+          };
+          const importRes = await executeZkongRequest(`${baseUrl}/zk/item/batchImportItem`, token, language, createItemPayload, fetcher);
+          validateZkongSuccess(importRes, 'ZKONG auto-create item for bind');
+
+          response = await executeZkongRequest(requestUrl.toString(), token, language, requestBody, fetcher, 'POST');
+          validateZkongSuccess(response, 'ZKONG bind single template after auto-create');
+          return response;
+        } catch {
+          throw error;
+        }
+      }
+    }
+    throw error;
+  }
+
+  return response;
+}
+
+async function refreshZkongPriceTags(credentials = {}, payload = {}, options = {}, fetcher = null, authFn = null) {
+  const provider = authFn ? await authFn(credentials) : await authenticateZkongProvider(credentials);
+  const token = provider?.data?.token || provider?.token || null;
+
+  if (!token) {
+    throw new Error('ZKONG token is not available');
+  }
+
+  const storeId = toNumericStringOrNull(payload?.storeId || credentials?.storeId || null);
+  if (!storeId) {
+    throw new Error('storeId is required for ZKONG refresh');
+  }
+
+  const barCodeList = Array.isArray(payload?.barCodeList)
+    ? payload.barCodeList.filter(Boolean)
+    : payload?.priceTagCode ? [payload.priceTagCode] : [];
+
+  if (barCodeList.length === 0) {
+    throw new Error('barCodeList or priceTagCode is required for ZKONG refresh');
+  }
+
+  const baseUrl = getZkongBaseUrl(credentials);
+  const language = getZkongLanguage(credentials);
+  const requestUrl = new URL(`${baseUrl}/zk/bind/updateForceByBarCodes`);
+
+  if (options?.useExternalStoreId !== undefined && options?.useExternalStoreId !== null) {
+    requestUrl.searchParams.set('useExternalStoreId', String(options.useExternalStoreId));
+  }
+
+  if (options?.externalStoreId) {
+    requestUrl.searchParams.set('externalStoreId', String(options.externalStoreId));
+  }
+
+  const requestBody = {
+    storeId: Number(storeId),
+    barCodeList
+  };
+
   const response = await executeZkongRequest(requestUrl.toString(), token, language, requestBody, fetcher, 'POST');
-  validateZkongSuccess(response, 'ZKONG bind single template');
+  validateZkongSuccess(response, 'ZKONG force refresh');
   return response;
 }
 
@@ -1676,7 +1777,10 @@ module.exports = {
   bindZkongMultiTemplate,
   bindZkongItemPriceTag,
   bindZkongLabel,
+  refreshZkongPriceTags,
   unbindZkongPriceTags,
+  isAlreadyBoundError,
+  isProductNotExistError,
   createZkongStore,
   updateZkongStore,
   deactivateZkongStore,

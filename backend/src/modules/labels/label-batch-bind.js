@@ -3,7 +3,9 @@
  * Processes multiple bind operations from Excel/CSV imports
  */
 
-const { bindZkongItemPriceTag } = require('../providers/provider.service');
+const { bindZkongItemPriceTag, refreshZkongPriceTags, isAlreadyBoundError } = require('../providers/provider.service');
+const { upsertArticuloByEmpresaAndProductCode } = require('../articulos/articulo.repository');
+const { upsertLabelByEmpresaAndProductCode } = require('./label.repository');
 
 function asTextOrNull(value) {
   if (value === null || value === undefined) {
@@ -129,6 +131,7 @@ function normalizeBindingRows(rows = [], defaultStoreId = null) {
  */
 async function executeBatchBindings(bindingRows = [], credentials = {}, options = {}) {
   const results = [];
+  const empresaId = options?.empresaId || null;
 
   for (const row of bindingRows) {
     try {
@@ -140,21 +143,81 @@ async function executeBatchBindings(bindingRows = [], credentials = {}, options 
         apMac: row.apMac || null
       };
 
-      const bindResult = await bindZkongItemPriceTag(
-        credentials,
-        bindPayload,
-        options,
-        options.fetcher || null,
-        options.authFn || null
-      );
+      let bindResult = null;
+      let alreadyBound = false;
+
+      try {
+        bindResult = await bindZkongItemPriceTag(
+          credentials,
+          bindPayload,
+          options,
+          options.fetcher || null,
+          options.authFn || null
+        );
+      } catch (bindErr) {
+        if (isAlreadyBoundError(bindErr)) {
+          alreadyBound = true;
+          bindResult = { message: 'Binding already exists' };
+        } else {
+          throw bindErr;
+        }
+      }
+
+      // Upsert local article and label if company context is available
+      if (empresaId) {
+        try {
+          const articuloSaved = await upsertArticuloByEmpresaAndProductCode({
+            empresaId,
+            productCode: row.productCode,
+            barCode: row.productCode,
+            productSku: row.productCode,
+            itemTitle: row.productCode,
+            zkongStoreId: String(row.storeId),
+            priceTagBarCode: row.priceTagCode,
+            syncStatus: 'sincronizado',
+            fechaSincronizacion: new Date().toISOString()
+          });
+
+          await upsertLabelByEmpresaAndProductCode({
+            empresaId,
+            articuloId: articuloSaved?.id || null,
+            productCode: row.productCode,
+            barCode: row.productCode,
+            productSku: row.productCode,
+            itemTitle: row.productCode,
+            zkongStoreId: String(row.storeId),
+            priceTagBarCode: row.priceTagCode,
+            syncStatus: 'sincronizado',
+            fechaSincronizacion: new Date().toISOString()
+          });
+        } catch {
+          // non-blocking database upsert fallback
+        }
+      }
+
+      // Force refresh ESL tag so screen displays immediately
+      try {
+        await refreshZkongPriceTags(
+          credentials,
+          {
+            storeId: row.storeId,
+            barCodeList: [row.priceTagCode]
+          },
+          options,
+          options.fetcher || null,
+          options.authFn || null
+        );
+      } catch {
+        // non-blocking refresh warning
+      }
 
       results.push({
         rowIndex: row.rowIndex,
         productCode: row.productCode,
         priceTagCode: row.priceTagCode,
         status: 'success',
-        message: bindResult?.response?.message || 'Binding successful',
-        zkongResponse: bindResult?.response || null
+        message: alreadyBound ? 'Binding already exists' : (bindResult?.response?.message || 'Binding successful'),
+        zkongResponse: bindResult?.response || bindResult || null
       });
     } catch (error) {
       results.push({

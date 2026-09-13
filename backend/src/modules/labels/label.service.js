@@ -1,4 +1,13 @@
-const { findAllLabels, findLabelsByIds, findLabelsByCodes, findLabelById, createLabelRecord, updateLabelRecord } = require('./label.repository');
+const {
+  findAllLabels,
+  findLabelsByIds,
+  findLabelsByCodes,
+  findLabelById,
+  findLabelByEmpresaAndProductCode,
+  createLabelRecord,
+  updateLabelRecord,
+  upsertLabelByEmpresaAndProductCode
+} = require('./label.repository');
 const { upsertArticuloFromLabel } = require('../articulos/articulo.service');
 const { getEmpresa } = require('../empresas/empresa.service');
 const { getTienda, listTiendas } = require('../tiendas/tienda.service');
@@ -254,7 +263,7 @@ async function createLabel(data) {
     normalized.articuloId = articulo?.id ?? normalized.articuloId ?? null;
   }
 
-  const row = await createLabelRecord(normalized);
+  const row = await upsertLabelByEmpresaAndProductCode(normalized);
   return mapLabelRow(row);
 }
 

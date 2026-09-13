@@ -2,6 +2,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const bcrypt = require('bcryptjs');
 
+process.env.DB_HOST = process.env.DB_HOST || 'localhost';
+process.env.DB_PORT = process.env.DB_PORT || '5432';
+process.env.DB_NAME = process.env.DB_NAME || 'test_db';
+process.env.DB_USER = process.env.DB_USER || 'test_user';
+process.env.DB_PASSWORD = process.env.DB_PASSWORD || 'test_pass';
+
 const authRepository = require('../src/modules/auth/auth.repository');
 const authService = require('../src/modules/auth/auth.service');
 const { requireAdmin, requireTenantAccess } = require('../src/middlewares/authorization.middleware');

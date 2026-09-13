@@ -609,6 +609,7 @@ labelRouter.post('/batch-bind', authenticateJwt, requireTenantAccess, async (req
   try {
     const rows = Array.isArray(req.body?.rows) ? req.body.rows : [];
     const defaultStoreId = typeof req.body?.defaultStoreId === 'string' ? req.body.defaultStoreId : null;
+    const empresaId = req.user?.empresaId || (typeof req.body?.empresaId === 'string' ? req.body.empresaId : null);
 
     if (!rows || rows.length === 0) {
       return res.status(400).json({
@@ -625,6 +626,7 @@ labelRouter.post('/batch-bind', authenticateJwt, requireTenantAccess, async (req
       defaultStoreId,
       credentials,
       {
+        empresaId,
         authFn: async (innerCredentials) => authenticateZkongProvider(innerCredentials)
       }
     );
