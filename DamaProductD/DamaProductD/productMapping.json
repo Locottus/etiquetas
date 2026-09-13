@@ -1,0 +1,32 @@
+{
+  "apiEndpoint": "/articles/import",
+  "batchSize": 500,
+  "syncToZkong": true,
+  "mappings": {
+    "Código Artículo": [
+      "productCode",
+      "productSku"
+    ],
+    "Descripción": [
+      "itemTitle"
+    ],
+    "Código de Barras": [
+      "barCode"
+    ],
+    "Precio Unitario con Imp": [
+      "custFeature3"
+    ],
+    "Precio Unitario x3 und": [
+      "custFeature4"
+    ],
+    "Total x3 und": [
+      "custFeature6"
+    ],
+    "Precio Unitario x6 und": [
+      "custFeature5"
+    ],
+    "Total x6 und": [
+      "custFeature7"
+    ]
+  }
+}

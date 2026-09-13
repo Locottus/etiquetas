@@ -121,18 +121,29 @@ namespace DamaProductD
                 }
 
                 // 1. Conexión y login en el backend Fast-Price con almacenamiento del objeto de credenciales
-                ConectarBackendFastPrice();
+                var loginData = ConectarBackendFastPrice();
+                if (loginData == null || !loginData.EsValido)
+                {
+                    throw new InvalidOperationException("No se obtuvo una sesión válida de Fast-Price.");
+                }
+
+                var empresaId = loginData.Empresa?.Id ?? loginData.User?.EmpresaId;
+                if (string.IsNullOrWhiteSpace(empresaId))
+                {
+                    throw new InvalidOperationException("La cuenta autenticada no tiene un ID de empresa asignado en Fast-Price.");
+                }
 
                 // 2. Conexión a SQL Server y ejecución del query configurado
                 var connectionString = $"Data Source={config.SqlServerUse},{config.SqlServerPort};Initial Catalog={config.SqlServerDatabase};User ID={config.SqlServerUser};Password={config.SqlServerPassword};Encrypt=False;TrustServerCertificate=True";
                 sqlConn = new SqlServerConnection(connectionString);
                 AgregarLog("Conexión SQL inicializada.");
                 var query = CargarQueryDesdeArchivo(config.QueryFile);
-                AgregarLog("Query cargado desde archivo.");
+                AgregarLog($"Query cargado desde archivo '{config.QueryFile}'.");
 
                 var data = sqlConn.SelectLibre(query);
-                AgregarLog($"Query ejecutado correctamente. Filas obtenidas: {data.Rows.Count}.");
+                AgregarLog($"Query ejecutado correctamente. Filas obtenidas de BD: {data.Rows.Count}.");
 
+                // 3. Exportación a Excel
                 var configDirectory = !string.IsNullOrWhiteSpace(config.ConfigFilePath)
                     ? Path.GetDirectoryName(config.ConfigFilePath)
                     : AppDomain.CurrentDomain.BaseDirectory;
@@ -141,11 +152,54 @@ namespace DamaProductD
                 var exportFile = exporter.Export(data, exportDirectory, fechaHoraEjecucion);
                 AgregarLog("Resultado exportado a Excel: " + exportFile);
 
-                foreach (DataRow row in data.Rows)
+                // 4. Cargar archivo de parametrización de mapeo
+                var mappingFileName = !string.IsNullOrWhiteSpace(config.MappingFile) ? config.MappingFile : "productMapping.json";
+                AgregarLog($"Cargando archivo de parametrización de mapeo: '{mappingFileName}'...");
+                var mappingConfig = ProductMappingConfig.LoadFromDefaultPath(mappingFileName);
+                AgregarLog($"Parametrización cargada exitosamente. Endpoint destino: '{mappingConfig.ApiEndpoint}', Tamaño de lote: {mappingConfig.BatchSize}, Sincronizar ZKong: {mappingConfig.SyncToZkong}.");
+
+                // 5. Mapear datos devueltos por el query a estructura JSON requerida por el API
+                AgregarLog("Mapeando columnas del query a campos de la API de Fast-Price...");
+                var mappingResult = ProductDataMapper.MapDataTableToApiRows(data, mappingConfig);
+                AgregarLog($"Columnas mapeadas activas: [{string.Join(", ", mappingResult.MappedColumns)}].");
+                if (mappingResult.DiscardedColumns.Count > 0)
                 {
-                    var values = row.ItemArray.Select(v => v == null || v == DBNull.Value ? "NULL" : v.ToString());
-                    Debug.WriteLine(string.Join(" | ", values));
+                    AgregarLog($"Columnas descartadas (no incluidas en mapeo): [{string.Join(", ", mappingResult.DiscardedColumns)}].");
                 }
+                AgregarLog($"Filas preparadas para envío: {mappingResult.MappedRows} (Omitidas sin productCode: {mappingResult.SkippedRows}).");
+
+                if (mappingResult.MappedRows == 0)
+                {
+                    AgregarLog("No hay artículos con código válido para enviar al backend.");
+                    return;
+                }
+
+                // 6. Envío de artículos en lotes al API Backend con autenticación Bearer
+                var apiUrl = !string.IsNullOrWhiteSpace(config.FastPriceApiUrl) ? config.FastPriceApiUrl : "https://api.fast-price.com/api/v1";
+                var apiClient = new FastPriceApiClient(apiUrl);
+                var batchSummary = apiClient.ImportArticlesInBatches(
+                    empresaId,
+                    mappingResult.ValidRows,
+                    mappingConfig.BatchSize,
+                    mappingConfig.SyncToZkong,
+                    loginData.Token,
+                    mensaje => AgregarLog(mensaje),
+                    mappingConfig.ApiEndpoint
+                );
+
+                // 7. Resumen de ejecución
+                AgregarLog("================ RESUMEN DE ACTUALIZACIÓN ================");
+                AgregarLog($"Total registros enviados: {batchSummary.TotalRows} en {batchSummary.TotalBatches} lote(s).");
+                AgregarLog($"Procesados: {batchSummary.Processed} | Guardados localmente: {batchSummary.Imported} | Sincronizados ZKong: {batchSummary.Synced} | Fallidos: {batchSummary.Failed} | Omitidos: {batchSummary.Skipped}.");
+                if (batchSummary.TieneErrores)
+                {
+                    AgregarLog($"AVISO: Se registraron inconsistencias o errores en {batchSummary.BatchErrors.Count} lote(s).");
+                }
+                else
+                {
+                    AgregarLog("Ciclo de actualización completado exitosamente con Fast-Price.");
+                }
+                AgregarLog("==========================================================");
             }
             catch (Exception ex)
             {
@@ -236,8 +290,17 @@ namespace DamaProductD
                 return;
             }
 
+            if (errorTextBox.InvokeRequired)
+            {
+                errorTextBox.Invoke(new Action<string>(AgregarLog), mensaje);
+                return;
+            }
+
             var linea = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {mensaje}{Environment.NewLine}";
             errorTextBox.AppendText(linea);
+            errorTextBox.SelectionStart = errorTextBox.TextLength;
+            errorTextBox.ScrollToCaret();
+            Application.DoEvents();
         }
 
         private void label2_Click(object sender, EventArgs e)

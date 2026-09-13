@@ -24,6 +24,8 @@ namespace DamaProductD
 
         public string QueryFile { get; set; }
 
+        public string MappingFile { get; set; }
+
         public string FastPriceUser { get; set; }
 
         public string FastPricePassword { get; set; }
@@ -71,6 +73,7 @@ namespace DamaProductD
                 SqlServerPort = GetJsonInt(json, "SQLSERVER_PORT"),
                 TimerExecutionTime = GetJsonStringOptional(json, "TIMER_EXECUTION_TIME", "02:00"),
                 QueryFile = GetJsonStringOptional(json, "QUERY_FILE", "ejecutaQuery.sql"),
+                MappingFile = GetJsonStringOptional(json, "MAPPING_FILE", "productMapping.json"),
                 FastPriceUser = GetJsonStringOptional(json, "FAST_PRICE_USER", string.Empty),
                 FastPricePassword = GetJsonStringOptional(json, "FAST_PRICE_PASSWORD", string.Empty),
                 FastPriceApiUrl = GetJsonStringOptional(json, "FAST_PRICE_API_URL", "https://api.fast-price.com/api/v1")

@@ -1,0 +1,153 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Web.Script.Serialization;
+
+namespace DamaProductD
+{
+    public class ProductMappingConfig
+    {
+        public string ConfigFilePath { get; set; }
+        public string ApiEndpoint { get; set; } = "/articles/import";
+        public int BatchSize { get; set; } = 500;
+        public bool SyncToZkong { get; set; } = true;
+        public Dictionary<string, List<string>> Mappings { get; set; } = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+
+        public static ProductMappingConfig GetDefaultConfig()
+        {
+            var config = new ProductMappingConfig
+            {
+                ApiEndpoint = "/articles/import",
+                BatchSize = 500,
+                SyncToZkong = true,
+                Mappings = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase)
+                {
+                    { "Código Artículo", new List<string> { "productCode", "productSku" } },
+                    { "Descripción", new List<string> { "itemTitle" } },
+                    { "Código de Barras", new List<string> { "barCode" } },
+                    { "Precio Unitario con Imp", new List<string> { "custFeature3" } },
+                    { "Precio Unitario x3 und", new List<string> { "custFeature4" } },
+                    { "Total x3 und", new List<string> { "custFeature6" } },
+                    { "Precio Unitario x6 und", new List<string> { "custFeature5" } },
+                    { "Total x6 und", new List<string> { "custFeature7" } }
+                }
+            };
+
+            return config;
+        }
+
+        public static ProductMappingConfig LoadFromFile(string filePath)
+        {
+            if (!File.Exists(filePath))
+            {
+                throw new FileNotFoundException("No se encontró el archivo de mapeo de productos.", filePath);
+            }
+
+            var json = File.ReadAllText(filePath);
+            var serializer = new JavaScriptSerializer();
+            var raw = serializer.Deserialize<Dictionary<string, object>>(json);
+
+            var config = new ProductMappingConfig
+            {
+                ConfigFilePath = filePath
+            };
+
+            if (raw != null)
+            {
+                if (raw.ContainsKey("apiEndpoint") && raw["apiEndpoint"] != null)
+                {
+                    config.ApiEndpoint = raw["apiEndpoint"].ToString();
+                }
+
+                if (raw.ContainsKey("batchSize") && raw["batchSize"] != null)
+                {
+                    int batch;
+                    if (int.TryParse(raw["batchSize"].ToString(), out batch) && batch > 0)
+                    {
+                        config.BatchSize = batch;
+                    }
+                }
+
+                if (raw.ContainsKey("syncToZkong") && raw["syncToZkong"] != null)
+                {
+                    bool sync;
+                    if (bool.TryParse(raw["syncToZkong"].ToString(), out sync))
+                    {
+                        config.SyncToZkong = sync;
+                    }
+                }
+
+                if (raw.ContainsKey("mappings") && raw["mappings"] is Dictionary<string, object> mappingsDict)
+                {
+                    foreach (var kvp in mappingsDict)
+                    {
+                        var targetList = new List<string>();
+                        if (kvp.Value is System.Collections.ArrayList list)
+                        {
+                            foreach (var item in list)
+                            {
+                                if (item != null && !string.IsNullOrWhiteSpace(item.ToString()))
+                                {
+                                    targetList.Add(item.ToString().Trim());
+                                }
+                            }
+                        }
+                        else if (kvp.Value is object[] arr)
+                        {
+                            foreach (var item in arr)
+                            {
+                                if (item != null && !string.IsNullOrWhiteSpace(item.ToString()))
+                                {
+                                    targetList.Add(item.ToString().Trim());
+                                }
+                            }
+                        }
+                        else if (kvp.Value != null && !string.IsNullOrWhiteSpace(kvp.Value.ToString()))
+                        {
+                            var parts = kvp.Value.ToString().Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries);
+                            foreach (var part in parts)
+                            {
+                                targetList.Add(part.Trim());
+                            }
+                        }
+
+                        if (targetList.Count > 0)
+                        {
+                            config.Mappings[kvp.Key] = targetList;
+                        }
+                    }
+                }
+            }
+
+            if (config.Mappings.Count == 0)
+            {
+                config.Mappings = GetDefaultConfig().Mappings;
+            }
+
+            return config;
+        }
+
+        public static ProductMappingConfig LoadFromDefaultPath(string fileName = "productMapping.json")
+        {
+            var targetFileName = string.IsNullOrWhiteSpace(fileName) ? "productMapping.json" : fileName;
+            var basePath = AppDomain.CurrentDomain.BaseDirectory;
+            var candidates = new[]
+            {
+                Path.Combine(basePath, targetFileName),
+                Path.GetFullPath(Path.Combine(basePath, @"..\..\" + targetFileName)),
+                Path.GetFullPath(Path.Combine(basePath, @"..\..\..\" + targetFileName))
+            };
+
+            foreach (var path in candidates)
+            {
+                if (File.Exists(path))
+                {
+                    return LoadFromFile(path);
+                }
+            }
+
+            var defaultConfig = GetDefaultConfig();
+            return defaultConfig;
+        }
+    }
+}
