@@ -264,43 +264,159 @@ import { FieldVisibilityService, type FieldVisibilityComponent } from '../core/s
 
         <div class="table-card">
           @if (loading()) {
-            <p class="state">{{ locale.t('productsLoadingItems') }}</p>
-          } @else if (filteredArticles().length === 0) {
-            <p class="state">{{ locale.t('productsNoItemsForCompany') }}</p>
-          } @else {
-            <div class="toolbar">
-              <input [ngModel]="searchText()" (ngModelChange)="searchText.set($event || '')" [placeholder]="locale.t('productsSearchPlaceholder')" />
+            <div class="loading-container">
+              <div class="table-loading-bar"></div>
+              <div class="loading-state">
+                <div class="spinner-ring"></div>
+                <p class="loading-text">{{ locale.t('productsLoadingItems') }}</p>
+              </div>
+              <div class="skeleton-table">
+                <div class="skeleton-header"></div>
+                <div class="skeleton-row shimmer" style="--delay: 0.05s"></div>
+                <div class="skeleton-row shimmer" style="--delay: 0.1s"></div>
+                <div class="skeleton-row shimmer" style="--delay: 0.15s"></div>
+                <div class="skeleton-row shimmer" style="--delay: 0.2s"></div>
+                <div class="skeleton-row shimmer" style="--delay: 0.25s"></div>
+              </div>
             </div>
-            <div class="table-scroll">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Product Code</th>
-                    <th>{{ locale.t('productsSapCode') }}</th>
-                    <th>Item Title</th>
-                    <th>Price</th>
-                    <th>Sync</th>
-                    <th>{{ locale.t('statusActive') }}</th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (article of filteredArticles(); track article.id) {
-                    <tr>
-                      <td>{{ article.productCode }}</td>
-                      <td>{{ article.productSku || '-' }}</td>
-                      <td>{{ article.itemTitle || '-' }}</td>
-                      <td>{{ article.price || '-' }}</td>
-                      <td><span class="badge" [class.ok]="article.syncStatus === 'sincronizado'">{{ article.syncStatus || 'pendiente' }}</span></td>
-                      <td>{{ article.activo ? locale.t('fieldYes') : locale.t('fieldNo') }}</td>
-                      <td>
-                        <button type="button" class="secondary small" (click)="edit(article)">{{ locale.t('formEdit') }}</button>
-                        <button type="button" class="danger small" (click)="deactivate(article)">{{ locale.t('actionDelete') }}</button>
-                      </td>
-                    </tr>
+          } @else if (filteredArticles().length === 0) {
+            <div class="empty-state-card loaded-fade-in">
+              <div class="empty-icon">📦</div>
+              <p class="state">{{ locale.t('productsNoItemsForCompany') }}</p>
+              @if (searchText()) {
+                <button type="button" class="secondary small" (click)="searchText.set('')">{{ locale.t('formClear') }}</button>
+              }
+            </div>
+          } @else {
+            <div class="loaded-content">
+              <div class="toolbar">
+                <div class="search-box">
+                  <input [ngModel]="searchText()" (ngModelChange)="searchText.set($event || '')" [placeholder]="locale.t('productsSearchPlaceholder')" />
+                  @if (searchText()) {
+                    <button type="button" class="clear-btn" (click)="searchText.set('')" title="Limpiar">&times;</button>
                   }
-                </tbody>
-              </table>
+                </div>
+                <div class="toolbar-stats">
+                  <span class="count-badge loaded-pop">
+                    <span class="dot"></span>
+                    {{ filteredArticles().length }} {{ filteredArticles().length === 1 ? 'item' : 'items' }}
+                  </span>
+                  <button type="button" class="icon-btn" (click)="refresh()" title="Recargar">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.3"/>
+                    </svg>
+                  </button>
+                </div>
+              </div>
+              <div class="table-scroll">
+                <table class="products-table">
+                  <thead>
+                    <tr>
+                      @if (isFieldVisible('productCode')) { <th>Product Code</th> }
+                      @if (isFieldVisible('productSku')) { <th>{{ locale.t('productsSapCode') }}</th> }
+                      @if (isFieldVisible('barCode')) { <th>BarCode</th> }
+                      @if (isFieldVisible('itemTitle')) { <th>Item Title</th> }
+                      @if (isFieldVisible('price')) { <th>Price</th> }
+                      @if (isFieldVisible('originalPrice')) { <th>Original Price</th> }
+                      @if (isFieldVisible('promotionText')) { <th>Promotion Text</th> }
+                      @if (isFieldVisible('attrCategory')) { <th>Category</th> }
+                      @if (isFieldVisible('attrName')) { <th>Attribute</th> }
+                      @if (isFieldVisible('priceTagBarCode')) { <th>PriceTag BarCode</th> }
+                      <th>{{ locale.t('fieldStore') }}</th>
+                      @if (isFieldVisible('custFeature3')) { <th>{{ locale.t('productsExtendedFieldLabel3') }}</th> }
+                      @if (isFieldVisible('custFeature4')) { <th>{{ locale.t('productsExtendedFieldLabel4') }}</th> }
+                      @if (isFieldVisible('custFeature5')) { <th>{{ locale.t('productsExtendedFieldLabel5') }}</th> }
+                      @if (isFieldVisible('custFeature6')) { <th>{{ locale.t('productsExtendedFieldLabel6') }}</th> }
+                      @if (isFieldVisible('custFeature7')) { <th>{{ locale.t('productsExtendedFieldLabel7') }}</th> }
+                      @if (isFieldVisible('custFeature8')) { <th>{{ locale.t('productsExtendedFieldLabel8') }}</th> }
+                      @if (isFieldVisible('custFeature9')) { <th>{{ locale.t('productsExtendedFieldLabel9') }}</th> }
+                      @if (isFieldVisible('custFeature10')) { <th>{{ locale.t('productsExtendedFieldLabel10') }}</th> }
+                      @if (isFieldVisible('custFeature11')) { <th>{{ locale.t('productsExtendedFieldLabel11') }}</th> }
+                      @if (isFieldVisible('custFeature12')) { <th>{{ locale.t('productsExtendedFieldLabel12') }}</th> }
+                      <th>Sync</th>
+                      <th>{{ locale.t('fieldLastSync') }}</th>
+                      <th>{{ locale.t('statusActive') }}</th>
+                      <th class="actions-header">{{ locale.t('fieldActions') }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (article of filteredArticles(); track article.id) {
+                      <tr class="product-row">
+                        @if (isFieldVisible('productCode')) {
+                          <td class="code-cell font-mono"><strong>{{ article.productCode }}</strong></td>
+                        }
+                        @if (isFieldVisible('productSku')) {
+                          <td class="font-mono">{{ article.productSku || '-' }}</td>
+                        }
+                        @if (isFieldVisible('barCode')) {
+                          <td class="font-mono">{{ article.barCode || '-' }}</td>
+                        }
+                        @if (isFieldVisible('itemTitle')) {
+                          <td class="title-cell" [title]="article.itemTitle || ''">{{ article.itemTitle || '-' }}</td>
+                        }
+                        @if (isFieldVisible('price')) {
+                          <td class="price-cell"><strong>{{ article.price || '-' }}</strong></td>
+                        }
+                        @if (isFieldVisible('originalPrice')) {
+                          <td class="original-price-cell">{{ article.originalPrice || '-' }}</td>
+                        }
+                        @if (isFieldVisible('promotionText')) {
+                          <td>
+                            @if (article.promotionText) {
+                              <span class="promo-badge">{{ article.promotionText }}</span>
+                            } @else {
+                              <span class="muted-dash">-</span>
+                            }
+                          </td>
+                        }
+                        @if (isFieldVisible('attrCategory')) {
+                          <td>{{ article.attrCategory || '-' }}</td>
+                        }
+                        @if (isFieldVisible('attrName')) {
+                          <td>{{ article.attrName || '-' }}</td>
+                        }
+                        @if (isFieldVisible('priceTagBarCode')) {
+                          <td>
+                            @if (article.priceTagBarCode) {
+                              <span class="tag-badge font-mono">{{ article.priceTagBarCode }}</span>
+                            } @else {
+                              <span class="muted-dash">-</span>
+                            }
+                          </td>
+                        }
+                        <td class="store-cell">{{ getStoreName(article.zkongStoreId) }}</td>
+                        @if (isFieldVisible('custFeature3')) { <td>{{ article.custFeature3 || '-' }}</td> }
+                        @if (isFieldVisible('custFeature4')) { <td>{{ article.custFeature4 || '-' }}</td> }
+                        @if (isFieldVisible('custFeature5')) { <td>{{ article.custFeature5 || '-' }}</td> }
+                        @if (isFieldVisible('custFeature6')) { <td>{{ article.custFeature6 || '-' }}</td> }
+                        @if (isFieldVisible('custFeature7')) { <td>{{ article.custFeature7 || '-' }}</td> }
+                        @if (isFieldVisible('custFeature8')) { <td>{{ article.custFeature8 || '-' }}</td> }
+                        @if (isFieldVisible('custFeature9')) { <td>{{ article.custFeature9 || '-' }}</td> }
+                        @if (isFieldVisible('custFeature10')) { <td>{{ article.custFeature10 || '-' }}</td> }
+                        @if (isFieldVisible('custFeature11')) { <td>{{ article.custFeature11 || '-' }}</td> }
+                        @if (isFieldVisible('custFeature12')) { <td>{{ article.custFeature12 || '-' }}</td> }
+                        <td>
+                          <span class="badge" [class.ok]="article.syncStatus === 'sincronizado'" [class.error]="article.syncStatus === 'error'" [class.pending]="article.syncStatus === 'pendiente' || !article.syncStatus">
+                            {{ article.syncStatus || 'pendiente' }}
+                          </span>
+                        </td>
+                        <td class="date-cell">{{ formatDate(article.fechaSincronizacion) }}</td>
+                        <td>
+                          <span class="status-indicator" [class.active]="article.activo">
+                            {{ article.activo ? locale.t('fieldYes') : locale.t('fieldNo') }}
+                          </span>
+                        </td>
+                        <td class="actions-cell">
+                          <div class="row-actions">
+                            <button type="button" class="secondary small" (click)="edit(article)" [title]="locale.t('formEdit')">{{ locale.t('formEdit') }}</button>
+                            <button type="button" class="danger small" (click)="deactivate(article)" [title]="locale.t('actionDelete')">{{ locale.t('actionDelete') }}</button>
+                          </div>
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
             </div>
           }
         </div>
@@ -313,6 +429,7 @@ h1 { margin: 0 0 0.25rem; }
 p { margin: 0; color: #536273; }
 .empresa-badge { margin-top: 0.45rem; color: #0f6fff; font-weight: 700; }
 .context-card, .form-card, .table-card { padding: 1rem; border: 1px solid #cad8e1; border-radius: 12px; background: #fff; }
+.table-card { position: relative; overflow: hidden; }
 .status-msg { margin-top: 0.5rem; color: #0f6fff; font-weight: 600; }
 .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 0.7rem; margin-bottom: 0.75rem; }
 .form-row > *, .extended-grid > *, label { min-width: 0; }
@@ -329,11 +446,42 @@ button { border: 0; border-radius: 999px; padding: 0.7rem 1rem; cursor: pointer;
 .danger { background: #fde9e9; color: #9f1d1d; }
 .small { padding: 0.45rem 0.7rem; font-size: 0.9rem; }
 .state { color: #536273; }
-.toolbar { margin-bottom: 0.65rem; }
-.badge { border-radius: 999px; padding: 0.2rem 0.6rem; background: #eef3f8; color: #23313f; font-size: 0.8rem; }
+.toolbar { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; margin-bottom: 0.85rem; flex-wrap: wrap; }
+.search-box { position: relative; flex: 1; min-width: 220px; }
+.search-box input { width: 100%; padding-right: 2rem; }
+.clear-btn { position: absolute; right: 0.5rem; top: 50%; transform: translateY(-50%); background: transparent; border: none; color: #8a9ba8; font-size: 1.25rem; padding: 0 0.4rem; cursor: pointer; line-height: 1; }
+.clear-btn:hover { color: #23313f; }
+.toolbar-stats { display: flex; align-items: center; gap: 0.6rem; }
+.count-badge { display: inline-flex; align-items: center; gap: 0.45rem; background: #f0f5fa; border: 1px solid #d5e2ec; color: #2c3e50; padding: 0.4rem 0.8rem; border-radius: 999px; font-size: 0.85rem; font-weight: 600; }
+.count-badge .dot { width: 7px; height: 7px; border-radius: 50%; background: #10b981; box-shadow: 0 0 6px #10b981; }
+.icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border-radius: 8px; background: #eef3f8; color: #23313f; cursor: pointer; border: none; transition: background 0.15s ease, transform 0.15s ease; }
+.icon-btn:hover { background: #dce7f2; transform: scale(1.05); }
+.badge { border-radius: 999px; padding: 0.22rem 0.6rem; background: #eef3f8; color: #23313f; font-size: 0.8rem; font-weight: 600; display: inline-block; white-space: nowrap; }
 .badge.ok { background: #dcf5e9; color: #146b34; }
+.badge.error { background: #fde9e9; color: #9f1d1d; }
+.badge.pending { background: #fff6e5; color: #9a6300; }
+.promo-badge { display: inline-block; padding: 0.2rem 0.5rem; background: #eef2ff; color: #4338ca; border-radius: 6px; font-size: 0.8rem; font-weight: 600; white-space: nowrap; }
+.tag-badge { display: inline-block; padding: 0.2rem 0.5rem; background: #f0f7ff; border: 1px solid #c9e0ff; color: #0f6fff; border-radius: 6px; font-size: 0.82rem; white-space: nowrap; }
+.font-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.88rem; }
+.muted-dash { color: #9aa8b6; }
+.status-indicator { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.85rem; color: #64748b; font-weight: 600; }
+.status-indicator.active { color: #166534; }
+.row-actions { display: flex; gap: 0.4rem; justify-content: flex-end; }
+.empty-state-card { text-align: center; padding: 2.5rem 1rem; display: grid; gap: 0.5rem; justify-items: center; }
+.empty-icon { font-size: 2.5rem; }
 table { width: 100%; min-width: 640px; border-collapse: collapse; }
-th, td { padding: 0.65rem 0.45rem; border-bottom: 1px solid #e8edf2; text-align: left; }
+.products-table { width: 100%; min-width: 900px; border-collapse: collapse; }
+th, td { padding: 0.65rem 0.55rem; border-bottom: 1px solid #e8edf2; text-align: left; vertical-align: middle; }
+th { color: #485c70; font-size: 0.85rem; font-weight: 700; white-space: nowrap; background: #f8fafc; }
+.product-row { transition: background-color 0.18s ease; }
+.product-row:hover { background-color: #f6f9fc; }
+.code-cell { color: #0f6fff; }
+.title-cell { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.price-cell { color: #111827; font-size: 0.95rem; }
+.original-price-cell { color: #788898; text-decoration: line-through; }
+.store-cell { color: #475569; font-size: 0.88rem; white-space: nowrap; }
+.date-cell { color: #64748b; font-size: 0.82rem; white-space: nowrap; }
+.actions-header, .actions-cell { text-align: right; }
 .divider { height: 1px; background: #e8edf2; margin: 1rem 0; }
 .import-block { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
 .file-picker { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.65rem 0.9rem; border: 1px dashed #7aa7ff; border-radius: 999px; color: #0f6fff; background: #f2f7ff; cursor: pointer; transition: all 160ms ease; }
@@ -349,6 +497,21 @@ th, td { padding: 0.65rem 0.45rem; border-bottom: 1px solid #e8edf2; text-align:
 .table-scroll { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .preview-table { width: 100%; min-width: 520px; border-collapse: collapse; }
 .preview-table th, .preview-table td { padding: 0.55rem 0.4rem; border-bottom: 1px solid #e8edf2; text-align: left; }
+
+/* Efectos de carga y transición */
+.loading-container { display: flex; flex-direction: column; gap: 0.85rem; padding: 0.5rem 0; }
+.table-loading-bar { position: relative; height: 4px; width: 100%; background: #eef3f8; overflow: hidden; border-radius: 4px; }
+.table-loading-bar::after { content: ''; position: absolute; top: 0; left: 0; bottom: 0; width: 40%; background: linear-gradient(90deg, #0f6fff, #60a5fa); border-radius: 4px; animation: indeterminateProgress 1.4s infinite ease-in-out; }
+.loading-state { display: flex; align-items: center; justify-content: center; gap: 0.75rem; padding: 1.25rem 0; }
+.spinner-ring { width: 24px; height: 24px; border: 3px solid #dbeafe; border-top-color: #0f6fff; border-radius: 50%; animation: spin 0.8s linear infinite; }
+.loading-text { color: #0f6fff; font-weight: 600; font-size: 0.95rem; margin: 0; }
+.skeleton-table { display: grid; gap: 0.55rem; width: 100%; }
+.skeleton-header { height: 38px; background: #eef3f8; border-radius: 8px; width: 100%; }
+.skeleton-row { height: 40px; background: #f6f9fc; border-radius: 8px; width: 100%; position: relative; overflow: hidden; }
+.skeleton-row.shimmer::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.7), transparent); transform: translateX(-100%); animation: shimmerWave 1.6s infinite ease-in-out; animation-delay: var(--delay, 0s); }
+.loaded-content { animation: fadeInUp 0.38s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.loaded-pop { animation: popIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+
 @media (max-width: 900px) {
   .hero { flex-direction: column; align-items: flex-start; }
   .actions { width: 100%; }
@@ -419,6 +582,21 @@ export class ProductsPageComponent implements OnInit {
       article.productCode.toLowerCase().includes(q)
       || (article.productSku || '').toLowerCase().includes(q)
       || (article.itemTitle || '').toLowerCase().includes(q)
+      || (article.barCode || '').toLowerCase().includes(q)
+      || (article.priceTagBarCode || '').toLowerCase().includes(q)
+      || (article.promotionText || '').toLowerCase().includes(q)
+      || (article.attrCategory || '').toLowerCase().includes(q)
+      || (article.attrName || '').toLowerCase().includes(q)
+      || (article.custFeature3 || '').toLowerCase().includes(q)
+      || (article.custFeature4 || '').toLowerCase().includes(q)
+      || (article.custFeature5 || '').toLowerCase().includes(q)
+      || (article.custFeature6 || '').toLowerCase().includes(q)
+      || (article.custFeature7 || '').toLowerCase().includes(q)
+      || (article.custFeature8 || '').toLowerCase().includes(q)
+      || (article.custFeature9 || '').toLowerCase().includes(q)
+      || (article.custFeature10 || '').toLowerCase().includes(q)
+      || (article.custFeature11 || '').toLowerCase().includes(q)
+      || (article.custFeature12 || '').toLowerCase().includes(q)
     );
   });
 
@@ -557,6 +735,44 @@ export class ProductsPageComponent implements OnInit {
       this.articles.set(records.filter((item) => item.activo));
     } finally {
       this.loading.set(false);
+    }
+  }
+
+  protected async refresh(): Promise<void> {
+    const companyId = this.empresaId();
+    if (!companyId) {
+      return;
+    }
+    await this.loadArticles(companyId);
+  }
+
+  protected getStoreName(zkongStoreId: string | null | undefined): string {
+    if (!zkongStoreId) {
+      return '-';
+    }
+    const match = this.companyStores().find((store) => String(store.zkongStoreId ?? '') === String(zkongStoreId))
+      || this.stores().find((store) => String(store.zkongStoreId ?? '') === String(zkongStoreId));
+    return match ? `${match.nombre} (${zkongStoreId})` : zkongStoreId;
+  }
+
+  protected formatDate(dateStr?: string | null): string {
+    if (!dateStr) {
+      return '-';
+    }
+    try {
+      const d = new Date(dateStr);
+      if (isNaN(d.getTime())) {
+        return dateStr;
+      }
+      return d.toLocaleDateString(undefined, {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    } catch {
+      return dateStr;
     }
   }
 
@@ -706,8 +922,16 @@ export class ProductsPageComponent implements OnInit {
     this.statusMessage.set(this.locale.t('productsSyncingItems'));
     try {
       const result = await this.articleService.syncLocalFromZkong(empresaId, this.selectedStoreId());
+      const totalProcessed = result.remoteProcessed ?? (result.created + result.updated + (result.unchanged ?? 0) + result.skipped);
       this.statusMessage.set(
-        `Sync OK: remotos procesados ${result.remoteProcessed ?? (result.created + result.updated + (result.unchanged ?? 0) + result.skipped)}, creados ${result.created}, actualizados ${result.updated}, sin cambios ${result.unchanged ?? 0}, desactivados localmente ${result.deactivated ?? 0}, omitidos ${result.skipped}.`
+        this.locale.t('productsSyncSummaryResult', {
+          processed: totalProcessed,
+          created: result.created,
+          updated: result.updated,
+          unchanged: result.unchanged ?? 0,
+          deactivated: result.deactivated ?? 0,
+          skipped: result.skipped
+        })
       );
       await this.loadArticles(empresaId);
     } catch (error) {

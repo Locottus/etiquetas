@@ -309,7 +309,18 @@ function buildItemFromZkong(item = {}, context = {}) {
 async function resolveZkongStoresByEmpresa(empresaId, tiendaId = null) {
   const stores = await listTiendas(empresaId);
   const scopedStores = tiendaId ? stores.filter((store) => store.id === tiendaId) : stores;
-  const zkongStores = scopedStores.filter((store) => Boolean(toNumericText(store.zkongStoreId)));
+  let zkongStores = scopedStores.filter((store) => Boolean(toNumericText(store.zkongStoreId)));
+
+  if (zkongStores.length === 0) {
+    const empresa = await getEmpresa(empresaId);
+    if (empresa && toNumericText(empresa.zkongStoreId)) {
+      zkongStores = [{
+        id: null,
+        nombre: empresa.nombre,
+        zkongStoreId: empresa.zkongStoreId
+      }];
+    }
+  }
 
   if (zkongStores.length === 0) {
     throw new Error('No local stores with numeric zkongStoreId were found for this company context.');

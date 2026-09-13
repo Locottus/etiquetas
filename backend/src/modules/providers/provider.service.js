@@ -832,7 +832,7 @@ async function listZkongItems(credentials = {}, query = {}, fetcher = null, auth
   const baseUrl = getZkongBaseUrl(credentials);
   const language = getZkongLanguage(credentials);
   const size = Math.max(1, Math.min(500, Number(query?.size) || 200));
-  const maxPages = Math.max(1, Math.min(100, Number(query?.maxPages) || 20));
+  const maxPages = Math.max(1, Math.min(1000, Number(query?.maxPages) || 100));
   let currentPage = Math.max(1, Number(query?.page) || 1);
   let completed = false;
   const items = [];
