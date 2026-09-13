@@ -44,4 +44,21 @@ namespace DamaProductD
 
         public bool TieneErrores => Failed > 0 || BatchErrors.Count > 0;
     }
+
+    public class FastPriceSaveArticleResponse
+    {
+        public bool Success { get; set; }
+        public Dictionary<string, object> Data { get; set; }
+        public FastPriceSyncStatus Sync { get; set; }
+        public FastPriceError Error { get; set; }
+        public string RequestId { get; set; }
+    }
+
+    public class FastPriceSyncStatus
+    {
+        public bool Attempted { get; set; }
+        public bool Success { get; set; }
+        public string Message { get; set; }
+        public string ErrorCode { get; set; }
+    }
 }

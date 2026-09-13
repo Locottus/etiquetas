@@ -1,5 +1,5 @@
 {
-  "apiEndpoint": "/articles/import",
+  "apiEndpoint": "/articles",
   "batchSize": 25,
   "syncToZkong": true,
   "mappings": {
@@ -7,22 +7,67 @@
       "productCode",
       "productSku"
     ],
+    "Product Code": [
+      "productCode"
+    ],
+    "Codigo SAP": [
+      "productSku"
+    ],
+    "Código SAP": [
+      "productSku"
+    ],
     "Descripción": [
+      "itemTitle"
+    ],
+    "Item Title": [
       "itemTitle"
     ],
     "Código de Barras": [
       "barCode"
     ],
+    "BarCode": [
+      "barCode"
+    ],
+    "Etiqueta": [
+      "priceTagBarCode"
+    ],
+    "PriceTag BarCode": [
+      "priceTagBarCode"
+    ],
+    "PriceTagBarCode": [
+      "priceTagBarCode"
+    ],
+    "Promocion": [
+      "promotionText"
+    ],
+    "Promotion Text": [
+      "promotionText"
+    ],
+    "Attr Category": [
+      "attrCategory"
+    ],
+    "Attr Name": [
+      "attrName"
+    ],
     "Precio Unitario con Imp": [
       "custFeature3"
     ],
+    "Precio unidad": [
+      "custFeature3"
+    ],
     "Precio Unitario x3 und": [
+      "custFeature4"
+    ],
+    "Precio 3 unidades": [
       "custFeature4"
     ],
     "Total x3 und": [
       "custFeature6"
     ],
     "Precio Unitario x6 und": [
+      "custFeature5"
+    ],
+    "Precio 6 unidades": [
       "custFeature5"
     ],
     "Total x6 und": [

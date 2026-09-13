@@ -110,6 +110,80 @@ namespace DamaProductD
             return Task.Run(() => LoginAsync(email, password)).GetAwaiter().GetResult();
         }
 
+        public async Task<FastPriceSaveArticleResponse> SaveArticleAsync(
+            string empresaId,
+            Dictionary<string, object> row,
+            string token,
+            string endpointPath = "/articles")
+        {
+            if (string.IsNullOrWhiteSpace(empresaId))
+            {
+                throw new ArgumentException("El ID de la empresa no puede estar vacío.", nameof(empresaId));
+            }
+
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                throw new ArgumentException("El token JWT de autenticación no puede estar vacío.", nameof(token));
+            }
+
+            if (row == null || row.Count == 0)
+            {
+                throw new ArgumentException("El artículo no contiene campos para guardar.", nameof(row));
+            }
+
+            var saveUrl = NormalizeEndpoint(BaseUrl, endpointPath);
+
+            var payload = new Dictionary<string, object>(row, StringComparer.OrdinalIgnoreCase)
+            {
+                ["empresaId"] = empresaId.Trim()
+            };
+
+            if (!payload.ContainsKey("activo")) payload["activo"] = true;
+            if (!payload.ContainsKey("source")) payload["source"] = "local";
+            if (!payload.ContainsKey("syncStatus")) payload["syncStatus"] = "pendiente";
+            if (!payload.ContainsKey("attrCategory") || payload["attrCategory"] == null) payload["attrCategory"] = "default";
+            if (!payload.ContainsKey("attrName") || payload["attrName"] == null) payload["attrName"] = "default";
+
+            var jsonContent = serializer.Serialize(payload);
+            using (var request = new HttpRequestMessage(HttpMethod.Post, saveUrl))
+            {
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.Trim());
+                request.Content = new StringContent(jsonContent, Encoding.UTF8, "application/json");
+
+                HttpResponseMessage response;
+                try
+                {
+                    response = await httpClient.SendAsync(request).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    throw new InvalidOperationException($"Error de conexión al enviar artículo a '{saveUrl}': {ex.Message}", ex);
+                }
+
+                var responseBody = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+
+                FastPriceSaveArticleResponse saveResponse = null;
+                try
+                {
+                    saveResponse = serializer.Deserialize<FastPriceSaveArticleResponse>(responseBody);
+                }
+                catch (Exception ex)
+                {
+                    throw new InvalidOperationException($"Error al deserializar respuesta de guardado de artículo: {ex.Message}. Respuesta: {responseBody}", ex);
+                }
+
+                if (!response.IsSuccessStatusCode || saveResponse == null || !saveResponse.Success)
+                {
+                    var errorMessage = saveResponse?.Error?.Message ?? response.ReasonPhrase ?? "Error desconocido al guardar artículo.";
+                    var errorCode = saveResponse?.Error?.Code ?? ((int)response.StatusCode).ToString();
+                    var httpCode = (int)response.StatusCode;
+                    throw new InvalidOperationException($"Fallo al guardar artículo (HTTP {httpCode}, código {errorCode}) en '{saveUrl}': {errorMessage}. Respuesta: {TruncateForLog(responseBody)}");
+                }
+
+                return saveResponse;
+            }
+        }
+
         public async Task<FastPriceImportResponse> ImportArticlesAsync(
             string empresaId,
             List<Dictionary<string, object>> rows,
@@ -200,7 +274,7 @@ namespace DamaProductD
             bool syncToZkong,
             string token,
             Action<string> logCallback = null,
-            string endpointPath = "/articles/import")
+            string endpointPath = "/articles")
         {
             var summary = new FastPriceImportBatchSummary
             {
@@ -213,11 +287,58 @@ namespace DamaProductD
                 return summary;
             }
 
+            var isSingleItemEndpoint = string.Equals(endpointPath?.Trim(), "/articles", StringComparison.OrdinalIgnoreCase) ||
+                                      string.Equals(endpointPath?.Trim(), "articles", StringComparison.OrdinalIgnoreCase);
+
+            if (isSingleItemEndpoint)
+            {
+                logCallback?.Invoke($"Iniciando guardado/sincronización de {allRows.Count} artículos mediante endpoint '{endpointPath}' (modo directo - botón Guardar Cambios)...");
+
+                for (var idx = 0; idx < allRows.Count; idx++)
+                {
+                    var row = allRows[idx];
+                    var productCode = row.ContainsKey("productCode") ? row["productCode"]?.ToString() : $"Fila {idx + 1}";
+                    summary.Processed++;
+
+                    try
+                    {
+                        var saveRes = await SaveArticleAsync(empresaId, row, token, endpointPath).ConfigureAwait(false);
+                        summary.Imported++;
+
+                        if (saveRes.Sync != null && saveRes.Sync.Success)
+                        {
+                            summary.Synced++;
+                            logCallback?.Invoke($"[{idx + 1}/{allRows.Count}] Artículo '{productCode}' guardado y sincronizado a ZKong: {saveRes.Sync.Message ?? "OK"}.");
+                        }
+                        else if (saveRes.Sync != null && saveRes.Sync.Attempted && !saveRes.Sync.Success)
+                        {
+                            summary.Failed++;
+                            var msg = $"[{idx + 1}/{allRows.Count}] Artículo '{productCode}' guardado localmente, pero falló sincronización a ZKong: {saveRes.Sync.Message}";
+                            summary.BatchErrors.Add(msg);
+                            logCallback?.Invoke(msg);
+                        }
+                        else
+                        {
+                            logCallback?.Invoke($"[{idx + 1}/{allRows.Count}] Artículo '{productCode}' guardado correctamente.");
+                        }
+                    }
+                    catch (Exception exItem)
+                    {
+                        summary.Failed++;
+                        var msg = $"[{idx + 1}/{allRows.Count}] Error al procesar artículo '{productCode}': {exItem.Message}";
+                        summary.BatchErrors.Add(msg);
+                        logCallback?.Invoke(msg);
+                    }
+                }
+
+                return summary;
+            }
+
             var effectiveBatchSize = batchSize > 0 ? batchSize : 500;
             var totalBatches = (int)Math.Ceiling((double)allRows.Count / effectiveBatchSize);
             summary.TotalBatches = totalBatches;
 
-            logCallback?.Invoke($"Iniciando envío de {allRows.Count} artículos en {totalBatches} lote(s) de hasta {effectiveBatchSize} registros (SyncToZkong: {syncToZkong})...");
+            logCallback?.Invoke($"Iniciando envío de {allRows.Count} artículos en {totalBatches} lote(s) de hasta {effectiveBatchSize} registros (Endpoint: '{endpointPath}', SyncToZkong: {syncToZkong})...");
 
             for (var i = 0; i < totalBatches; i++)
             {

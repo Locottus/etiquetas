@@ -498,9 +498,14 @@ function isZkongAuthenticationError(error) {
     return true;
   }
 
+  const code = error?.details?.providerCode ?? error?.code;
+  if (code === 401 || code === 403 || code === 14018) {
+    return true;
+  }
+
   const details = error?.details || {};
   const message = `${error?.message || ''} ${details.providerMessage || ''} ${details.providerOriginalMessage || ''}`.toLowerCase();
-  return /token.*(expired|invalid|expire)|expired.*token|invalid.*token|unauthorized|not logged in/.test(message);
+  return /401|403|token.*(expired|invalid|expire)|expired.*token|invalid.*token|unauthorized|not logged in/.test(message);
 }
 
 async function syncLabelToZkong(label = {}, credentials = {}, fetcher = null, authFn = null, options = {}) {

@@ -17,18 +17,29 @@ namespace DamaProductD
         {
             var config = new ProductMappingConfig
             {
-                ApiEndpoint = "/articles/import",
+                ApiEndpoint = "/articles",
                 BatchSize = 25,
                 SyncToZkong = true,
                 Mappings = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase)
                 {
                     { "Código Artículo", new List<string> { "productCode", "productSku" } },
+                    { "Product Code", new List<string> { "productCode" } },
+                    { "Codigo SAP", new List<string> { "productSku" } },
+                    { "Código SAP", new List<string> { "productSku" } },
                     { "Descripción", new List<string> { "itemTitle" } },
+                    { "Item Title", new List<string> { "itemTitle" } },
                     { "Código de Barras", new List<string> { "barCode" } },
+                    { "BarCode", new List<string> { "barCode" } },
+                    { "Etiqueta", new List<string> { "priceTagBarCode" } },
+                    { "PriceTag BarCode", new List<string> { "priceTagBarCode" } },
+                    { "Promocion", new List<string> { "promotionText" } },
                     { "Precio Unitario con Imp", new List<string> { "custFeature3" } },
+                    { "Precio unidad", new List<string> { "custFeature3" } },
                     { "Precio Unitario x3 und", new List<string> { "custFeature4" } },
+                    { "Precio 3 unidades", new List<string> { "custFeature4" } },
                     { "Total x3 und", new List<string> { "custFeature6" } },
                     { "Precio Unitario x6 und", new List<string> { "custFeature5" } },
+                    { "Precio 6 unidades", new List<string> { "custFeature5" } },
                     { "Total x6 und", new List<string> { "custFeature7" } }
                 }
             };

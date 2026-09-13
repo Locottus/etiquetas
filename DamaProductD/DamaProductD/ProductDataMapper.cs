@@ -85,6 +85,45 @@ namespace DamaProductD
 
                 if (hasProductCode)
                 {
+                    var productCodeStr = productCodeObj.ToString().Trim();
+                    rowDict["productCode"] = productCodeStr;
+
+                    // Asegurar consistencia de campos idéntica al formulario frontend
+                    if (!rowDict.ContainsKey("productSku") || rowDict["productSku"] == null || string.IsNullOrWhiteSpace(rowDict["productSku"].ToString()))
+                    {
+                        rowDict["productSku"] = productCodeStr;
+                    }
+
+                    if (!rowDict.ContainsKey("barCode") || rowDict["barCode"] == null || string.IsNullOrWhiteSpace(rowDict["barCode"].ToString()))
+                    {
+                        rowDict["barCode"] = rowDict["productSku"] ?? productCodeStr;
+                    }
+
+                    if (!rowDict.ContainsKey("attrCategory") || rowDict["attrCategory"] == null || string.IsNullOrWhiteSpace(rowDict["attrCategory"].ToString()))
+                    {
+                        rowDict["attrCategory"] = "default";
+                    }
+
+                    if (!rowDict.ContainsKey("attrName") || rowDict["attrName"] == null || string.IsNullOrWhiteSpace(rowDict["attrName"].ToString()))
+                    {
+                        rowDict["attrName"] = "default";
+                    }
+
+                    if (!rowDict.ContainsKey("promotionText") || rowDict["promotionText"] == null || string.IsNullOrWhiteSpace(rowDict["promotionText"].ToString()))
+                    {
+                        rowDict["promotionText"] = "Promocion";
+                    }
+
+                    if (!rowDict.ContainsKey("source"))
+                    {
+                        rowDict["source"] = "local";
+                    }
+
+                    if (!rowDict.ContainsKey("activo"))
+                    {
+                        rowDict["activo"] = true;
+                    }
+
                     result.ValidRows.Add(rowDict);
                 }
                 else
