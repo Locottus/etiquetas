@@ -858,8 +858,9 @@ async function listZkongAccessPoints(credentials = {}, query = {}, fetcher = nul
 }
 
 async function listZkongItems(credentials = {}, query = {}, fetcher = null, authFn = null) {
-  const provider = authFn ? await authFn(credentials) : await authenticateZkongProvider(credentials);
-  const token = provider?.data?.token || provider?.token || null;
+  let provider = authFn ? await authFn(credentials) : await authenticateZkongProvider(credentials);
+  let token = provider?.data?.token || provider?.token || null;
+  let reauthAttempted = false;
 
   if (!token) {
     throw new Error('ZKONG token is not available');
@@ -924,8 +925,26 @@ async function listZkongItems(credentials = {}, query = {}, fetcher = null, auth
       ...(query?.search ? { search: String(query.search) } : {})
     };
 
-    const payload = await executeZkongRequest(requestUrl.toString(), token, language, requestBody, fetcher, 'POST');
-    validateZkongSuccess(payload, 'ZKONG items list');
+    let payload;
+    try {
+      payload = await executeZkongRequest(requestUrl.toString(), token, language, requestBody, fetcher, 'POST');
+      validateZkongSuccess(payload, 'ZKONG items list');
+    } catch (error) {
+      if (reauthAttempted || !isZkongAuthenticationError(error)) {
+        throw error;
+      }
+
+      clearZkongAuthenticationCache(credentials);
+      provider = authFn ? await authFn(credentials) : await authenticateZkongProvider(credentials);
+      token = provider?.data?.token || provider?.token || null;
+      if (!token) {
+        throw new Error('ZKONG token is not available after reauthentication');
+      }
+
+      reauthAttempted = true;
+      payload = await executeZkongRequest(requestUrl.toString(), token, language, requestBody, fetcher, 'POST');
+      validateZkongSuccess(payload, 'ZKONG items list');
+    }
 
     const data = payload?.data;
     const list = Array.isArray(data?.list)
