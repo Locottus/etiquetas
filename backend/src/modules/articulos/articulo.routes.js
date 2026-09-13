@@ -104,18 +104,20 @@ function sanitizeSettingValue(value) {
 }
 
 async function getStoredProviderCredentials() {
-  const [account, password, baseUrl, language] = await Promise.all([
+  const [account, password, baseUrl, language, storeId] = await Promise.all([
     getSetting('zkong.account'),
     getSetting('zkong.password'),
     getSetting('zkong.baseUrl'),
-    getSetting('zkong.language')
+    getSetting('zkong.language'),
+    getSetting('zkong.storeId')
   ]);
 
   return {
     account: sanitizeSettingValue(account?.value),
     password: sanitizeSettingValue(password?.value),
     baseUrl: sanitizeSettingValue(baseUrl?.value),
-    language: sanitizeSettingValue(language?.value)
+    language: sanitizeSettingValue(language?.value),
+    storeId: sanitizeSettingValue(storeId?.value)
   };
 }
 
@@ -128,7 +130,7 @@ async function resolveZkongCredentials(overrides = {}) {
     language: sanitizeSettingValue(overrides?.language) || stored.language || null,
     agencyId: sanitizeSettingValue(overrides?.agencyId) || null,
     merchantId: sanitizeSettingValue(overrides?.merchantId) || null,
-    storeId: sanitizeSettingValue(overrides?.storeId) || null
+    storeId: sanitizeSettingValue(overrides?.storeId) || stored.storeId || null
   };
 
   if (!merged.account || !merged.password) {

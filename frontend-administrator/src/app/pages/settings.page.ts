@@ -51,6 +51,10 @@ import { AuthService } from '../core/services/auth.service';
             {{ locale.t('settingsProviderLanguageLabel') }}
             <input [(ngModel)]="language" name="language" placeholder="en" />
           </label>
+          <label>
+            {{ locale.t('labelsStoreIdField') }}
+            <input [(ngModel)]="storeId" name="storeId" placeholder="1760015968050" />
+          </label>
         </div>
 
         <div class="actions">
@@ -74,6 +78,7 @@ export class SettingsPageComponent implements OnInit {
   protected readonly password = signal('');
   protected readonly baseUrl = signal('');
   protected readonly language = signal('en');
+  protected readonly storeId = signal('');
   protected readonly isSubmitting = signal(false);
   protected readonly message = signal('');
   protected readonly isError = signal(false);
@@ -83,6 +88,7 @@ export class SettingsPageComponent implements OnInit {
     this.password.set((await this.authService.loadProviderSetting('zkong.password')) || '');
     this.baseUrl.set((await this.authService.loadProviderSetting('zkong.baseUrl')) || '');
     this.language.set((await this.authService.loadProviderSetting('zkong.language')) || 'en');
+    this.storeId.set((await this.authService.loadProviderSetting('zkong.storeId')) || '');
   }
 
   protected async saveCredentials(): Promise<void> {
@@ -94,7 +100,8 @@ export class SettingsPageComponent implements OnInit {
       { name: 'zkong.account', value: this.account() },
       { name: 'zkong.password', value: this.password() },
       { name: 'zkong.baseUrl', value: this.baseUrl() },
-      { name: 'zkong.language', value: this.language() || 'en' }
+      { name: 'zkong.language', value: this.language() || 'en' },
+      { name: 'zkong.storeId', value: this.storeId() }
     ]);
 
     this.isSubmitting.set(false);
@@ -117,7 +124,8 @@ export class SettingsPageComponent implements OnInit {
       { name: 'zkong.account', value: this.account() },
       { name: 'zkong.password', value: this.password() },
       { name: 'zkong.baseUrl', value: this.baseUrl() },
-      { name: 'zkong.language', value: this.language() || 'en' }
+      { name: 'zkong.language', value: this.language() || 'en' },
+      { name: 'zkong.storeId', value: this.storeId() }
     ]);
 
     if (!saved) {

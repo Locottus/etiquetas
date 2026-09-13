@@ -2,6 +2,8 @@ const { ZkongProvider } = require('./zkong.provider');
 
 const DEFAULT_ZKONG_BASE_URL = 'https://esl-eu.zkong.com';
 const DEFAULT_ZKONG_HTTP_TIMEOUT_MS = Number(process.env.ZKONG_HTTP_TIMEOUT_MS || 25000);
+const DEFAULT_ZKONG_AUTH_CACHE_TTL_MS = Number(process.env.ZKONG_AUTH_CACHE_TTL_MS || 10 * 60 * 1000);
+const zkongAuthCache = new Map();
 
 function normalizeTimeoutMs(value, fallbackMs) {
   const numericValue = Number(value);
@@ -22,6 +24,19 @@ function getZkongBaseUrl(credentials = {}) {
 
 function getZkongLanguage(credentials = {}) {
   return credentials.language || process.env.ZKONG_LANGUAGE || 'en';
+}
+
+function getZkongAuthCacheKey(credentials = {}) {
+  return [
+    credentials.account || process.env.ZKONG_ACCOUNT || '',
+    credentials.password || process.env.ZKONG_PASSWORD || '',
+    getZkongBaseUrl(credentials),
+    getZkongLanguage(credentials)
+  ].join('|');
+}
+
+function clearZkongAuthenticationCache(credentials = {}) {
+  zkongAuthCache.delete(getZkongAuthCacheKey(credentials));
 }
 
 function asStringOrNull(value) {
@@ -476,6 +491,7 @@ async function syncLabelToZkong(label = {}, credentials = {}, fetcher = null, au
       throw error;
     }
 
+    clearZkongAuthenticationCache(credentials);
     return syncLabelToZkongOnce(label, credentials, fetcher, authFn, {
       ...options,
       reauthAttempted: true
@@ -710,6 +726,15 @@ async function authenticateZkongProvider(credentials = {}) {
     throw new Error('ZKONG credentials are not configured');
   }
 
+  const cacheKey = getZkongAuthCacheKey(credentials);
+  const cached = zkongAuthCache.get(cacheKey);
+  if (cached?.provider && cached.expiresAt > Date.now()) {
+    return cached.provider;
+  }
+  if (cached?.promise) {
+    return cached.promise;
+  }
+
   const provider = new ZkongProvider({
     baseUrl: credentials.baseUrl || process.env.ZKONG_BASE_URL,
     language: credentials.language || process.env.ZKONG_LANGUAGE,
@@ -717,7 +742,23 @@ async function authenticateZkongProvider(credentials = {}) {
     password
   });
 
-  return provider.authenticate();
+  const authentication = provider.authenticate()
+    .then((result) => {
+      zkongAuthCache.set(cacheKey, {
+        provider: result,
+        expiresAt: Date.now() + normalizeTimeoutMs(process.env.ZKONG_AUTH_CACHE_TTL_MS, DEFAULT_ZKONG_AUTH_CACHE_TTL_MS)
+      });
+      return result;
+    })
+    .finally(() => {
+      const current = zkongAuthCache.get(cacheKey);
+      if (current?.promise === authentication) {
+        zkongAuthCache.delete(cacheKey);
+      }
+    });
+
+  zkongAuthCache.set(cacheKey, { promise: authentication });
+  return authentication;
 }
 
 async function buildZkongSyncDiagnostics(label = {}, credentials = {}, authFn = null) {
@@ -1626,6 +1667,7 @@ module.exports = {
   uploadZkongMerchantMedia,
   uploadZkongMerchantVideo,
   authenticateZkongProvider,
+  clearZkongAuthenticationCache,
   syncLabelToZkong,
   batchDeleteZkongItems
 };
