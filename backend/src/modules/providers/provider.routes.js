@@ -2,7 +2,7 @@ const express = require('express');
 const { randomUUID } = require('crypto');
 const { z } = require('zod');
 const { authenticateJwt } = require('../../middlewares/auth.middleware');
-const { requireAdmin, requireTenantAccess } = require('../../middlewares/authorization.middleware');
+const { requireAdmin, requireTenantAccess, requireTenantOwnership } = require('../../middlewares/authorization.middleware');
 const {
   receiveZkongProductImageFile,
   receiveZkongPictureProductFile,
@@ -137,18 +137,20 @@ function sanitizeSettingValue(value) {
 }
 
 async function getStoredProviderCredentials() {
-  const [account, password, baseUrl, language] = await Promise.all([
+  const [account, password, baseUrl, language, storeId] = await Promise.all([
     getSetting('zkong.account'),
     getSetting('zkong.password'),
     getSetting('zkong.baseUrl'),
-    getSetting('zkong.language')
+    getSetting('zkong.language'),
+    getSetting('zkong.storeId')
   ]);
 
   return {
     account: sanitizeSettingValue(account?.value),
     password: sanitizeSettingValue(password?.value),
     baseUrl: sanitizeSettingValue(baseUrl?.value),
-    language: sanitizeSettingValue(language?.value)
+    language: sanitizeSettingValue(language?.value),
+    storeId: sanitizeSettingValue(storeId?.value)
   };
 }
 
@@ -481,10 +483,21 @@ providerRouter.post('/zkong/auth', authenticateJwt, requireAdmin, async (req, re
   }
 });
 
-providerRouter.post('/zkong/sync-label', authenticateJwt, requireAdmin, async (req, res, next) => {
+providerRouter.post('/zkong/sync-label', authenticateJwt, requireTenantAccess, async (req, res, next) => {
   try {
+    const labelEmpresaId = req.body?.label?.empresaId || req.body?.label?.empresa_id || null;
+    if (!requireTenantOwnership(req, res, labelEmpresaId)) {
+      return;
+    }
+
+    const storedCredentials = await getStoredProviderCredentials();
+    const credentials = {
+      ...storedCredentials,
+      ...(req.body?.credentials || {})
+    };
+
     const result = await withRouteTimeout(
-      () => runQueuedSyncTask(() => syncLabelToZkong(req.body?.label || {}, req.body?.credentials || {}, null, async (credentials) => authenticateZkongProvider(credentials))),
+      () => runQueuedSyncTask(() => syncLabelToZkong(req.body?.label || {}, credentials, null, async (innerCredentials) => authenticateZkongProvider(innerCredentials))),
       'ZKONG sync operation'
     );
     return res.json({ success: true, data: result, requestId: req.requestId });
