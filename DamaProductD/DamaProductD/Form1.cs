@@ -283,6 +283,19 @@ namespace DamaProductD
                     ProductDataMapper.MapDataTableToApiRows(data, mappingConfig, msg => AgregarLog(msg))
                 ).ConfigureAwait(true);
 
+                // Asignar Store ID de la empresa a las filas si no viene explícito
+                var empresaStoreId = loginData.Empresa?.ZkongStoreId;
+                if (!string.IsNullOrWhiteSpace(empresaStoreId))
+                {
+                    foreach (var rowDict in mappingResult.ValidRows)
+                    {
+                        if (!rowDict.ContainsKey("zkongStoreId") || rowDict["zkongStoreId"] == null || string.IsNullOrWhiteSpace(rowDict["zkongStoreId"].ToString()))
+                        {
+                            rowDict["zkongStoreId"] = empresaStoreId.Trim();
+                        }
+                    }
+                }
+
                 AgregarLog($"Columnas mapeadas activas: [{string.Join(", ", mappingResult.MappedColumns)}].");
                 if (mappingResult.DiscardedColumns.Count > 0)
                 {

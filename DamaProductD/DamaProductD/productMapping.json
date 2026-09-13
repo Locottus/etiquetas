@@ -1,6 +1,6 @@
 {
-  "apiEndpoint": "/articles",
-  "batchSize": 25,
+  "apiEndpoint": "/articles/import",
+  "batchSize": 100,
   "syncToZkong": true,
   "mappings": {
     "Código Artículo": [

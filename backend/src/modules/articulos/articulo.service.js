@@ -672,6 +672,7 @@ async function importArticulosFromRows(options = {}) {
       continue;
     }
 
+    // 1. Guardar/actualizar localmente primero
     let saved = await upsertArticuloByEmpresaAndProductCode(normalized);
     if (!saved) {
       failed += 1;
@@ -683,6 +684,7 @@ async function importArticulosFromRows(options = {}) {
     let mapped = mapArticulo(saved);
     let detail = { productCode: mapped.productCode, operation: 'upsert', status: 'success', code: null, message: 'Saved locally.' };
 
+    // 2. Si trae etiqueta física, upsert local de la etiqueta
     if (normalized.priceTagBarCode) {
       try {
         const { upsertLabelByEmpresaAndProductCode } = require('../labels/label.repository');
@@ -712,6 +714,7 @@ async function importArticulosFromRows(options = {}) {
       }
     }
 
+    // 3. Enviar a ZKong de uno en uno después de haberlo insertado localmente
     if (syncToZkong && syncFn) {
       try {
         await syncFn(mapped, credentials, null, authFn);

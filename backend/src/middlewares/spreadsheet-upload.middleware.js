@@ -1,7 +1,7 @@
 const multer = require('multer');
 
-const SPREADSHEET_MAX_FILE_BYTES = Number(process.env.IMPORT_MAX_FILE_MB || process.env.LABEL_IMPORT_MAX_FILE_MB || 15) * 1024 * 1024;
-const SPREADSHEET_MAX_ROWS = Number(process.env.IMPORT_MAX_ROWS || process.env.LABEL_IMPORT_MAX_ROWS || 20000);
+const SPREADSHEET_MAX_FILE_BYTES = Number(process.env.IMPORT_MAX_FILE_MB || process.env.LABEL_IMPORT_MAX_FILE_MB || 50) * 1024 * 1024;
+const SPREADSHEET_MAX_ROWS = Number(process.env.IMPORT_MAX_ROWS || process.env.LABEL_IMPORT_MAX_ROWS || 50000);
 const SPREADSHEET_PREVIEW_ROWS = 10;
 const ALLOWED_EXTENSIONS = new Set(['.xlsx', '.xls', '.csv']);
 

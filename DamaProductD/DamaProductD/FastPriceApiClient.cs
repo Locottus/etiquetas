@@ -274,7 +274,7 @@ namespace DamaProductD
             bool syncToZkong,
             string token,
             Action<string> logCallback = null,
-            string endpointPath = "/articles")
+            string endpointPath = "/articles/import")
         {
             var summary = new FastPriceImportBatchSummary
             {
@@ -292,7 +292,7 @@ namespace DamaProductD
 
             if (isSingleItemEndpoint)
             {
-                logCallback?.Invoke($"Iniciando guardado/sincronización de {allRows.Count} artículos mediante endpoint '{endpointPath}' (modo directo - botón Guardar Cambios)...");
+                logCallback?.Invoke($"Iniciando guardado local de {allRows.Count} artículos e inserción uno a uno...");
 
                 for (var idx = 0; idx < allRows.Count; idx++)
                 {
@@ -334,11 +334,11 @@ namespace DamaProductD
                 return summary;
             }
 
-            var effectiveBatchSize = batchSize > 0 ? batchSize : 500;
+            var effectiveBatchSize = batchSize > 0 ? batchSize : 250;
             var totalBatches = (int)Math.Ceiling((double)allRows.Count / effectiveBatchSize);
             summary.TotalBatches = totalBatches;
 
-            logCallback?.Invoke($"Iniciando envío de {allRows.Count} artículos en {totalBatches} lote(s) de hasta {effectiveBatchSize} registros (Endpoint: '{endpointPath}', SyncToZkong: {syncToZkong})...");
+            logCallback?.Invoke($"Iniciando inserción de {allRows.Count} artículos en {totalBatches} lote(s) al backend (los productos se insertan localmente primero y luego se envían de uno en uno a ZKong)...");
 
             for (var i = 0; i < totalBatches; i++)
             {
@@ -346,7 +346,6 @@ namespace DamaProductD
                 var count = Math.Min(effectiveBatchSize, allRows.Count - startIndex);
                 var batchRows = allRows.GetRange(startIndex, count);
                 var batchNum = i + 1;
-                var reintentoAutenticacionZkong = false;
 
                 logCallback?.Invoke($"Enviando Lote {batchNum}/{totalBatches} (filas {startIndex + 1} a {startIndex + count} de {allRows.Count})...");
 
@@ -361,8 +360,8 @@ namespace DamaProductD
                         summary.Failed += response.Data.Failed;
                         summary.Skipped += response.Data.Skipped;
 
-                        var resultadoLote = response.Data.Failed > 0 ? "completado con errores" : "completado con éxito";
-                        logCallback?.Invoke($"Lote {batchNum}/{totalBatches} {resultadoLote} -> Procesados: {response.Data.Processed}, Guardados: {response.Data.Imported}, Sincronizados ZKong: {response.Data.Synced}, Fallidos: {response.Data.Failed}, Omitidos: {response.Data.Skipped}.");
+                        var resultadoLote = response.Data.Failed > 0 ? "completado con advertencias/errores" : "completado con éxito";
+                        logCallback?.Invoke($"Lote {batchNum}/{totalBatches} {resultadoLote} -> Procesados: {response.Data.Processed}, Guardados BD: {response.Data.Imported}, Sincronizados ZKong (1 a 1): {response.Data.Synced}, Fallidos ZKong: {response.Data.Failed}, Omitidos: {response.Data.Skipped}.");
 
                         if (response.Data.Details != null)
                         {
@@ -376,58 +375,15 @@ namespace DamaProductD
 
                                 if (resumenPorCodigo.Length > 0)
                                 {
-                                    logCallback?.Invoke("  Resumen errores por código: " + string.Join(" | ", resumenPorCodigo));
+                                    logCallback?.Invoke("  Resumen advertencias por código: " + string.Join(" | ", resumenPorCodigo));
                                 }
-                            }
 
-                            var erroresAMostrar = Math.Min(errores.Count, 10);
-                            for (var errorIndex = 0; errorIndex < erroresAMostrar; errorIndex++)
-                            {
-                                var detalle = errores[errorIndex];
-                                logCallback?.Invoke($"  Error ZKong [{detalle.ProductCode}] Op:{detalle.Operation ?? "N/A"} Estado:{detalle.Status ?? "N/A"} Código:{detalle.Code ?? "N/A"}: {detalle.Message}");
-                            }
-
-                            if (errores.Count > erroresAMostrar)
-                            {
-                                logCallback?.Invoke($"  ... {errores.Count - erroresAMostrar} errores adicionales no mostrados en este lote.");
-                            }
-
-                            var loteRechazadoPorAutenticacion = response.Data.Failed == count && errores.Any(detail =>
-                                (detail.Message ?? string.Empty).IndexOf("401", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                                string.Equals(Convert.ToString(detail.Code), "401", StringComparison.OrdinalIgnoreCase));
-                            if (loteRechazadoPorAutenticacion)
-                            {
-                                if (!reintentoAutenticacionZkong)
+                                var erroresAMostrar = Math.Min(errores.Count, 5);
+                                for (var errorIndex = 0; errorIndex < erroresAMostrar; errorIndex++)
                                 {
-                                    reintentoAutenticacionZkong = true;
-                                    logCallback?.Invoke("  Reintentando el lote una vez para renovar la sesión ZKong...");
-
-                                    try
-                                    {
-                                        await Task.Delay(TimeSpan.FromSeconds(1)).ConfigureAwait(false);
-                                        var retryResponse = await ImportArticlesAsync(empresaId, batchRows, syncToZkong, token, endpointPath).ConfigureAwait(false);
-                                        if (retryResponse?.Data != null)
-                                        {
-                                            summary.Synced += retryResponse.Data.Synced;
-                                            summary.Failed += retryResponse.Data.Failed - response.Data.Failed;
-                                            logCallback?.Invoke($"  Reintento -> Sincronizados ZKong: {retryResponse.Data.Synced}, Fallidos: {retryResponse.Data.Failed}.");
-
-                                            if (retryResponse.Data.Failed == 0)
-                                            {
-                                                continue;
-                                            }
-                                        }
-                                    }
-                                    catch (Exception retryError)
-                                    {
-                                        logCallback?.Invoke($"  El reintento de autenticación ZKong falló: {retryError.Message}");
-                                    }
+                                    var detalle = errores[errorIndex];
+                                    logCallback?.Invoke($"  Detalle [{detalle.ProductCode}] Estado:{detalle.Status ?? "N/A"}: {detalle.Message}");
                                 }
-
-                                var mensajeDetencion = $"Lote {batchNum}/{totalBatches} detenido: todas las filas fueron rechazadas por autenticación ZKong (401). Despliegue/reinicie el backend antes de reintentar.";
-                                summary.BatchErrors.Add(mensajeDetencion);
-                                logCallback?.Invoke("  " + mensajeDetencion);
-                                break;
                             }
                         }
                     }
