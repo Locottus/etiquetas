@@ -16,7 +16,7 @@ namespace DamaProductD
 
     public static class ProductDataMapper
     {
-        public static ProductMappingResult MapDataTableToApiRows(DataTable dataTable, ProductMappingConfig config)
+        public static ProductMappingResult MapDataTableToApiRows(DataTable dataTable, ProductMappingConfig config, Action<string> progressCallback = null)
         {
             if (config == null)
             {
@@ -48,8 +48,12 @@ namespace DamaProductD
                 }
             }
 
+            var processedCount = 0;
+            var totalRows = dataTable.Rows.Count;
+
             foreach (DataRow row in dataTable.Rows)
             {
+                processedCount++;
                 var rowDict = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
 
                 foreach (DataColumn column in dataTable.Columns)
@@ -86,6 +90,11 @@ namespace DamaProductD
                 else
                 {
                     result.SkippedRows++;
+                }
+
+                if (processedCount % 5000 == 0 || processedCount == totalRows)
+                {
+                    progressCallback?.Invoke($"Mapeo de datos: {processedCount:N0} de {totalRows:N0} filas procesadas...");
                 }
             }
 

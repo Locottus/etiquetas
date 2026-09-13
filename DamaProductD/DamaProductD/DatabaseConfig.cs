@@ -26,6 +26,10 @@ namespace DamaProductD
 
         public string MappingFile { get; set; }
 
+        public bool UseExcelSourceFile { get; set; }
+
+        public string ExcelSourceFile { get; set; }
+
         public string FastPriceUser { get; set; }
 
         public string FastPricePassword { get; set; }
@@ -74,6 +78,8 @@ namespace DamaProductD
                 TimerExecutionTime = GetJsonStringOptional(json, "TIMER_EXECUTION_TIME", "02:00"),
                 QueryFile = GetJsonStringOptional(json, "QUERY_FILE", "ejecutaQuery.sql"),
                 MappingFile = GetJsonStringOptional(json, "MAPPING_FILE", "productMapping.json"),
+                UseExcelSourceFile = GetJsonBoolOptional(json, "USE_EXCEL_SOURCE_FILE", false),
+                ExcelSourceFile = GetJsonStringOptional(json, "EXCEL_SOURCE_FILE", "itemsDAMAS.xlsx"),
                 FastPriceUser = GetJsonStringOptional(json, "FAST_PRICE_USER", string.Empty),
                 FastPricePassword = GetJsonStringOptional(json, "FAST_PRICE_PASSWORD", string.Empty),
                 FastPriceApiUrl = GetJsonStringOptional(json, "FAST_PRICE_API_URL", "https://api.fast-price.com/api/v1")
@@ -109,6 +115,24 @@ namespace DamaProductD
 
             FastPriceUser = user ?? string.Empty;
             FastPricePassword = password ?? string.Empty;
+        }
+
+        private static bool GetJsonBoolOptional(string json, string key, bool defaultValue)
+        {
+            var match = Regex.Match(json, "\"" + Regex.Escape(key) + "\"\\s*:\\s*(?<value>true|false|\"true\"|\"false\")", RegexOptions.IgnoreCase);
+            if (!match.Success)
+            {
+                return defaultValue;
+            }
+
+            var val = match.Groups["value"].Value.Replace("\"", string.Empty);
+            bool result;
+            if (bool.TryParse(val, out result))
+            {
+                return result;
+            }
+
+            return defaultValue;
         }
 
         private static string GetJsonString(string json, string key)

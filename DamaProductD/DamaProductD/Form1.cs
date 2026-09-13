@@ -22,6 +22,8 @@ namespace DamaProductD
 
         public FastPriceLoginData SesionFastPrice => sesionFastPrice;
 
+        private bool procesoEnEjecucion;
+
         public Form1()
         {
             InitializeComponent();
@@ -102,8 +104,17 @@ namespace DamaProductD
             }
         }
 
-        private void ejecutaQuery(string origen)
+        private async Task ejecutaQueryAsync(string origen)
         {
+            if (procesoEnEjecucion)
+            {
+                AgregarLog("Ya existe un proceso de actualización en ejecución. Espere a que finalice.");
+                return;
+            }
+
+            procesoEnEjecucion = true;
+            HabilitarControlesUI(false);
+
             try
             {
                 var fechaHoraEjecucion = DateTime.Now;
@@ -113,18 +124,36 @@ namespace DamaProductD
                     errorTextBox.Clear();
                 }
 
-                AgregarLog($"Iniciando ciclo de ejecución ({origen}).");
+                AgregarLog($"Iniciando ciclo de ejecución ({origen})...");
                 if (config == null)
                 {
                     config = DatabaseConfig.LoadFromDefaultPath();
                     AgregarLog("Configuración recargada para ejecutar query.");
                 }
 
-                // 1. Conexión y login en el backend Fast-Price con almacenamiento del objeto de credenciales
-                var loginData = ConectarBackendFastPrice();
-                if (loginData == null || !loginData.EsValido)
+                // 1. Conexión y login en el backend Fast-Price
+                var user = !string.IsNullOrWhiteSpace(FAST_PRICE_USER.Text) ? FAST_PRICE_USER.Text.Trim() : config.FastPriceUser;
+                var pass = !string.IsNullOrWhiteSpace(FAST_PRICE_PASSWORD.Text) ? FAST_PRICE_PASSWORD.Text : config.FastPricePassword;
+                var apiUrl = !string.IsNullOrWhiteSpace(config.FastPriceApiUrl) ? config.FastPriceApiUrl : "https://api.fast-price.com/api/v1";
+
+                if (string.IsNullOrWhiteSpace(user) || string.IsNullOrWhiteSpace(pass))
                 {
-                    throw new InvalidOperationException("No se obtuvo una sesión válida de Fast-Price.");
+                    throw new InvalidOperationException("Las credenciales FAST_PRICE_USER y FAST_PRICE_PASSWORD no están configuradas.");
+                }
+
+                AgregarLog($"Iniciando autenticación en backend Fast-Price ({apiUrl}) con usuario '{user}'...");
+                var apiClient = new FastPriceApiClient(apiUrl);
+                var loginData = await apiClient.LoginAsync(user, pass).ConfigureAwait(true);
+                sesionFastPrice = loginData;
+
+                AgregarLog($"Autenticación exitosa en Fast-Price. Token JWT obtenido (longitud: {loginData.Token.Length}).");
+                if (loginData.User != null)
+                {
+                    AgregarLog($"Usuario autenticado: {loginData.User.Usuario} (ID: {loginData.User.Id}, Rol: {loginData.User.TipoUsuarioDescripcion}).");
+                }
+                if (loginData.Empresa != null)
+                {
+                    AgregarLog($"Empresa asociada: {loginData.Empresa.Nombre} (ID: {loginData.Empresa.Id}, MerchantId: {loginData.Empresa.MerchantId ?? "N/A"}, StoreId: {loginData.Empresa.ZkongStoreId ?? "N/A"}).");
                 }
 
                 var empresaId = loginData.Empresa?.Id ?? loginData.User?.EmpresaId;
@@ -133,24 +162,114 @@ namespace DamaProductD
                     throw new InvalidOperationException("La cuenta autenticada no tiene un ID de empresa asignado en Fast-Price.");
                 }
 
-                // 2. Conexión a SQL Server y ejecución del query configurado
-                var connectionString = $"Data Source={config.SqlServerUse},{config.SqlServerPort};Initial Catalog={config.SqlServerDatabase};User ID={config.SqlServerUser};Password={config.SqlServerPassword};Encrypt=False;TrustServerCertificate=True";
-                sqlConn = new SqlServerConnection(connectionString);
-                AgregarLog("Conexión SQL inicializada.");
-                var query = CargarQueryDesdeArchivo(config.QueryFile);
-                AgregarLog($"Query cargado desde archivo '{config.QueryFile}'.");
+                // 2. Obtener datos (desde SQL Server o desde archivo Excel de prueba)
+                string excelPathSeleccionado = null;
+                if (config.UseExcelSourceFile && origen == "manual")
+                {
+                    using (var ofd = new OpenFileDialog())
+                    {
+                        ofd.Title = "Seleccione el archivo Excel con los artículos a importar";
+                        ofd.Filter = "Archivos Excel (*.xlsx)|*.xlsx|Todos los archivos (*.*)|*.*";
+                        ofd.FilterIndex = 1;
+                        ofd.RestoreDirectory = true;
 
-                var data = sqlConn.SelectLibre(query);
-                AgregarLog($"Query ejecutado correctamente. Filas obtenidas de BD: {data.Rows.Count}.");
+                        try
+                        {
+                            var defaultPath = ResolverRutaArchivo(config.ExcelSourceFile, "itemsDAMAS.xlsx");
+                            if (File.Exists(defaultPath))
+                            {
+                                ofd.InitialDirectory = Path.GetDirectoryName(defaultPath);
+                                ofd.FileName = Path.GetFileName(defaultPath);
+                            }
+                        }
+                        catch
+                        {
+                            // Si no se encuentra la ruta predeterminada, abre en el directorio actual
+                        }
 
-                // 3. Exportación a Excel
+                        if (ofd.ShowDialog(this) != DialogResult.OK)
+                        {
+                            AgregarLog("[MODO PRUEBA EXCEL] Operación cancelada por el usuario (no se seleccionó archivo).");
+                            return;
+                        }
+
+                        excelPathSeleccionado = ofd.FileName;
+                    }
+                }
+
+                DataTable data = await Task.Run(() =>
+                {
+                    if (config.UseExcelSourceFile)
+                    {
+                        var excelPath = excelPathSeleccionado ?? ResolverRutaArchivo(config.ExcelSourceFile, "itemsDAMAS.xlsx");
+                        AgregarLog($"[MODO PRUEBA EXCEL ACTIVO] Leyendo dataset desde: '{excelPath}'...");
+                        var dt = ExcelFileReader.ReadXlsxToDataTable(excelPath, msg => AgregarLog(msg));
+                        AgregarLog($"[MODO PRUEBA EXCEL ACTIVO] Filas cargadas correctamente: {dt.Rows.Count:N0}. Columnas: {dt.Columns.Count}.");
+                        return dt;
+                    }
+                    else
+                    {
+                        var host = config.SqlServerUse;
+                        var port = config.SqlServerPort;
+                        var db = config.SqlServerDatabase;
+                        var usr = config.SqlServerUser;
+
+                        AgregarLog($"Conectando a SQL Server [{host}:{port}], Base de Datos: '{db}', Usuario: '{usr}'...");
+
+                        var connectionString = $"Data Source={host},{port};Initial Catalog={db};User ID={usr};Password={config.SqlServerPassword};Encrypt=False;TrustServerCertificate=True;Connect Timeout=30";
+                        sqlConn = new SqlServerConnection(connectionString);
+
+                        try
+                        {
+                            sqlConn.TestConnection();
+                            AgregarLog("Conexión con SQL Server establecida exitosamente.");
+                        }
+                        catch (Exception exConn)
+                        {
+                            AgregarLog($"[ERROR SQL CONNECTION] No se pudo conectar a SQL Server en '{host}:{port}'.");
+                            AgregarLog($"[ERROR SQL DETAILS] {exConn.Message}");
+                            throw;
+                        }
+
+                        string query;
+                        try
+                        {
+                            query = CargarQueryDesdeArchivo(config.QueryFile);
+                            AgregarLog($"Query cargado desde archivo '{config.QueryFile}'. Ejecutando consulta SQL...");
+                        }
+                        catch (Exception exQueryFile)
+                        {
+                            AgregarLog($"[ERROR QUERY FILE] Error al leer archivo de consulta '{config.QueryFile}': {exQueryFile.Message}");
+                            throw;
+                        }
+
+                        try
+                        {
+                            var dt = sqlConn.SelectLibre(query, timeoutSeconds: 300);
+                            AgregarLog($"Query ejecutado correctamente en SQL Server. Filas obtenidas: {dt.Rows.Count:N0}.");
+                            return dt;
+                        }
+                        catch (Exception exQueryExec)
+                        {
+                            AgregarLog($"[ERROR SQL EXECUTION] Error al ejecutar el query en base de datos '{db}':");
+                            AgregarLog($"[ERROR SQL DETAILS] {exQueryExec.Message}");
+                            throw;
+                        }
+                    }
+                }).ConfigureAwait(true);
+
+                // 3. Exportación a Excel (respaldo)
                 var configDirectory = !string.IsNullOrWhiteSpace(config.ConfigFilePath)
                     ? Path.GetDirectoryName(config.ConfigFilePath)
                     : AppDomain.CurrentDomain.BaseDirectory;
                 var exportDirectory = Path.Combine(configDirectory, "Exportaciones");
-                var exporter = new QueryResultExcelExporter();
-                var exportFile = exporter.Export(data, exportDirectory, fechaHoraEjecucion);
-                AgregarLog("Resultado exportado a Excel: " + exportFile);
+
+                await Task.Run(() =>
+                {
+                    var exporter = new QueryResultExcelExporter();
+                    var exportFile = exporter.Export(data, exportDirectory, fechaHoraEjecucion);
+                    AgregarLog("Respaldo exportado a Excel: " + exportFile);
+                }).ConfigureAwait(true);
 
                 // 4. Cargar archivo de parametrización de mapeo
                 var mappingFileName = !string.IsNullOrWhiteSpace(config.MappingFile) ? config.MappingFile : "productMapping.json";
@@ -159,14 +278,17 @@ namespace DamaProductD
                 AgregarLog($"Parametrización cargada exitosamente. Endpoint destino: '{mappingConfig.ApiEndpoint}', Tamaño de lote: {mappingConfig.BatchSize}, Sincronizar ZKong: {mappingConfig.SyncToZkong}.");
 
                 // 5. Mapear datos devueltos por el query a estructura JSON requerida por el API
-                AgregarLog("Mapeando columnas del query a campos de la API de Fast-Price...");
-                var mappingResult = ProductDataMapper.MapDataTableToApiRows(data, mappingConfig);
+                AgregarLog("Mapeando columnas del dataset a campos de la API de Fast-Price...");
+                var mappingResult = await Task.Run(() =>
+                    ProductDataMapper.MapDataTableToApiRows(data, mappingConfig, msg => AgregarLog(msg))
+                ).ConfigureAwait(true);
+
                 AgregarLog($"Columnas mapeadas activas: [{string.Join(", ", mappingResult.MappedColumns)}].");
                 if (mappingResult.DiscardedColumns.Count > 0)
                 {
                     AgregarLog($"Columnas descartadas (no incluidas en mapeo): [{string.Join(", ", mappingResult.DiscardedColumns)}].");
                 }
-                AgregarLog($"Filas preparadas para envío: {mappingResult.MappedRows} (Omitidas sin productCode: {mappingResult.SkippedRows}).");
+                AgregarLog($"Filas preparadas para envío: {mappingResult.MappedRows:N0} (Omitidas sin productCode: {mappingResult.SkippedRows:N0}).");
 
                 if (mappingResult.MappedRows == 0)
                 {
@@ -175,9 +297,7 @@ namespace DamaProductD
                 }
 
                 // 6. Envío de artículos en lotes al API Backend con autenticación Bearer
-                var apiUrl = !string.IsNullOrWhiteSpace(config.FastPriceApiUrl) ? config.FastPriceApiUrl : "https://api.fast-price.com/api/v1";
-                var apiClient = new FastPriceApiClient(apiUrl);
-                var batchSummary = apiClient.ImportArticlesInBatches(
+                var batchSummary = await apiClient.ImportArticlesInBatchesAsync(
                     empresaId,
                     mappingResult.ValidRows,
                     mappingConfig.BatchSize,
@@ -185,12 +305,12 @@ namespace DamaProductD
                     loginData.Token,
                     mensaje => AgregarLog(mensaje),
                     mappingConfig.ApiEndpoint
-                );
+                ).ConfigureAwait(true);
 
                 // 7. Resumen de ejecución
                 AgregarLog("================ RESUMEN DE ACTUALIZACIÓN ================");
-                AgregarLog($"Total registros enviados: {batchSummary.TotalRows} en {batchSummary.TotalBatches} lote(s).");
-                AgregarLog($"Procesados: {batchSummary.Processed} | Guardados localmente: {batchSummary.Imported} | Sincronizados ZKong: {batchSummary.Synced} | Fallidos: {batchSummary.Failed} | Omitidos: {batchSummary.Skipped}.");
+                AgregarLog($"Total registros enviados: {batchSummary.TotalRows:N0} en {batchSummary.TotalBatches} lote(s).");
+                AgregarLog($"Procesados: {batchSummary.Processed:N0} | Guardados localmente: {batchSummary.Imported:N0} | Sincronizados ZKong: {batchSummary.Synced:N0} | Fallidos: {batchSummary.Failed:N0} | Omitidos: {batchSummary.Skipped:N0}.");
                 if (batchSummary.TieneErrores)
                 {
                     AgregarLog($"AVISO: Se registraron inconsistencias o errores en {batchSummary.BatchErrors.Count} lote(s).");
@@ -206,7 +326,29 @@ namespace DamaProductD
                 AgregarLog("Error en ejecución: " + ex.Message);
                 MessageBox.Show($"Error durante la ejecución: {ex.Message}", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
+            finally
+            {
+                procesoEnEjecucion = false;
+                HabilitarControlesUI(true);
+            }
+        }
 
+        private void HabilitarControlesUI(bool habilitar)
+        {
+            if (InvokeRequired)
+            {
+                Invoke(new Action<bool>(HabilitarControlesUI), habilitar);
+                return;
+            }
+
+            ejecucionManual.Enabled = habilitar;
+            probarConexion.Enabled = habilitar;
+            actualizarUsrPwd.Enabled = habilitar;
+            dtpHoraEjecucion.Enabled = habilitar;
+            FAST_PRICE_USER.Enabled = habilitar;
+            FAST_PRICE_PASSWORD.Enabled = habilitar;
+
+            Cursor = habilitar ? Cursors.Default : Cursors.WaitCursor;
         }
 
         private void Form1_FormClosing(object sender, FormClosingEventArgs e)
@@ -216,7 +358,7 @@ namespace DamaProductD
             sqlConn = null;
         }
 
-        private void timer1_Tick(object sender, EventArgs e)
+        private async void timer1_Tick(object sender, EventArgs e)
         {
             var ahora = DateTime.Now;
             var horaProgramada = dtpHoraEjecucion.Value.TimeOfDay;
@@ -229,16 +371,16 @@ namespace DamaProductD
             if (ahora.TimeOfDay >= horaProgramada)
             {
                 AgregarLog("Hora programada alcanzada. Ejecutando query automático.");
-                ejecutaQuery("timer");
+                await ejecutaQueryAsync("timer");
                 ultimaEjecucion = ahora.Date;
                 AgregarLog("Ejecución automática completada para el día actual.");
             }
         }
 
-        private void ejecucionManual_Click(object sender, EventArgs e)
+        private async void ejecucionManual_Click(object sender, EventArgs e)
         {
             AgregarLog("Se solicitó ejecución manual.");
-            ejecutaQuery("manual");
+            await ejecutaQueryAsync("manual");
         }
 
         private void dtpHoraEjecucion_ValueChanged(object sender, EventArgs e)
@@ -264,23 +406,37 @@ namespace DamaProductD
         private string CargarQueryDesdeArchivo(string queryFile)
         {
             var fileName = string.IsNullOrWhiteSpace(queryFile) ? "ejecutaQuery.sql" : queryFile;
+            return File.ReadAllText(ResolverRutaArchivo(fileName, "ejecutaQuery.sql"));
+        }
+
+        private string ResolverRutaArchivo(string fileName, string defaultName)
+        {
+            var target = string.IsNullOrWhiteSpace(fileName) ? defaultName : fileName;
+            if (File.Exists(target))
+            {
+                return Path.GetFullPath(target);
+            }
+
             var basePath = AppDomain.CurrentDomain.BaseDirectory;
             var candidates = new[]
             {
-                Path.Combine(basePath, fileName),
-                Path.GetFullPath(Path.Combine(basePath, @"..\..\" + fileName)),
-                Path.GetFullPath(Path.Combine(basePath, @"..\..\..\" + fileName))
+                Path.Combine(basePath, target),
+                Path.GetFullPath(Path.Combine(basePath, @"..\..\" + target)),
+                Path.GetFullPath(Path.Combine(basePath, @"..\..\..\" + target)),
+                Path.GetFullPath(Path.Combine(basePath, @"..\..\..\fastprice\" + target)),
+                Path.GetFullPath(Path.Combine(basePath, @"..\..\fastprice\" + target)),
+                Path.GetFullPath(Path.Combine(basePath, @"fastprice\" + target))
             };
 
             foreach (var path in candidates)
             {
                 if (File.Exists(path))
                 {
-                    return File.ReadAllText(path);
+                    return path;
                 }
             }
 
-            throw new FileNotFoundException("No se encontró el archivo de query.", fileName);
+            throw new FileNotFoundException($"No se encontró el archivo '{target}'.", target);
         }
 
         private void AgregarLog(string mensaje)

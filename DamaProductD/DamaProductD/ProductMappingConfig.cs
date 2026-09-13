@@ -10,7 +10,7 @@ namespace DamaProductD
         public string ConfigFilePath { get; set; }
         public string ApiEndpoint { get; set; } = "/articles/import";
         public int BatchSize { get; set; } = 500;
-        public bool SyncToZkong { get; set; } = true;
+        public bool SyncToZkong { get; set; } = false;
         public Dictionary<string, List<string>> Mappings { get; set; } = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
 
         public static ProductMappingConfig GetDefaultConfig()
@@ -19,7 +19,7 @@ namespace DamaProductD
             {
                 ApiEndpoint = "/articles/import",
                 BatchSize = 500,
-                SyncToZkong = true,
+                SyncToZkong = false,
                 Mappings = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase)
                 {
                     { "Código Artículo", new List<string> { "productCode", "productSku" } },

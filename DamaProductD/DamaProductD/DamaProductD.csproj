@@ -41,6 +41,8 @@
     <Reference Include="System.Data" />
     <Reference Include="System.Deployment" />
     <Reference Include="System.Drawing" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
     <Reference Include="System.Net.Http" />
     <Reference Include="System.Web.Extensions" />
     <Reference Include="System.Windows.Forms" />
@@ -48,6 +50,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="DatabaseConfig.cs" />
+    <Compile Include="ExcelFileReader.cs" />
     <Compile Include="FastPriceApiClient.cs" />
     <Compile Include="FastPriceArticleModels.cs" />
     <Compile Include="FastPriceAuthModels.cs" />
