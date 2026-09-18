@@ -2,9 +2,10 @@ const express = require('express');
 const { z } = require('zod');
 
 const { authenticateJwt } = require('../../middlewares/auth.middleware');
-const { requireAdmin } = require('../../middlewares/authorization.middleware');
+const { requireTenantAccess, requireTenantOwnership } = require('../../middlewares/authorization.middleware');
 const { getSetting } = require('../providers/provider-setting.service');
 const { authenticateZkongProvider } = require('../providers/provider.service');
+const { getLabel } = require('../labels/label.service');
 const {
   listTemplates,
   listTemplatesFromZkong,
@@ -101,9 +102,13 @@ async function resolveZkongCredentials(overrides = {}) {
   return merged;
 }
 
-templateRouter.get('/', authenticateJwt, async (req, res, next) => {
+templateRouter.get('/', authenticateJwt, requireTenantAccess, async (req, res, next) => {
   try {
-    const empresaId = typeof req.query.empresaId === 'string' ? req.query.empresaId : null;
+    const requestedEmpresaId = typeof req.query.empresaId === 'string' ? req.query.empresaId : null;
+    const empresaId = requestedEmpresaId || req.tenant || null;
+    if (!requireTenantOwnership(req, res, empresaId)) {
+      return;
+    }
     const tiendaId = typeof req.query.tiendaId === 'string' ? req.query.tiendaId : null;
     const data = await listTemplates(empresaId, tiendaId);
     return res.json({ success: true, data, requestId: req.requestId });
@@ -112,7 +117,7 @@ templateRouter.get('/', authenticateJwt, async (req, res, next) => {
   }
 });
 
-templateRouter.post('/zkong/live', authenticateJwt, async (req, res) => {
+templateRouter.post('/zkong/live', authenticateJwt, requireTenantAccess, async (req, res) => {
   const parsed = zkongSyncSchema.safeParse(req.body || {});
   if (!parsed.success) {
     return res.status(400).json({
@@ -122,8 +127,13 @@ templateRouter.post('/zkong/live', authenticateJwt, async (req, res) => {
     });
   }
 
+  if (!requireTenantOwnership(req, res, parsed.data.empresaId)) {
+    return;
+  }
+
   try {
-    const credentials = await resolveZkongCredentials(parsed.data.credentials || {});
+    const credentialOverrides = req.user?.es_administrador === true ? parsed.data.credentials || {} : {};
+    const credentials = await resolveZkongCredentials(credentialOverrides);
     const data = await listTemplatesFromZkong({
       empresaId: parsed.data.empresaId,
       tiendaId: parsed.data.tiendaId || null,
@@ -150,7 +160,7 @@ templateRouter.post('/zkong/live', authenticateJwt, async (req, res) => {
   }
 });
 
-templateRouter.post('/zkong/sync-local', authenticateJwt, requireAdmin, async (req, res) => {
+templateRouter.post('/zkong/sync-local', authenticateJwt, requireTenantAccess, async (req, res) => {
   const parsed = zkongSyncSchema.safeParse(req.body || {});
   if (!parsed.success) {
     return res.status(400).json({
@@ -160,8 +170,14 @@ templateRouter.post('/zkong/sync-local', authenticateJwt, requireAdmin, async (r
     });
   }
 
+
+  if (!requireTenantOwnership(req, res, parsed.data.empresaId)) {
+    return;
+  }
+
   try {
-    const credentials = await resolveZkongCredentials(parsed.data.credentials || {});
+    const credentialOverrides = req.user?.es_administrador === true ? parsed.data.credentials || {} : {};
+    const credentials = await resolveZkongCredentials(credentialOverrides);
     const data = await syncTemplatesFromZkongToLocal({
       empresaId: parsed.data.empresaId,
       tiendaId: parsed.data.tiendaId || null,
@@ -224,7 +240,7 @@ templateRouter.get('/zkong/attributes', authenticateJwt, async (req, res) => {
   }
 });
 
-templateRouter.post('/zkong/bind-multi', authenticateJwt, requireAdmin, async (req, res) => {
+templateRouter.post('/zkong/bind-multi', authenticateJwt, requireTenantAccess, async (req, res) => {
   const parsed = bindSchema.safeParse(req.body || {});
   if (!parsed.success) {
     return res.status(400).json({
@@ -235,12 +251,26 @@ templateRouter.post('/zkong/bind-multi', authenticateJwt, requireAdmin, async (r
   }
 
   try {
-    const credentials = await resolveZkongCredentials(parsed.data.credentials || {});
+    const label = await getLabel(parsed.data.labelId);
+    if (!label) {
+      return res.status(404).json({
+        success: false,
+        error: { code: 'RESOURCE_NOT_FOUND', message: 'Label not found' },
+        requestId: req.requestId
+      });
+    }
+    if (!requireTenantOwnership(req, res, label.empresaId)) {
+      return;
+    }
+
+    const isAdministrator = req.user?.es_administrador === true;
+    const credentialOverrides = isAdministrator ? parsed.data.credentials || {} : {};
+    const credentials = await resolveZkongCredentials(credentialOverrides);
     const data = await bindTemplateToLabel({
       labelId: parsed.data.labelId,
       templateId: parsed.data.templateId,
       templateName: parsed.data.templateName,
-      storeId: parsed.data.storeId,
+      storeId: isAdministrator ? parsed.data.storeId : null,
       priceTagCode: parsed.data.priceTagCode,
       shelfNum: parsed.data.shelfNum,
       productCodes: parsed.data.productCodes,
@@ -263,7 +293,7 @@ templateRouter.post('/zkong/bind-multi', authenticateJwt, requireAdmin, async (r
   }
 });
 
-templateRouter.get('/bindings', authenticateJwt, async (req, res) => {
+templateRouter.get('/bindings', authenticateJwt, requireTenantAccess, async (req, res) => {
   const labelId = typeof req.query.labelId === 'string' ? req.query.labelId : null;
   const limitRaw = typeof req.query.limit === 'string' ? Number(req.query.limit) : null;
 
@@ -279,6 +309,18 @@ templateRouter.get('/bindings', authenticateJwt, async (req, res) => {
   }
 
   try {
+    const label = await getLabel(labelId);
+    if (!label) {
+      return res.status(404).json({
+        success: false,
+        error: { code: 'RESOURCE_NOT_FOUND', message: 'Label not found' },
+        requestId: req.requestId
+      });
+    }
+    if (!requireTenantOwnership(req, res, label.empresaId)) {
+      return;
+    }
+
     const limit = Number.isFinite(limitRaw) ? Math.max(1, Math.min(100, Math.trunc(limitRaw))) : 30;
     const data = await listTemplateBindingHistoryByLabel(labelId, limit);
     return res.json({ success: true, data, requestId: req.requestId });

@@ -20,6 +20,109 @@ body {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
+app-products-page {
+  .combo-panel {
+    display: grid;
+    gap: 1rem;
+    padding: 1rem;
+    border-block: 1px solid #cad8e1;
+    background: #f8fbfd;
+  }
+
+  .combo-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1rem;
+    flex-wrap: wrap;
+  }
+
+  .combo-heading h2,
+  .combo-products h3,
+  .combo-order h3 {
+    margin: 0 0 0.3rem;
+    color: #172b3f;
+  }
+
+  .combo-heading h2 { font-size: 1.15rem; }
+  .combo-products h3,
+  .combo-order h3 { font-size: 0.95rem; }
+
+  .combo-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+    gap: 0.75rem;
+  }
+
+  .combo-limit { color: #35506f; font-weight: 600; }
+
+  .combo-workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(280px, 0.8fr);
+    gap: 1rem;
+  }
+
+  .combo-products,
+  .combo-order { min-width: 0; }
+
+  .combo-product-list {
+    display: grid;
+    gap: 0.35rem;
+    max-height: 280px;
+    overflow-y: auto;
+    padding-right: 0.25rem;
+  }
+
+  .combo-product-option {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.55rem 0.65rem;
+    border: 1px solid #d7e2ea;
+    background: #fff;
+  }
+
+  .combo-product-option.selected { border-color: #0f6fff; background: #eef5ff; }
+  .combo-product-option input { width: 16px; flex: 0 0 16px; }
+  .combo-order ol { display: grid; gap: 0.4rem; margin: 0; padding: 0; list-style: none; }
+
+  .combo-order li {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.6rem;
+    min-height: 42px;
+    padding: 0.45rem 0.55rem;
+    border-bottom: 1px solid #d7e2ea;
+    background: #fff;
+  }
+
+  .order-actions { display: flex; gap: 0.25rem; flex: 0 0 auto; }
+
+  .icon-control {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border-radius: 6px;
+    background: #e7eef5;
+    color: #23313f;
+  }
+
+  .icon-control:disabled { opacity: 0.35; cursor: not-allowed; }
+  .danger-text { color: #9f1d1d; }
+  .combo-message { padding: 0.65rem 0.75rem; border-left: 3px solid #16803c; background: #edf9f1; color: #146b34; }
+  .combo-message.error { border-left-color: #b42318; background: #fff2f2; color: #9f1d1d; }
+  .combo-submit { justify-content: flex-end; }
+
+  @media (max-width: 900px) {
+    .combo-workspace { grid-template-columns: 1fr; }
+  }
+}
+
 @keyframes indeterminateProgress {
   0% { left: -40%; width: 30%; }
   50% { left: 35%; width: 50%; }

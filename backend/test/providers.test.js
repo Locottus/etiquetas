@@ -9,6 +9,7 @@ const {
   syncLabelToZkong,
   bindZkongLabel,
   bindZkongItemPriceTag,
+  bindZkongMultiTemplate,
   refreshZkongPriceTags,
   unbindZkongPriceTags,
   uploadZkongOrdinaryProductImage,
@@ -68,6 +69,64 @@ test('resolveZkongTenant prefers login tenant over configured values', () => {
   assert.equal(tenant.merchantId, '1757990632420');
   assert.equal(tenant.agencyIdSource, 'login');
   assert.equal(tenant.merchantIdSource, 'login');
+});
+
+test('bindZkongMultiTemplate preserves product order in the ZKONG bindMulti payload', async () => {
+  const requests = [];
+
+  const result = await bindZkongMultiTemplate({
+    account: 'demo',
+    password: 'secret',
+    baseUrl: 'https://zkong.test',
+    language: 'en'
+  }, {
+    storeId: '1584608946868',
+    priceTagCode: '100005939',
+    templateId: 1523,
+    itemOrders: [
+      { itemCode: '12001445', order: 1 },
+      { itemCode: '12001446', order: 2 }
+    ]
+  }, {}, async (url, options) => {
+    requests.push({ url, options });
+    return {
+      ok: true,
+      json: async () => ({ success: true, code: 13006, message: 'Binding accepted' })
+    };
+  }, async () => ({ success: true, data: { token: 'abc' } }));
+
+  assert.equal(requests.length, 1);
+  assert.ok(requests[0].url.endsWith('/zk/bind/bindMulti'));
+  assert.deepEqual(JSON.parse(requests[0].options.body), {
+    storeId: 1584608946868,
+    priceTagCode: '100005939',
+    templateId: 1523,
+    itemOrders: [
+      { itemCode: '12001445', order: 1 },
+      { itemCode: '12001446', order: 2 }
+    ],
+    shelfNum: ''
+  });
+  assert.equal(result.code, 13006);
+});
+
+test('bindZkongMultiTemplate rejects more than ten products before calling ZKONG', async () => {
+  let requestCalled = false;
+
+  await assert.rejects(
+    bindZkongMultiTemplate({ baseUrl: 'https://zkong.test' }, {
+      storeId: '1584608946868',
+      priceTagCode: '100005939',
+      templateId: 1523,
+      itemOrders: Array.from({ length: 11 }, (_, index) => ({ itemCode: `P-${index + 1}`, order: index + 1 }))
+    }, {}, async () => {
+      requestCalled = true;
+      return { ok: true, json: async () => ({ success: true, code: 13006 }) };
+    }, async () => ({ success: true, data: { token: 'abc' } })),
+    /up to 10 products/
+  );
+
+  assert.equal(requestCalled, false);
 });
 
 test('ZkongProvider invokes the Python helper with account and password', async () => {

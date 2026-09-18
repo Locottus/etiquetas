@@ -1134,6 +1134,10 @@ async function bindZkongMultiTemplate(credentials = {}, payload = {}, options = 
     throw new Error('itemOrders must include at least one product code for ZKONG multi template bind');
   }
 
+  if (itemOrders.length > 10) {
+    throw new Error('ZKONG bindMulti accepts up to 10 products');
+  }
+
   const baseUrl = getZkongBaseUrl(credentials);
   const language = getZkongLanguage(credentials);
   const requestUrl = new URL(`${baseUrl}/zk/bind/bindMulti`);

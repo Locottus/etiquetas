@@ -14,6 +14,7 @@ const DEFAULT_COMPONENTS = {
     'attrName',
     'priceTagBarCode',
     'productImage',
+    'multiProductCombo',
     'custFeature3',
     'custFeature4',
     'custFeature5',

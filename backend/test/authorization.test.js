@@ -10,7 +10,7 @@ process.env.DB_PASSWORD = process.env.DB_PASSWORD || 'test_pass';
 
 const authRepository = require('../src/modules/auth/auth.repository');
 const authService = require('../src/modules/auth/auth.service');
-const { requireAdmin, requireTenantAccess } = require('../src/middlewares/authorization.middleware');
+const { requireAdmin, requireTenantAccess, requireTenantOwnership } = require('../src/middlewares/authorization.middleware');
 const { resolveDatabaseConfig } = require('../src/config/database');
 
 test('requireAdmin rejects non-admin users', () => {
@@ -59,6 +59,39 @@ test('requireTenantAccess allows authenticated non-admin users', () => {
 
   assert.equal(req.tenant, 'tenant-123');
   assert.equal(nextCalled, true);
+});
+
+test('requireTenantOwnership allows the authenticated company', () => {
+  const req = { user: { es_administrador: false }, tenant: 'company-a' };
+  const res = {
+    status() {
+      throw new Error('should not reject the authenticated company');
+    },
+    json() {
+      throw new Error('should not reject the authenticated company');
+    }
+  };
+
+  assert.equal(requireTenantOwnership(req, res, 'company-a'), true);
+});
+
+test('requireTenantOwnership rejects a different company', () => {
+  let statusCode;
+  let responseBody;
+  const req = { user: { es_administrador: false }, tenant: 'company-a', requestId: 'request-1' };
+  const res = {
+    status(code) {
+      statusCode = code;
+      return this;
+    },
+    json(body) {
+      responseBody = body;
+    }
+  };
+
+  assert.equal(requireTenantOwnership(req, res, 'company-b'), false);
+  assert.equal(statusCode, 403);
+  assert.equal(responseBody.error.code, 'AUTH_FORBIDDEN');
 });
 
 test('authenticateUser allows non-admin customers to login', async () => {

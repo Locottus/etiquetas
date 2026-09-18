@@ -5,8 +5,10 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { LocalizationService } from '../core/services/localization.service';
 import { AuthService } from '../core/services/auth.service';
 import { ArticleService, type ArticleImportJob, type ArticleImportPreviewRow, type ArticleRecord } from '../core/services/article.service';
+import { LabelsService, type LabelRecord } from '../core/services/labels.service';
 import { StoreService, type StoreRecord } from '../core/services/store.service';
 import { FieldVisibilityService, type FieldVisibilityComponent } from '../core/services/field-visibility.service';
+import { TemplateService, type TemplateRecord } from '../core/services/template.service';
 
 @Component({
   selector: 'app-products-page',
@@ -38,6 +40,117 @@ import { FieldVisibilityService, type FieldVisibilityComponent } from '../core/s
       } @else {
         @if (statusMessage()) {
           <p class="status-msg">{{ statusMessage() }}</p>
+        }
+
+        @if (isFieldVisible('multiProductCombo')) {
+          <section class="combo-panel">
+            <div class="combo-heading">
+              <div>
+                <h2>{{ locale.t('productsComboTitle') }}</h2>
+                <p>{{ locale.t('productsComboDescription') }}</p>
+              </div>
+              <div class="actions">
+                <button type="button" class="secondary" [disabled]="comboLoading() || companyStores().length === 0" (click)="prepareComboExample()">
+                  {{ locale.t('productsComboUseExample') }}
+                </button>
+                <button type="button" class="secondary" [disabled]="!selectedStoreId() || syncingComboTemplates()" (click)="syncComboTemplates()">
+                  {{ syncingComboTemplates() ? locale.t('productsComboSyncingTemplates') : locale.t('productsComboSyncTemplates') }}
+                </button>
+              </div>
+            </div>
+
+            <div class="combo-fields">
+              <label>
+                {{ locale.t('productsComboStore') }}
+                <select [ngModel]="selectedStoreId()" (ngModelChange)="onComboStoreChange($event)">
+                  <option [ngValue]="null">{{ locale.t('selectStorePlaceholder') }}</option>
+                  @for (store of companyStores(); track store.id) {
+                    <option [ngValue]="store.id">{{ store.nombre }}</option>
+                  }
+                </select>
+              </label>
+              <label>
+                {{ locale.t('productsComboTemplate') }}
+                <select [ngModel]="selectedComboTemplateId()" (ngModelChange)="onComboTemplateChange($event)" [disabled]="!selectedStoreId() || comboLoading()">
+                  <option [ngValue]="null">{{ locale.t('productsComboSelectTemplate') }}</option>
+                  @for (template of multiProductTemplates(); track template.id) {
+                    <option [ngValue]="template.templateId">
+                      {{ template.templateName || template.templateId }} ({{ template.templateSize || '-' }}, {{ template.itemNum || 10 }} max)
+                    </option>
+                  }
+                </select>
+              </label>
+              <label>
+                {{ locale.t('productsComboTargetLabel') }}
+                <select [ngModel]="selectedComboLabelId()" (ngModelChange)="selectedComboLabelId.set($event)" [disabled]="!selectedStoreId() || comboLoading()">
+                  <option [ngValue]="null">{{ locale.t('productsComboSelectLabel') }}</option>
+                  @for (label of comboLabels(); track label.id) {
+                    <option [ngValue]="label.id">{{ label.priceTagBarCode }} - {{ label.productCode }}</option>
+                  }
+                </select>
+              </label>
+              <label>
+                {{ locale.t('productsComboShelfNumber') }}
+                <input [ngModel]="comboShelfNumber()" (ngModelChange)="comboShelfNumber.set($event || '')" [placeholder]="locale.t('productsComboShelfPlaceholder')" />
+              </label>
+            </div>
+
+            @if (selectedComboTemplate(); as template) {
+              <p class="combo-limit">
+                {{ locale.t('productsComboLimit', { count: comboProductLimit(), template: template.templateName || template.templateId }) }}
+              </p>
+            }
+
+            <div class="combo-workspace">
+              <div class="combo-products">
+                <h3>{{ locale.t('productsComboAvailableProducts') }}</h3>
+                <div class="combo-product-list">
+                  @for (article of articles(); track article.id) {
+                    <label class="combo-product-option" [class.selected]="isComboProductSelected(article.productCode)">
+                      <input
+                        type="checkbox"
+                        [checked]="isComboProductSelected(article.productCode)"
+                        [disabled]="!isComboProductSelected(article.productCode) && comboProductCodes().length >= comboProductLimit()"
+                        (change)="onComboProductToggle(article.productCode, $event)"
+                      />
+                      <span><strong>{{ article.productCode }}</strong>{{ article.itemTitle ? ' - ' + article.itemTitle : '' }}</span>
+                    </label>
+                  }
+                </div>
+              </div>
+
+              <div class="combo-order">
+                <h3>{{ locale.t('productsComboDisplayOrder') }}</h3>
+                @if (comboProductCodes().length === 0) {
+                  <p class="state">{{ locale.t('productsComboNoProducts') }}</p>
+                } @else {
+                  <ol>
+                    @for (code of comboProductCodes(); track code; let index = $index) {
+                      <li>
+                        <span><strong>{{ index + 1 }}.</strong> {{ comboProductName(code) }}</span>
+                        <div class="order-actions">
+                          <button type="button" class="icon-control" [disabled]="index === 0" (click)="moveComboProduct(index, -1)" [title]="locale.t('productsComboMoveUp')">↑</button>
+                          <button type="button" class="icon-control" [disabled]="index === comboProductCodes().length - 1" (click)="moveComboProduct(index, 1)" [title]="locale.t('productsComboMoveDown')">↓</button>
+                          <button type="button" class="icon-control danger-text" (click)="removeComboProduct(code)" [title]="locale.t('productsComboRemove')">×</button>
+                        </div>
+                      </li>
+                    }
+                  </ol>
+                }
+              </div>
+            </div>
+
+            @if (comboMessage()) {
+              <p class="combo-message" [class.error]="comboError()">{{ comboMessage() }}</p>
+            }
+
+            <div class="actions combo-submit">
+              <button type="button" class="primary" [disabled]="!canBindCombo() || bindingCombo()" (click)="bindCombo()">
+                {{ bindingCombo() ? locale.t('productsComboBinding') : locale.t('productsComboBind') }}
+              </button>
+              <button type="button" class="secondary" [disabled]="bindingCombo()" (click)="resetCombo()">{{ locale.t('productsComboClear') }}</button>
+            </div>
+          </section>
         }
 
         <div class="form-card">
@@ -537,8 +650,10 @@ export class ProductsPageComponent implements OnInit {
   protected readonly locale = inject(LocalizationService);
   private readonly auth = inject(AuthService);
   private readonly articleService = inject(ArticleService);
+  private readonly labelsService = inject(LabelsService);
   private readonly storeService = inject(StoreService);
   private readonly fieldVisibilityService = inject(FieldVisibilityService);
+  private readonly templateService = inject(TemplateService);
 
   protected readonly empresaId = computed(() => this.auth.currentEmpresa()?.id ?? null);
   protected readonly currentEmpresaName = computed(() => this.auth.currentEmpresa()?.nombre ?? null);
@@ -563,6 +678,17 @@ export class ProductsPageComponent implements OnInit {
   protected readonly importDetails = signal<ArticleImportJob['details']>([]);
   protected readonly syncToZkongOnImport = signal(true);
   protected readonly hiddenFields = signal<Record<string, boolean>>({});
+  protected readonly templates = signal<TemplateRecord[]>([]);
+  protected readonly labels = signal<LabelRecord[]>([]);
+  protected readonly comboLoading = signal(false);
+  protected readonly syncingComboTemplates = signal(false);
+  protected readonly bindingCombo = signal(false);
+  protected readonly selectedComboTemplateId = signal<number | null>(null);
+  protected readonly selectedComboLabelId = signal<string | null>(null);
+  protected readonly comboProductCodes = signal<string[]>([]);
+  protected readonly comboShelfNumber = signal('');
+  protected readonly comboMessage = signal('');
+  protected readonly comboError = signal(false);
   protected readonly companyStores = computed(() => {
     const companyId = this.empresaId();
     if (!companyId) {
@@ -570,6 +696,41 @@ export class ProductsPageComponent implements OnInit {
     }
 
     return this.stores().filter((store) => store.empresaId === companyId && store.activo);
+  });
+  protected readonly multiProductTemplates = computed(() => {
+    const storeId = this.selectedStoreId();
+    return this.templates().filter((template) =>
+      template.tiendaId === storeId
+      && template.sceneNumber === 4
+      && template.activo
+      && template.isEnable !== 0
+    );
+  });
+  protected readonly selectedComboTemplate = computed(() => {
+    const templateId = this.selectedComboTemplateId();
+    return this.multiProductTemplates().find((template) => template.templateId === templateId) ?? null;
+  });
+  protected readonly comboProductLimit = computed(() => {
+    const itemNum = this.selectedComboTemplate()?.itemNum;
+    return itemNum && itemNum > 0 ? Math.min(itemNum, 10) : 10;
+  });
+  protected readonly comboLabels = computed(() => {
+    const storeId = this.selectedStoreId();
+    return this.labels().filter((label) =>
+      label.tiendaId === storeId
+      && label.syncStatus !== 'desvinculada'
+      && Boolean(label.priceTagBarCode)
+    );
+  });
+  protected readonly canBindCombo = computed(() => {
+    const count = this.comboProductCodes().length;
+    return Boolean(
+      this.selectedStoreId()
+      && this.selectedComboTemplate()
+      && this.selectedComboLabelId()
+      && count > 0
+      && count <= this.comboProductLimit()
+    );
   });
 
   protected readonly filteredArticles = computed(() => {
@@ -666,6 +827,10 @@ export class ProductsPageComponent implements OnInit {
       this.loadFieldVisibility(companyId),
       this.locale.loadOverridesForScope(companyId, 'customer', 'products', this.locale.currentLanguage())
     ]);
+
+    if (this.isFieldVisible('multiProductCombo') && this.selectedStoreId()) {
+      await this.loadComboResources();
+    }
   }
 
   protected isFieldVisible(field: string): boolean {
@@ -725,6 +890,186 @@ export class ProductsPageComponent implements OnInit {
 
     if (defaultStore) {
       this.selectedStoreId.set(defaultStore.id);
+    }
+  }
+
+  protected async onComboStoreChange(storeId: string | null): Promise<void> {
+    this.selectedStoreId.set(storeId || null);
+    this.resetCombo(false);
+    await this.loadComboResources();
+  }
+
+  protected onComboTemplateChange(templateId: number | null): void {
+    this.selectedComboTemplateId.set(templateId);
+    const limit = this.comboProductLimit();
+    if (this.comboProductCodes().length > limit) {
+      this.comboProductCodes.set(this.comboProductCodes().slice(0, limit));
+      this.comboError.set(true);
+      this.comboMessage.set(this.locale.t('productsComboSelectionTrimmed', { count: limit }));
+    }
+  }
+
+  protected isComboProductSelected(productCode: string): boolean {
+    return this.comboProductCodes().includes(productCode);
+  }
+
+  protected onComboProductToggle(productCode: string, event: Event): void {
+    const checked = (event.target as HTMLInputElement).checked;
+    if (!checked) {
+      this.removeComboProduct(productCode);
+      return;
+    }
+
+    if (this.isComboProductSelected(productCode)) {
+      return;
+    }
+
+    if (this.comboProductCodes().length >= this.comboProductLimit()) {
+      this.comboError.set(true);
+      this.comboMessage.set(this.locale.t('productsComboLimitReached', { count: this.comboProductLimit() }));
+      return;
+    }
+
+    this.comboProductCodes.update((codes) => [...codes, productCode]);
+    this.comboMessage.set('');
+    this.comboError.set(false);
+  }
+
+  protected removeComboProduct(productCode: string): void {
+    this.comboProductCodes.update((codes) => codes.filter((code) => code !== productCode));
+  }
+
+  protected moveComboProduct(index: number, direction: -1 | 1): void {
+    const target = index + direction;
+    const codes = [...this.comboProductCodes()];
+    if (target < 0 || target >= codes.length) {
+      return;
+    }
+
+    [codes[index], codes[target]] = [codes[target], codes[index]];
+    this.comboProductCodes.set(codes);
+  }
+
+  protected comboProductName(productCode: string): string {
+    const article = this.articles().find((item) => item.productCode === productCode);
+    return article?.itemTitle ? `${productCode} - ${article.itemTitle}` : productCode;
+  }
+
+  protected async syncComboTemplates(): Promise<void> {
+    const empresaId = this.empresaId();
+    const storeId = this.selectedStoreId();
+    if (!empresaId || !storeId) {
+      return;
+    }
+
+    this.syncingComboTemplates.set(true);
+    this.comboMessage.set('');
+    this.comboError.set(false);
+    try {
+      const result = await this.templateService.syncMultiProductTemplates(empresaId, storeId);
+      await this.loadComboResources();
+      this.comboMessage.set(this.locale.t('productsComboTemplatesSynced', {
+        processed: result.processed,
+        created: result.created,
+        updated: result.updated
+      }));
+    } catch (error) {
+      this.comboError.set(true);
+      this.comboMessage.set(this.describeImportError(error, this.locale.t('productsComboTemplatesFailed')));
+    } finally {
+      this.syncingComboTemplates.set(false);
+    }
+  }
+
+  protected async prepareComboExample(): Promise<void> {
+    if (!this.selectedStoreId()) {
+      this.selectedStoreId.set(this.companyStores()[0]?.id ?? null);
+    }
+    await this.loadComboResources();
+
+    const template = this.multiProductTemplates()[0] ?? null;
+    const label = this.comboLabels()[0] ?? null;
+    if (!template || !label || this.articles().length === 0) {
+      this.comboError.set(true);
+      this.comboMessage.set(this.locale.t('productsComboExampleUnavailable'));
+      return;
+    }
+
+    this.selectedComboTemplateId.set(template.templateId);
+    this.selectedComboLabelId.set(label.id);
+    const exampleCount = Math.min(2, this.comboProductLimit(), this.articles().length);
+    this.comboProductCodes.set(this.articles().slice(0, exampleCount).map((article) => article.productCode));
+    this.comboError.set(false);
+    this.comboMessage.set(this.locale.t('productsComboExampleReady', { count: exampleCount }));
+  }
+
+  protected async bindCombo(): Promise<void> {
+    const template = this.selectedComboTemplate();
+    const label = this.comboLabels().find((item) => item.id === this.selectedComboLabelId()) ?? null;
+    if (!template || !label?.priceTagBarCode || !this.canBindCombo()) {
+      return;
+    }
+
+    this.bindingCombo.set(true);
+    this.comboMessage.set('');
+    this.comboError.set(false);
+    try {
+      const result = await this.templateService.bindMultiProductTemplate({
+        labelId: label.id,
+        templateId: template.templateId,
+        templateName: template.templateName,
+        priceTagCode: label.priceTagBarCode,
+        shelfNum: this.toNullable(this.comboShelfNumber()),
+        productCodes: this.comboProductCodes()
+      });
+      this.comboMessage.set(this.locale.t('productsComboBindSuccess', {
+        count: result.productCodes.length,
+        label: label.priceTagBarCode
+      }));
+    } catch (error) {
+      this.comboError.set(true);
+      this.comboMessage.set(this.describeImportError(error, this.locale.t('productsComboBindFailed')));
+    } finally {
+      this.bindingCombo.set(false);
+    }
+  }
+
+  protected resetCombo(clearStore = false): void {
+    if (clearStore) {
+      this.selectedStoreId.set(null);
+    }
+    this.selectedComboTemplateId.set(null);
+    this.selectedComboLabelId.set(null);
+    this.comboProductCodes.set([]);
+    this.comboShelfNumber.set('');
+    this.comboMessage.set('');
+    this.comboError.set(false);
+  }
+
+  private async loadComboResources(): Promise<void> {
+    const empresaId = this.empresaId();
+    const storeId = this.selectedStoreId();
+    if (!empresaId || !storeId) {
+      this.templates.set([]);
+      this.labels.set([]);
+      return;
+    }
+
+    this.comboLoading.set(true);
+    try {
+      const [templates, labels] = await Promise.all([
+        this.templateService.list(empresaId, storeId),
+        this.labelsService.list(empresaId)
+      ]);
+      this.templates.set(templates);
+      this.labels.set(labels);
+    } catch (error) {
+      this.templates.set([]);
+      this.labels.set([]);
+      this.comboError.set(true);
+      this.comboMessage.set(this.describeImportError(error, this.locale.t('productsComboLoadFailed')));
+    } finally {
+      this.comboLoading.set(false);
     }
   }
 

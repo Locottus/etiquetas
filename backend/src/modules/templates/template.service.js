@@ -14,7 +14,7 @@ const {
 const { getEmpresa } = require('../empresas/empresa.service');
 const { listTiendas, getTienda } = require('../tiendas/tienda.service');
 const { getLabel, updateLabel } = require('../labels/label.service');
-const { upsertArticuloFromLabel } = require('../articulos/articulo.service');
+const { listArticulos, upsertArticuloFromLabel } = require('../articulos/articulo.service');
 
 function asTextOrNull(value) {
   if (value === null || value === undefined) {
@@ -375,7 +375,7 @@ async function bindTemplateToLabel(options = {}) {
   }
 
   const productCodes = Array.isArray(options?.productCodes)
-    ? options.productCodes.map((code) => asTextOrNull(code)).filter(Boolean)
+    ? Array.from(new Set(options.productCodes.map((code) => asTextOrNull(code)).filter(Boolean)))
     : [];
 
   const fallbackProductCode = asTextOrNull(label.productCode);
@@ -385,6 +385,24 @@ async function bindTemplateToLabel(options = {}) {
 
   if (resolvedCodes.length === 0) {
     throw new Error('At least one product code is required for bind');
+  }
+
+  if (!label.empresaId) {
+    throw new Error('Label has no company assigned');
+  }
+
+  const companyProducts = await listArticulos(label.empresaId);
+  const activeProductCodes = new Set(
+    companyProducts
+      .filter((product) => product.activo)
+      .map((product) => asTextOrNull(product.productCode))
+      .filter(Boolean)
+  );
+  const missingProductCodes = resolvedCodes.filter((code) => !activeProductCodes.has(code));
+  if (missingProductCodes.length > 0) {
+    const error = new Error(`Products not found in the company catalog: ${missingProductCodes.join(', ')}`);
+    error.code = 'TEMPLATE_PRODUCTS_NOT_FOUND';
+    throw error;
   }
 
   const localTemplates = await listTemplates(label.empresaId, label.tiendaId);
@@ -401,6 +419,11 @@ async function bindTemplateToLabel(options = {}) {
 
   if (sceneNumber === 4 && resolvedCodes.length > 10) {
     throw new Error('bindMulti accepts up to 10 product codes per request.');
+  }
+
+  const templateItemLimit = toIntegerOrNull(matchingTemplate.itemNum);
+  if (sceneNumber === 4 && templateItemLimit && resolvedCodes.length > templateItemLimit) {
+    throw new Error(`Selected template accepts up to ${templateItemLimit} product codes.`);
   }
 
   if (sceneNumber === 1 && resolvedCodes.length !== 1) {
