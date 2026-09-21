@@ -6,6 +6,7 @@ const {
   buildZkongSyncPayload,
   resolveZkongTenant,
   buildZkongSyncDiagnostics,
+  listZkongBindings,
   syncLabelToZkong,
   bindZkongLabel,
   bindZkongItemPriceTag,
@@ -324,6 +325,52 @@ test('buildZkongSyncDiagnostics reports configured vs login mismatch', async () 
   assert.equal(diagnostics.effective.merchantId, '1757990632420');
   assert.equal(diagnostics.mismatch.agencyId, true);
   assert.equal(diagnostics.mismatch.merchantId, false);
+});
+
+test('listZkongBindings queries /zk/bind/findBinds and returns bound ESL rows', async () => {
+  const requests = [];
+
+  const bindings = await listZkongBindings({
+    account: 'demo',
+    password: 'secret',
+    baseUrl: 'https://zkong.test',
+    language: 'en'
+  }, {
+    storeId: '1588041156676',
+    page: 1,
+    size: 200,
+    maxPages: 1
+  }, async (url, options) => {
+    requests.push({ url, options });
+    return {
+      ok: true,
+      json: async () => ({
+        success: true,
+        code: 13001,
+        data: {
+          list: [
+            {
+              priceTagCode: 'A0A3B8204C96',
+              itemBindInfos: [{ itemBarCode: '123456789', itemTitle: 'Red Fuji Apple' }]
+            }
+          ],
+          totalPages: 1,
+          page: 1
+        }
+      })
+    };
+  }, async () => ({
+    success: true,
+    data: {
+      token: 'abc'
+    }
+  }));
+
+  assert.equal(requests.length, 1);
+  assert.ok(requests[0].url.includes('/zk/bind/findBinds/1/200'));
+  assert.equal(JSON.parse(requests[0].options.body).storeId, 1588041156676);
+  assert.equal(bindings.length, 1);
+  assert.equal(bindings[0].priceTagCode, 'A0A3B8204C96');
 });
 
 test('bindZkongLabel maps local label values to bindItemPriceTag endpoint', async () => {

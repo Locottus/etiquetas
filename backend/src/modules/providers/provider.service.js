@@ -996,6 +996,96 @@ async function listZkongItems(credentials = {}, query = {}, fetcher = null, auth
   return items;
 }
 
+async function listZkongBindings(credentials = {}, query = {}, fetcher = null, authFn = null) {
+  let provider = authFn ? await authFn(credentials) : await authenticateZkongProvider(credentials);
+  let token = provider?.data?.token || provider?.token || null;
+  let reauthAttempted = false;
+
+  if (!token) {
+    throw new Error('ZKONG token is not available');
+  }
+
+  const storeId = toNumericStringOrNull(query?.storeId || credentials?.storeId || null);
+  if (!storeId) {
+    throw new Error('storeId is required to query ZKONG bindings');
+  }
+
+  const baseUrl = getZkongBaseUrl(credentials);
+  const language = getZkongLanguage(credentials);
+  const size = Math.max(1, Math.min(500, Number(query?.size) || 200));
+  const maxPages = Math.max(1, Math.min(1000, Number(query?.maxPages) || 100));
+  let currentPage = Math.max(1, Number(query?.page) || 1);
+  let completed = false;
+  const bindings = [];
+
+  while (!completed) {
+    const requestUrl = new URL(`${baseUrl}/zk/bind/findBinds/${currentPage}/${size}`);
+
+    if (query?.useExternalStoreId !== undefined && query?.useExternalStoreId !== null) {
+      requestUrl.searchParams.set('useExternalStoreId', String(query.useExternalStoreId));
+    }
+
+    if (query?.externalStoreId) {
+      requestUrl.searchParams.set('externalStoreId', String(query.externalStoreId));
+    }
+
+    const requestBody = {
+      storeId: Number(storeId),
+      ...(asStringOrNull(query?.model) ? { model: asStringOrNull(query.model) } : {}),
+      ...(asStringOrNull(query?.state) ? { state: asStringOrNull(query.state) } : {}),
+      ...(asStringOrNull(query?.deviceType) ? { deviceType: asStringOrNull(query.deviceType) } : {}),
+      ...(asStringOrNull(query?.batteryLevel) ? { batteryLevel: asStringOrNull(query.batteryLevel) } : {}),
+      ...(asStringOrNull(query?.turnOver) ? { turnOver: asStringOrNull(query.turnOver) } : {}),
+      ...(asStringOrNull(query?.priceTagCode) ? { priceTagCode: asStringOrNull(query.priceTagCode) } : {}),
+      ...(asStringOrNull(query?.itemBarCode) ? { itemBarCode: asStringOrNull(query.itemBarCode) } : {}),
+      ...(asStringOrNull(query?.itemTitle) ? { itemTitle: asStringOrNull(query.itemTitle) } : {}),
+      ...(asStringOrNull(query?.shelfNo) ? { shelfNo: asStringOrNull(query.shelfNo) } : {})
+    };
+
+    let payload;
+    try {
+      payload = await executeZkongRequest(requestUrl.toString(), token, language, requestBody, fetcher, 'POST');
+      validateZkongSuccess(payload, 'ZKONG bindings list');
+    } catch (error) {
+      if (reauthAttempted || !isZkongAuthenticationError(error)) {
+        throw error;
+      }
+
+      clearZkongAuthenticationCache(credentials);
+      provider = authFn ? await authFn(credentials) : await authenticateZkongProvider(credentials);
+      token = provider?.data?.token || provider?.token || null;
+      if (!token) {
+        throw new Error('ZKONG token is not available after reauthentication');
+      }
+
+      reauthAttempted = true;
+      payload = await executeZkongRequest(requestUrl.toString(), token, language, requestBody, fetcher, 'POST');
+      validateZkongSuccess(payload, 'ZKONG bindings list');
+    }
+
+    const data = payload?.data && typeof payload.data === 'object' ? payload.data : {};
+    const list = Array.isArray(data?.list)
+      ? data.list
+      : Array.isArray(data)
+        ? data
+        : [];
+    bindings.push(...list);
+
+    const totalPages = Number(data?.totalPage ?? data?.pageCount ?? data?.pages ?? 0);
+    const resolvedPage = Number(data?.page ?? data?.pageNum ?? currentPage);
+
+    if (Number.isFinite(totalPages) && totalPages > 0) {
+      completed = resolvedPage >= totalPages || currentPage >= maxPages;
+    } else {
+      completed = list.length < size || currentPage >= maxPages;
+    }
+
+    currentPage += 1;
+  }
+
+  return bindings;
+}
+
 async function listZkongTemplateCategories(credentials = {}, fetcher = null, authFn = null) {
   const provider = authFn ? await authFn(credentials) : await authenticateZkongProvider(credentials);
   const token = provider?.data?.token || provider?.token || null;
@@ -1780,6 +1870,7 @@ module.exports = {
   listZkongStores,
   listZkongAccessPoints,
   listZkongItems,
+  listZkongBindings,
   listZkongTemplateCategories,
   listZkongTemplateAttributes,
   listZkongTemplates,

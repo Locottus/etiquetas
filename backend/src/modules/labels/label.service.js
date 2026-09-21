@@ -11,7 +11,7 @@ const {
 const { upsertArticuloFromLabel } = require('../articulos/articulo.service');
 const { getEmpresa } = require('../empresas/empresa.service');
 const { getTienda, listTiendas } = require('../tiendas/tienda.service');
-const { listZkongItems } = require('../providers/provider.service');
+const { listZkongBindings } = require('../providers/provider.service');
 
 function normalizeLabelInput(data = {}) {
   const productCode = data.productCode ?? null;
@@ -228,7 +228,8 @@ async function getLabel(id) {
   return row ? mapLabelRow(row) : null;
 }
 
-async function createLabel(data) {
+async function createLabel(data, options = {}) {
+  const syncArticulo = options.syncArticulo !== false;
   const normalized = normalizeLabelInput(data);
 
   const { empresa, tienda } = await ensureStoreAndLocalStoreRelation(normalized.empresaId, normalized.tiendaId);
@@ -240,7 +241,7 @@ async function createLabel(data) {
       : null;
   }
 
-  if (normalized.productCode) {
+  if (syncArticulo && normalized.productCode) {
     const articulo = await upsertArticuloFromLabel({
       empresaId: normalized.empresaId,
       productCode: normalized.productCode,
@@ -267,7 +268,8 @@ async function createLabel(data) {
   return mapLabelRow(row);
 }
 
-async function updateLabel(id, data) {
+async function updateLabel(id, data, options = {}) {
+  const syncArticulo = options.syncArticulo !== false;
   const normalized = normalizeLabelPatchInput(data);
 
   const current = await getLabel(id);
@@ -308,7 +310,7 @@ async function updateLabel(id, data) {
     )
   );
 
-  if (shouldUpsertArticulo) {
+  if (syncArticulo && shouldUpsertArticulo) {
     const articulo = await upsertArticuloFromLabel({
       empresaId: effectiveEmpresaId,
       productCode: effectiveProductCode,
@@ -358,15 +360,18 @@ function toNumericText(value) {
   return /^\d+$/.test(text) ? text : null;
 }
 
-function buildZkongItemLabelPayload(item = {}, context = {}) {
-  const productCode = asTextOrNull(item.productCode || item.barCode || item.productSku);
-  const productSku = asTextOrNull(item.productSku || item.barCode || productCode);
-  const barCode = asTextOrNull(item.barCode || item.productSku || productCode);
-  const itemTitle = asTextOrNull(item.itemTitle || productCode);
-  const promotionText = asTextOrNull(item.promotionText || null);
-  const originalPrice = asTextOrNull(item.originalPrice ?? item.price ?? null);
-  const price = asTextOrNull(item.price ?? item.originalPrice ?? null);
-  const unitName = Number.isFinite(Number(item?.unitName)) ? Number(item.unitName) : null;
+function buildZkongBindingLabelPayload(binding = {}, context = {}) {
+  const firstBoundItem = Array.isArray(binding.itemBindInfos) ? binding.itemBindInfos[0] : null;
+  const priceTagBarCode = asTextOrNull(binding.priceTagCode || binding.tagBarCode || binding.priceTagBarCode || null);
+  const itemBarCode = asTextOrNull(firstBoundItem?.itemBarCode || binding.itemBarCode || null);
+  const productCode = itemBarCode || asTextOrNull(binding.productCode || null) || (priceTagBarCode ? `UNBOUND-${priceTagBarCode}` : null);
+  const productSku = itemBarCode || productCode;
+  const barCode = itemBarCode || productCode;
+  const itemTitle = asTextOrNull(firstBoundItem?.itemTitle || binding.itemTitle || productCode);
+  const promotionText = asTextOrNull(binding.shelfNo || null);
+  const originalPrice = asTextOrNull(firstBoundItem?.itemPrice ?? binding.itemPrice ?? null);
+  const price = asTextOrNull(firstBoundItem?.itemPrice ?? binding.itemPrice ?? null);
+  const unitName = null;
 
   if (!productCode) {
     return null;
@@ -383,14 +388,14 @@ function buildZkongItemLabelPayload(item = {}, context = {}) {
     originalPrice,
     price,
     unitName,
-    attrCategory: asTextOrNull(item.attrCategory || null),
-    attrName: asTextOrNull(item.attrName || null),
-    custFeature1: asTextOrNull(item.custFeature1 || context.empresaNombre || null),
-    custFeature2: asTextOrNull(item.custFeature2 || context.tiendaNombre || null),
+    attrCategory: asTextOrNull(binding.attrCategory || null),
+    attrName: asTextOrNull(binding.attrName || null),
+    custFeature1: asTextOrNull(binding.custFeature1 || context.empresaNombre || null),
+    custFeature2: asTextOrNull(binding.custFeature2 || context.tiendaNombre || null),
     zkongStoreId: asTextOrNull(context.zkongStoreId || null),
-    priceTagBarCode: asTextOrNull(item.priceTagBarCode || item.priceTagCode || null),
-    zkongTemplateId: item.templateId !== undefined && item.templateId !== null ? Number(item.templateId) : null,
-    zkongTemplateName: asTextOrNull(item.templateName || null),
+    priceTagBarCode,
+    zkongTemplateId: binding.templateId !== undefined && binding.templateId !== null ? Number(binding.templateId) : null,
+    zkongTemplateName: asTextOrNull(binding.templateName || null),
     syncStatus: 'sincronizado'
   };
 }
@@ -517,15 +522,15 @@ async function listLabelsFromZkong(options = {}) {
   const merged = new Map();
 
   for (const store of stores) {
-    const remoteItems = await listZkongItems(credentials, {
+    const remoteBindings = await listZkongBindings(credentials, {
       storeId: String(store.zkongStoreId),
       page: 1,
       size: options?.size,
       maxPages: options?.maxPages
     }, null, options?.authFn || null);
 
-    for (const item of remoteItems) {
-      const payload = buildZkongItemLabelPayload(item, {
+    for (const binding of remoteBindings) {
+      const payload = buildZkongBindingLabelPayload(binding, {
         empresaId,
         tiendaId: store.id,
         zkongStoreId: store.zkongStoreId,
@@ -542,7 +547,7 @@ async function listLabelsFromZkong(options = {}) {
       const now = new Date().toISOString();
 
       merged.set(key, {
-        id: local?.id || `zkong:${store.id}:${payload.productCode}`,
+        id: local?.id || `zkong:${store.id}:${payload.priceTagBarCode || payload.productCode}`,
         empresaId,
         empresaNombre: local?.empresaNombre ?? empresa.nombre ?? null,
         tiendaId: store.id,
@@ -607,15 +612,15 @@ async function syncLabelsFromZkongToLocal(options = {}) {
   let skipped = 0;
 
   for (const store of stores) {
-    const remoteItems = await listZkongItems(credentials, {
+    const remoteBindings = await listZkongBindings(credentials, {
       storeId: String(store.zkongStoreId),
       page: 1,
       size: options?.size,
       maxPages: options?.maxPages
     }, null, options?.authFn || null);
 
-    for (const item of remoteItems) {
-      const payload = buildZkongItemLabelPayload(item, {
+    for (const binding of remoteBindings) {
+      const payload = buildZkongBindingLabelPayload(binding, {
         empresaId,
         tiendaId: store.id,
         zkongStoreId: store.zkongStoreId,
@@ -639,8 +644,8 @@ async function syncLabelsFromZkongToLocal(options = {}) {
       }
 
       const saved = existing
-        ? await updateLabel(existing.id, payload)
-        : await createLabel(payload);
+        ? await updateLabel(existing.id, payload, { syncArticulo: false })
+        : await createLabel(payload, { syncArticulo: false });
 
       if (!saved) {
         skipped += 1;
