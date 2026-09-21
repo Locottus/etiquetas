@@ -96,6 +96,33 @@ namespace DamaProductD
             return result;
         }
 
+        public int ExecuteNonQuery(string query, int timeoutSeconds = 120)
+        {
+            if (string.IsNullOrWhiteSpace(query))
+            {
+                throw new ArgumentException("El query SQL no puede estar vacío.", nameof(query));
+            }
+
+            try
+            {
+                using (var connection = new SqlConnection(_connectionString))
+                using (var command = new SqlCommand(query, connection))
+                {
+                    command.CommandTimeout = timeoutSeconds;
+                    connection.Open();
+                    return command.ExecuteNonQuery();
+                }
+            }
+            catch (SqlException ex)
+            {
+                throw new InvalidOperationException($"Error SQL al ejecutar comando (Código {ex.Number}, Severidad {ex.Class}, Estado {ex.State}): {DescribirErrorSql(ex)}", ex);
+            }
+            catch (Exception ex)
+            {
+                throw new InvalidOperationException($"Error inesperado al ejecutar comando en SQL Server: {ex.Message}", ex);
+            }
+        }
+
         private static string DescribirErrorSql(SqlException ex)
         {
             switch (ex.Number)

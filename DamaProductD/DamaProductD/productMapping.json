@@ -2,6 +2,24 @@
   "apiEndpoint": "/articles/import",
   "batchSize": 100,
   "syncToZkong": true,
+  "sqlQueries": [
+    {
+      "name": "leer_cambios_pendientes",
+      "type": "select",
+      "query": "SELECT ItemCode AS [Código Artículo], ItemName AS [Descripción], CodeBars AS [Código de Barras], PrecioConImp AS [Precio Unitario con Imp], PctDesc3 AS [% Desc x3], PctDesc6 AS [% Desc x6], PrecioX3 AS [Precio Unitario x3 und], TotalX3 AS [Total x3 und], PrecioX6 AS [Precio Unitario x6 und], TotalX6 AS [Total x6 und] FROM dbo.EtiquetasCambios WHERE Enviado = 0 ORDER BY Id",
+      "runAfterSync": false,
+      "timeoutSeconds": 300,
+      "continueOnError": false
+    },
+    {
+      "name": "marcar_cambios_enviados",
+      "type": "update",
+      "query": "UPDATE dbo.EtiquetasCambios SET Enviado = 1 WHERE Enviado = 0",
+      "runAfterSync": true,
+      "timeoutSeconds": 120,
+      "continueOnError": false
+    }
+  ],
   "mappings": {
     "Código Artículo": [
       "productCode",

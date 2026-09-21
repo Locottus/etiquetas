@@ -162,6 +162,15 @@ namespace DamaProductD
                     throw new InvalidOperationException("La cuenta autenticada no tiene un ID de empresa asignado en Fast-Price.");
                 }
 
+                var mappingFileName = !string.IsNullOrWhiteSpace(config.MappingFile) ? config.MappingFile : "productMapping.json";
+                AgregarLog($"Cargando archivo de parametrización de mapeo: '{mappingFileName}'...");
+                var mappingConfig = ProductMappingConfig.LoadFromDefaultPath(mappingFileName);
+                AgregarLog($"Parametrización cargada exitosamente. Endpoint destino: '{mappingConfig.ApiEndpoint}', Tamaño de lote: {mappingConfig.BatchSize}, Sincronizar ZKong: {mappingConfig.SyncToZkong}.");
+                if (mappingConfig.SqlQueries.Count > 0)
+                {
+                    AgregarLog($"Se detectaron {mappingConfig.SqlQueries.Count} query(s) SQL configuradas en productMapping.");
+                }
+
                 // 2. Obtener datos (desde SQL Server o desde archivo Excel de prueba)
                 string excelPathSeleccionado = null;
                 if (config.UseExcelSourceFile && origen == "manual")
@@ -231,27 +240,15 @@ namespace DamaProductD
                             throw;
                         }
 
-                        string query;
                         try
                         {
-                            query = CargarQueryDesdeArchivo(config.QueryFile);
-                            AgregarLog($"Query cargado desde archivo '{config.QueryFile}'. Ejecutando consulta SQL...");
-                        }
-                        catch (Exception exQueryFile)
-                        {
-                            AgregarLog($"[ERROR QUERY FILE] Error al leer archivo de consulta '{config.QueryFile}': {exQueryFile.Message}");
-                            throw;
-                        }
-
-                        try
-                        {
-                            var dt = sqlConn.SelectLibre(query, timeoutSeconds: 300);
-                            AgregarLog($"Query ejecutado correctamente en SQL Server. Filas obtenidas: {dt.Rows.Count:N0}.");
+                            var dt = EjecutarConsultasObtencionDatos(mappingConfig, db);
+                            AgregarLog($"Consultas SQL de obtención de datos ejecutadas correctamente. Filas obtenidas: {dt.Rows.Count:N0}.");
                             return dt;
                         }
                         catch (Exception exQueryExec)
                         {
-                            AgregarLog($"[ERROR SQL EXECUTION] Error al ejecutar el query en base de datos '{db}':");
+                            AgregarLog($"[ERROR SQL EXECUTION] Error al ejecutar consultas SQL en base de datos '{db}':");
                             AgregarLog($"[ERROR SQL DETAILS] {exQueryExec.Message}");
                             throw;
                         }
@@ -271,13 +268,7 @@ namespace DamaProductD
                     AgregarLog("Respaldo exportado a Excel: " + exportFile);
                 }).ConfigureAwait(true);
 
-                // 4. Cargar archivo de parametrización de mapeo
-                var mappingFileName = !string.IsNullOrWhiteSpace(config.MappingFile) ? config.MappingFile : "productMapping.json";
-                AgregarLog($"Cargando archivo de parametrización de mapeo: '{mappingFileName}'...");
-                var mappingConfig = ProductMappingConfig.LoadFromDefaultPath(mappingFileName);
-                AgregarLog($"Parametrización cargada exitosamente. Endpoint destino: '{mappingConfig.ApiEndpoint}', Tamaño de lote: {mappingConfig.BatchSize}, Sincronizar ZKong: {mappingConfig.SyncToZkong}.");
-
-                // 5. Mapear datos devueltos por el query a estructura JSON requerida por el API
+                // 4. Mapear datos devueltos por el query a estructura JSON requerida por el API
                 AgregarLog("Mapeando columnas del dataset a campos de la API de Fast-Price...");
                 var mappingResult = await Task.Run(() =>
                     ProductDataMapper.MapDataTableToApiRows(data, mappingConfig, msg => AgregarLog(msg))
@@ -309,7 +300,7 @@ namespace DamaProductD
                     return;
                 }
 
-                // 6. Envío de artículos en lotes al API Backend con autenticación Bearer
+                // 5. Envío de artículos en lotes al API Backend con autenticación Bearer
                 var batchSummary = await apiClient.ImportArticlesInBatchesAsync(
                     empresaId,
                     mappingResult.ValidRows,
@@ -320,7 +311,27 @@ namespace DamaProductD
                     mappingConfig.ApiEndpoint
                 ).ConfigureAwait(true);
 
-                // 7. Resumen de ejecución
+                if (mappingConfig.SqlQueries.Count > 0)
+                {
+                    var postSyncQueries = mappingConfig.SqlQueries.Where(q => q.RunAfterSync).ToList();
+                    if (postSyncQueries.Count > 0)
+                    {
+                        if (batchSummary.Failed > 0 || batchSummary.TieneErrores)
+                        {
+                            AgregarLog("Se omitieron las consultas SQL post-envío porque hubo errores en el proceso de importación.");
+                        }
+                        else if (sqlConn == null)
+                        {
+                            AgregarLog("Se omitieron las consultas SQL post-envío porque no hay conexión SQL activa (modo Excel).");
+                        }
+                        else
+                        {
+                            EjecutarConsultasSecuenciales(postSyncQueries, config.SqlServerDatabase, "post-envío");
+                        }
+                    }
+                }
+
+                // 6. Resumen de ejecución
                 AgregarLog("================ RESUMEN DE ACTUALIZACIÓN ================");
                 AgregarLog($"Total registros enviados: {batchSummary.TotalRows:N0} en {batchSummary.TotalBatches} lote(s).");
                 AgregarLog($"Procesados: {batchSummary.Processed:N0} | Guardados localmente: {batchSummary.Imported:N0} | Sincronizados ZKong: {batchSummary.Synced:N0} | Fallidos: {batchSummary.Failed:N0} | Omitidos: {batchSummary.Skipped:N0}.");
@@ -450,6 +461,89 @@ namespace DamaProductD
             }
 
             throw new FileNotFoundException($"No se encontró el archivo '{target}'.", target);
+        }
+
+        private DataTable EjecutarConsultasObtencionDatos(ProductMappingConfig mappingConfig, string databaseName)
+        {
+            if (mappingConfig != null && mappingConfig.SqlQueries != null && mappingConfig.SqlQueries.Count > 0)
+            {
+                var preSyncQueries = mappingConfig.SqlQueries.Where(q => !q.RunAfterSync).ToList();
+                if (preSyncQueries.Count > 0)
+                {
+                    var data = EjecutarConsultasSecuenciales(preSyncQueries, databaseName, "obtención de datos");
+                    if (data == null)
+                    {
+                        throw new InvalidOperationException("Las consultas SQL de obtención no devolvieron un SELECT con datos.");
+                    }
+
+                    return data;
+                }
+            }
+
+            var query = CargarQueryDesdeArchivo(config.QueryFile);
+            AgregarLog($"Query cargado desde archivo '{config.QueryFile}'. Ejecutando consulta SQL...");
+            return sqlConn.SelectLibre(query, timeoutSeconds: 300);
+        }
+
+        private DataTable EjecutarConsultasSecuenciales(IEnumerable<ProductMappingConfig.SqlQueryStepConfig> queries, string databaseName, string etapa)
+        {
+            if (queries == null)
+            {
+                return null;
+            }
+
+            DataTable lastSelect = null;
+            var queryList = queries.ToList();
+            for (var i = 0; i < queryList.Count; i++)
+            {
+                var step = queryList[i];
+                if (step == null)
+                {
+                    continue;
+                }
+
+                var label = $"{etapa} #{i + 1} ({step.DisplayName})";
+
+                try
+                {
+                    var sql = ResolverContenidoSql(step);
+                    if (step.IsSelect)
+                    {
+                        lastSelect = sqlConn.SelectLibre(sql, step.TimeoutSeconds);
+                        AgregarLog($"[{label}] SELECT ejecutado. Filas: {lastSelect.Rows.Count:N0}.");
+                    }
+                    else
+                    {
+                        var affected = sqlConn.ExecuteNonQuery(sql, step.TimeoutSeconds);
+                        AgregarLog($"[{label}] Comando '{step.Type}' ejecutado. Filas afectadas: {affected:N0}.");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    AgregarLog($"[ERROR SQL {etapa.ToUpper()}] Falló la consulta '{step.DisplayName}' en base '{databaseName}': {ex.Message}");
+                    if (!step.ContinueOnError)
+                    {
+                        throw;
+                    }
+                }
+            }
+
+            return lastSelect;
+        }
+
+        private string ResolverContenidoSql(ProductMappingConfig.SqlQueryStepConfig step)
+        {
+            if (!string.IsNullOrWhiteSpace(step.Query))
+            {
+                return step.Query;
+            }
+
+            if (!string.IsNullOrWhiteSpace(step.QueryFile))
+            {
+                return File.ReadAllText(ResolverRutaArchivo(step.QueryFile, step.QueryFile));
+            }
+
+            throw new InvalidOperationException($"La consulta '{step.DisplayName}' no define 'query' ni 'queryFile'.");
         }
 
         private void AgregarLog(string mensaje)

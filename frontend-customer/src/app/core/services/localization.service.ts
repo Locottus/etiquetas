@@ -184,7 +184,7 @@ const translations = {
     closeButtonLabel: 'Close',
     welcomeEyebrow: 'Fast-price.com platform',
     welcomeTitle: 'Welcome to fast-price.com (Electronic Shelf Label)',
-    welcomeMessage: 'Centralize pricing, electronic shelf labels and store synchronization on a single operational platform for modern retail.',
+    welcomeMessage: 'At Fast Price, we combine smart hardware and software to simplify your retail operations. Change thousands of prices instantly, reduce operational costs, and enhance your customers\' shopping experience with our digital labeling solutions.',
     welcomeChipRealtime: 'Real time',
     welcomeChipRetailReady: 'Retail-ready',
     welcomeChipCentralized: 'Centralized operation',
@@ -505,7 +505,7 @@ const translations = {
     closeButtonLabel: 'Cerrar',
     welcomeEyebrow: 'Plataforma fast-price.com',
     welcomeTitle: 'Bienvenido a fast-price.com (Electronic Shelf Label)',
-    welcomeMessage: 'Centraliza precios, etiquetas electronicas y sincronizacion de tienda en una sola plataforma operativa para retail moderno.',
+    welcomeMessage: 'En Fast Price combinamos hardware  y software inteligente para simplificar la operativa de tu comercio. Cambia miles de precios al instante, reduce costes operativos y mejora la experiencia de compra de tus clientes con nuestras soluciones de etiquetado digital.',
     welcomeChipRealtime: 'Tiempo real',
     welcomeChipRetailReady: 'Retail-ready',
     welcomeChipCentralized: 'Operacion centralizada',
@@ -826,7 +826,7 @@ const translations = {
     closeButtonLabel: 'Fermer',
     welcomeEyebrow: 'Plateforme fast-price.com',
     welcomeTitle: 'Bienvenue sur fast-price.com (Electronic Shelf Label)',
-    welcomeMessage: 'Centralisez les prix, les etiquettes electroniques et la synchronisation des magasins sur une seule plateforme operationnelle pour le commerce moderne.',
+    welcomeMessage: 'Chez Fast Price, nous combinons des solutions matérielles et logicielles intelligentes pour simplifier vos opérations de vente au détail. Modifiez des milliers de prix instantanément, réduisez vos coûts opérationnels et améliorez l’expérience d’achat de vos clients grâce à nos solutions d’étiquetage numérique',
     welcomeChipRealtime: 'Temps reel',
     welcomeChipRetailReady: 'Pret pour le retail',
     welcomeChipCentralized: 'Operation centralisee',
@@ -1147,7 +1147,7 @@ const translations = {
     closeButtonLabel: 'Fechar',
     welcomeEyebrow: 'Plataforma fast-price.com',
     welcomeTitle: 'Bem-vindo ao fast-price.com (Electronic Shelf Label)',
-    welcomeMessage: 'Centralize precos, etiquetas eletronicas e sincronizacao de loja em uma unica plataforma operacional para o varejo moderno.',
+    welcomeMessage: 'Na Fast Price, combinamos soluções inteligentes de hardware e software para simplificar suas operações de varejo. Altere milhares de preços instantaneamente, reduza seus custos operacionais e melhore a experiência de compra dos seus clientes com nossas soluções de etiquetagem digital.',
     welcomeChipRealtime: 'Tempo real',
     welcomeChipRetailReady: 'Pronto para varejo',
     welcomeChipCentralized: 'Operacao centralizada',
@@ -1309,8 +1309,7 @@ function resolveInitialLanguage(): LanguageCode {
     return storedLanguage;
   }
 
-  const browserLanguage = globalThis.navigator?.language?.slice(0, 2).toLowerCase() ?? '';
-  return isLanguageCode(browserLanguage) ? browserLanguage : 'es';
+  return 'en';
 }
 
 @Injectable({ providedIn: 'root' })
@@ -1335,10 +1334,16 @@ export class LocalizationService {
   ];
 
   constructor() {
-    document.documentElement.lang = this.currentLanguageSignal();
+    const initialLanguage = this.currentLanguageSignal();
+    document.documentElement.lang = initialLanguage;
+    globalThis.localStorage?.setItem(LANGUAGE_STORAGE_KEY, initialLanguage);
   }
 
-  setLanguage(language: LanguageCode): void {
+  setLanguage(language: LanguageCode | string): void {
+    if (!isLanguageCode(language)) {
+      return;
+    }
+
     if (this.currentLanguageSignal() === language) {
       return;
     }

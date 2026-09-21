@@ -19,6 +19,15 @@ import { LocalizationService } from '../core/services/localization.service';
         </div>
       </article>
 
+      <section class="shelf-gallery" aria-label="Galeria de etiquetas electronicas en estantes">
+        <figure class="shelf-photo">
+          <img src="/shelf1.jpeg" alt="Estante con etiquetas electronicas de precio" loading="lazy" />
+        </figure>
+        <figure class="shelf-photo">
+          <img src="/shelf2.jpeg" alt="Vista de anaquel con etiquetas ESL instaladas" loading="lazy" />
+        </figure>
+      </section>
+
       <footer class="contact-card" aria-label="Contacto">
         <h2>{{ locale.t('welcomeContactTitle') }}</h2>
 
@@ -34,7 +43,7 @@ import { LocalizationService } from '../core/services/localization.service';
           </span>
         </a>
 
-        <a class="contact-row" href="mailto:juanpablo@aldananegocios.com" aria-label="Enviar correo electronico">
+        <a class="contact-row" href="mailto:juanpablo@fast-price.com" aria-label="Enviar correo electronico">
           <span class="contact-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" focusable="false">
               <path d="M3 5h18a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm0 2v.51l9 5.4 9-5.4V7l-9 5.4L3 7Zm18 10V9.84l-8.48 5.09a1 1 0 0 1-1.04 0L3 9.84V17h18Z"/>
@@ -42,7 +51,7 @@ import { LocalizationService } from '../core/services/localization.service';
           </span>
           <span>
             <small>Email</small>
-            <strong>juanpablo@aldananegocios.com</strong>
+            <strong>juanpablo@fast-price.com</strong>
           </span>
         </a>
       </footer>
@@ -72,6 +81,96 @@ import { LocalizationService } from '../core/services/localization.service';
       border-radius: 18px;
       background: linear-gradient(160deg, var(--surface-bg), #f4fafc);
       box-shadow: 0 14px 28px rgba(8, 22, 39, 0.09);
+      transition: transform 220ms ease, box-shadow 260ms ease, border-color 220ms ease;
+    }
+
+    .hero-copy {
+      animation: fadeSlideIn 520ms ease both;
+    }
+
+    .hero-copy:hover {
+      transform: translateY(-2px);
+      border-color: #b7d5e2;
+      box-shadow: 0 18px 34px rgba(8, 22, 39, 0.14);
+    }
+
+    .shelf-gallery {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.8rem;
+      animation: fadeSlideIn 620ms ease both;
+    }
+
+    .shelf-photo {
+      --image-zoom: 1;
+      margin: 0;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 1px solid var(--surface-border);
+      background: #eef5f8;
+      box-shadow: 0 10px 24px rgba(8, 22, 39, 0.12);
+      position: relative;
+      isolation: isolate;
+      transform: translateY(0);
+      transition: transform 240ms ease, box-shadow 280ms ease, border-color 220ms ease;
+      animation: fadeSlideIn 600ms ease both;
+    }
+
+    .shelf-photo:nth-child(1) {
+      animation-delay: 90ms;
+    }
+
+    .shelf-photo:nth-child(2) {
+      animation-delay: 170ms;
+    }
+
+    .shelf-photo::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(120deg, rgba(255, 255, 255, 0) 25%, rgba(255, 255, 255, 0.35) 44%, rgba(255, 255, 255, 0) 58%);
+      transform: translateX(-140%);
+      transition: transform 560ms ease;
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    .shelf-photo::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(8, 22, 39, 0) 48%, rgba(8, 22, 39, 0.18) 100%);
+      opacity: 0;
+      transition: opacity 280ms ease;
+      z-index: 1;
+      pointer-events: none;
+    }
+
+    .shelf-photo:hover,
+    .shelf-photo:focus-within {
+      transform: translateY(-3px);
+      border-color: #9fc7d7;
+      box-shadow: 0 16px 30px rgba(8, 22, 39, 0.2);
+      --image-zoom: 1.06;
+    }
+
+    .shelf-photo:hover::before,
+    .shelf-photo:focus-within::before {
+      transform: translateX(140%);
+    }
+
+    .shelf-photo:hover::after,
+    .shelf-photo:focus-within::after {
+      opacity: 1;
+    }
+
+    .shelf-photo img {
+      display: block;
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      object-fit: cover;
+      transform: scale(var(--image-zoom));
+      transition: transform 340ms ease;
     }
 
     .hero-copy {
@@ -164,7 +263,13 @@ import { LocalizationService } from '../core/services/localization.service';
       padding: clamp(0.95rem, 1.5vw, 1.2rem);
       display: grid;
       gap: 0.6rem;
-      animation: fadeUp 380ms ease both;
+      animation: fadeSlideIn 760ms ease both;
+    }
+
+    .contact-card:hover {
+      transform: translateY(-1px);
+      border-color: #b6d6e4;
+      box-shadow: 0 16px 28px rgba(15, 34, 56, 0.12);
     }
 
     .contact-card h2 {
@@ -191,6 +296,12 @@ import { LocalizationService } from '../core/services/localization.service';
       transform: translateY(-1px);
       border-color: #9ecfdd;
       box-shadow: 0 8px 16px rgba(15, 34, 56, 0.1);
+    }
+
+    .contact-row:focus-visible {
+      outline: 2px solid #0fb3c8;
+      outline-offset: 2px;
+      border-color: #0fb3c8;
     }
 
     .contact-icon {
@@ -227,14 +338,40 @@ import { LocalizationService } from '../core/services/localization.service';
       line-height: 1.35;
     }
 
-    @keyframes fadeUp {
+    @keyframes fadeSlideIn {
       from {
         opacity: 0;
-        transform: translateY(10px);
+        transform: translateY(12px);
       }
       to {
         opacity: 1;
         transform: translateY(0);
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .hero-copy,
+      .shelf-gallery,
+      .shelf-photo,
+      .contact-card {
+        animation: none;
+      }
+
+      .hero-copy,
+      .contact-card,
+      .shelf-photo,
+      .contact-row,
+      .shelf-photo img,
+      .shelf-photo::before,
+      .shelf-photo::after {
+        transition: none;
+      }
+
+      .hero-copy:hover,
+      .contact-card:hover,
+      .shelf-photo:hover,
+      .contact-row:hover {
+        transform: none;
       }
     }
 
@@ -248,6 +385,10 @@ import { LocalizationService } from '../core/services/localization.service';
       .hero-copy,
       .contact-card {
         padding: 0.9rem;
+      }
+
+      .shelf-gallery {
+        grid-template-columns: 1fr;
       }
 
       .value-chips span {

@@ -1842,8 +1842,7 @@ function resolveInitialLanguage(): LanguageCode {
     return storedLanguage;
   }
 
-  const browserLanguage = globalThis.navigator?.language?.slice(0, 2).toLowerCase() ?? '';
-  return isLanguageCode(browserLanguage) ? browserLanguage : 'es';
+  return 'en';
 }
 
 @Injectable({ providedIn: 'root' })
@@ -1859,10 +1858,16 @@ export class LocalizationService {
   ];
 
   constructor() {
-    document.documentElement.lang = this.currentLanguageSignal();
+    const initialLanguage = this.currentLanguageSignal();
+    document.documentElement.lang = initialLanguage;
+    globalThis.localStorage?.setItem(LANGUAGE_STORAGE_KEY, initialLanguage);
   }
 
-  setLanguage(language: LanguageCode): void {
+  setLanguage(language: LanguageCode | string): void {
+    if (!isLanguageCode(language)) {
+      return;
+    }
+
     if (this.currentLanguageSignal() === language) {
       return;
     }

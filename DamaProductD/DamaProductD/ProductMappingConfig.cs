@@ -7,11 +7,39 @@ namespace DamaProductD
 {
     public class ProductMappingConfig
     {
+        public class SqlQueryStepConfig
+        {
+            public string Name { get; set; }
+            public string Type { get; set; } = "select";
+            public string Query { get; set; }
+            public string QueryFile { get; set; }
+            public bool RunAfterSync { get; set; }
+            public bool ContinueOnError { get; set; }
+            public int TimeoutSeconds { get; set; } = 300;
+
+            public bool IsSelect
+            {
+                get
+                {
+                    return string.Equals(Type, "select", StringComparison.OrdinalIgnoreCase);
+                }
+            }
+
+            public string DisplayName
+            {
+                get
+                {
+                    return string.IsNullOrWhiteSpace(Name) ? "query" : Name.Trim();
+                }
+            }
+        }
+
         public string ConfigFilePath { get; set; }
         public string ApiEndpoint { get; set; } = "/articles/import";
         public int BatchSize { get; set; } = 25;
         public bool SyncToZkong { get; set; } = true;
         public Dictionary<string, List<string>> Mappings { get; set; } = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        public List<SqlQueryStepConfig> SqlQueries { get; set; } = new List<SqlQueryStepConfig>();
 
         public static ProductMappingConfig GetDefaultConfig()
         {
@@ -128,6 +156,33 @@ namespace DamaProductD
                         }
                     }
                 }
+
+                if (raw.ContainsKey("sqlQueries") && raw["sqlQueries"] is System.Collections.ArrayList sqlQueriesRaw)
+                {
+                    foreach (var stepRaw in sqlQueriesRaw)
+                    {
+                        if (!(stepRaw is Dictionary<string, object> stepDict))
+                        {
+                            continue;
+                        }
+
+                        var step = new SqlQueryStepConfig
+                        {
+                            Name = ReadString(stepDict, "name"),
+                            Type = ReadString(stepDict, "type") ?? "select",
+                            Query = ReadString(stepDict, "query"),
+                            QueryFile = ReadString(stepDict, "queryFile"),
+                            RunAfterSync = ReadBool(stepDict, "runAfterSync", false),
+                            ContinueOnError = ReadBool(stepDict, "continueOnError", false),
+                            TimeoutSeconds = ReadInt(stepDict, "timeoutSeconds", 300)
+                        };
+
+                        if (!string.IsNullOrWhiteSpace(step.Query) || !string.IsNullOrWhiteSpace(step.QueryFile))
+                        {
+                            config.SqlQueries.Add(step);
+                        }
+                    }
+                }
             }
 
             if (config.Mappings.Count == 0)
@@ -136,6 +191,41 @@ namespace DamaProductD
             }
 
             return config;
+        }
+
+        private static string ReadString(Dictionary<string, object> values, string key)
+        {
+            if (values == null || !values.ContainsKey(key) || values[key] == null)
+            {
+                return null;
+            }
+
+            var value = values[key].ToString();
+            return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        }
+
+        private static bool ReadBool(Dictionary<string, object> values, string key, bool defaultValue)
+        {
+            var text = ReadString(values, key);
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return defaultValue;
+            }
+
+            bool parsed;
+            return bool.TryParse(text, out parsed) ? parsed : defaultValue;
+        }
+
+        private static int ReadInt(Dictionary<string, object> values, string key, int defaultValue)
+        {
+            var text = ReadString(values, key);
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return defaultValue;
+            }
+
+            int parsed;
+            return int.TryParse(text, out parsed) && parsed > 0 ? parsed : defaultValue;
         }
 
         public static ProductMappingConfig LoadFromDefaultPath(string fileName = "productMapping.json")
