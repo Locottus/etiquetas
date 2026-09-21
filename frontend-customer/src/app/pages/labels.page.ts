@@ -4,7 +4,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 
 import { LocalizationService } from '../core/services/localization.service';
 import { AuthService } from '../core/services/auth.service';
-import { LabelsService, type ImportJob, type ImportPreviewRow, type LabelRecord } from '../core/services/labels.service';
+import { LabelsService, type ImportJob, type ImportPreviewRow, type LabelRecord, type LocalSyncFromZkongResult } from '../core/services/labels.service';
 import { StoreService, type StoreRecord } from '../core/services/store.service';
 import { FieldVisibilityService, type FieldVisibilityComponent } from '../core/services/field-visibility.service';
 
@@ -801,23 +801,23 @@ export class LabelsPageComponent implements OnInit {
 
     this.syncingLocalFromZkong.set(true);
     this.statusMessage.set(this.locale.t('labelsSyncingFromZkongToLocal'));
+    let syncSummaryMessage = '';
     try {
       const result = await this.labelsService.syncLocalFromZkong(empresaId, this.selectedStoreId() || null);
-      this.statusMessage.set(
-        this.locale.t('labelsLocalSyncSummary', {
-          remoteProcessed: result.remoteProcessed ?? (result.created + result.updated + (result.unchanged ?? 0) + result.skipped),
-          created: result.created,
-          updated: result.updated,
-          unchanged: result.unchanged ?? 0,
-          deactivated: result.deactivated ?? 0,
-          skipped: result.skipped
-        })
-      );
-      await this.loadLabels(empresaId);
+      syncSummaryMessage = this.buildLocalSyncSummaryMessage(result);
+      this.statusMessage.set(syncSummaryMessage);
     } catch (error) {
       this.statusMessage.set(this.describeImportError(error) || this.locale.t('labelsLocalSyncFailed'));
+      return;
     } finally {
       this.syncingLocalFromZkong.set(false);
+    }
+
+    try {
+      await this.loadLabels(empresaId);
+    } catch (error) {
+      const refreshError = this.describeImportError(error, 'No se pudo recargar la lista local despues de sincronizar.');
+      this.statusMessage.set(syncSummaryMessage ? `${syncSummaryMessage} ${refreshError}` : refreshError);
     }
   }
 
@@ -1109,6 +1109,24 @@ export class LabelsPageComponent implements OnInit {
       return null;
     }
     return value;
+  }
+
+  private buildLocalSyncSummaryMessage(result: LocalSyncFromZkongResult): string {
+    const created = Number(result.created || 0);
+    const updated = Number(result.updated || 0);
+    const unchanged = Number(result.unchanged || 0);
+    const skipped = Number(result.skipped || 0);
+    const deactivated = Number(result.deactivated || 0);
+    const remoteProcessed = Number(result.remoteProcessed || (created + updated + unchanged + skipped));
+
+    return this.locale.t('labelsLocalSyncSummary', {
+      remoteProcessed,
+      created,
+      updated,
+      unchanged,
+      deactivated,
+      skipped
+    });
   }
 
   private getSelectedBindingLabel(): LabelRecord | null {

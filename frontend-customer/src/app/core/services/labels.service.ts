@@ -180,6 +180,7 @@ export class LabelsService {
 
     const response = await firstValueFrom(
       this.http.get<{ success: boolean; data: LabelRecord[] }>(`${API_BASE_URL}/labels`, { params })
+        .pipe(timeout(LabelsService.PROVIDER_TIMEOUT_MS))
     );
 
     return response.data ?? [];
@@ -192,6 +193,10 @@ export class LabelsService {
         tiendaId: tiendaId || null
       }).pipe(timeout(LabelsService.PROVIDER_TIMEOUT_MS))
     );
+
+    if (!response?.success || !response.data) {
+      throw new Error(this.extractMessage(response) || 'No se pudo sincronizar la base local de etiquetas.');
+    }
 
     return response.data;
   }
