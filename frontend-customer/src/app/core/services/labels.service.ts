@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { firstValueFrom, timeout } from 'rxjs';
+import { firstValueFrom } from 'rxjs';
 
 import { API_BASE_URL } from '../config/api.config';
 import { AuthService } from './auth.service';
@@ -152,9 +152,6 @@ export type ImportJob = {
 
 @Injectable({ providedIn: 'root' })
 export class LabelsService {
-  private static readonly PROVIDER_TIMEOUT_MS = 85000;
-  private static readonly IMPORT_TIMEOUT_MS = 10 * 60 * 1000;
-
   private readonly http = inject(HttpClient);
   private readonly authService = inject(AuthService);
   private readonly zkong = inject(ZkongCredentialsService);
@@ -180,7 +177,6 @@ export class LabelsService {
 
     const response = await firstValueFrom(
       this.http.get<{ success: boolean; data: LabelRecord[] }>(`${API_BASE_URL}/labels`, { params })
-        .pipe(timeout(LabelsService.PROVIDER_TIMEOUT_MS))
     );
 
     return response.data ?? [];
@@ -191,7 +187,7 @@ export class LabelsService {
       this.http.post<{ success: boolean; data: LocalSyncFromZkongResult }>(`${API_BASE_URL}/labels/zkong/sync-local`, {
         empresaId,
         tiendaId: tiendaId || null
-      }).pipe(timeout(LabelsService.PROVIDER_TIMEOUT_MS))
+      })
     );
 
     if (!response?.success || !response.data) {
@@ -252,9 +248,8 @@ export class LabelsService {
     const response = await firstValueFrom(
       this.http.post<{ success: boolean; data: ImportFilePreview }>(
         `${API_BASE_URL}/labels/import-file`,
-        this.buildImportFormData(file, empresaId, { dryRun: true }),
-        { timeout: LabelsService.PROVIDER_TIMEOUT_MS }
-      ).pipe(timeout(LabelsService.PROVIDER_TIMEOUT_MS))
+        this.buildImportFormData(file, empresaId, { dryRun: true })
+      )
     );
 
     return response.data;
@@ -265,9 +260,8 @@ export class LabelsService {
     const response = await firstValueFrom(
       this.http.post<{ success: boolean; data: Omit<ImportFileResult, 'sync'>; sync: ImportFileSyncSummary }>(
         `${API_BASE_URL}/labels/import-file`,
-        this.buildImportFormData(file, empresaId, { dryRun: false, syncToZkong }),
-        { timeout: LabelsService.IMPORT_TIMEOUT_MS }
-      ).pipe(timeout(LabelsService.IMPORT_TIMEOUT_MS))
+        this.buildImportFormData(file, empresaId, { dryRun: false, syncToZkong })
+      )
     );
 
     return { ...response.data, sync: response.sync };
@@ -278,9 +272,8 @@ export class LabelsService {
     const response = await firstValueFrom(
       this.http.post<{ success: boolean; data: ImportJob }>(
         `${API_BASE_URL}/labels/import-file`,
-        this.buildImportFormData(file, empresaId, { dryRun: false, syncToZkong, async: true }),
-        { timeout: LabelsService.PROVIDER_TIMEOUT_MS }
-      ).pipe(timeout(LabelsService.PROVIDER_TIMEOUT_MS))
+        this.buildImportFormData(file, empresaId, { dryRun: false, syncToZkong, async: true })
+      )
     );
 
     return response.data;
@@ -325,9 +318,8 @@ export class LabelsService {
           message?: string;
         }>(
           `${API_BASE_URL}/providers/zkong/sync-label`,
-          this.zkong.withCredentials({ label }),
-          { timeout: LabelsService.PROVIDER_TIMEOUT_MS }
-        ).pipe(timeout(LabelsService.PROVIDER_TIMEOUT_MS))
+          this.zkong.withCredentials({ label })
+        )
       );
 
       if (!response.success) {
@@ -354,9 +346,8 @@ export class LabelsService {
           message?: string;
         }>(
           `${API_BASE_URL}/providers/zkong/bind-label`,
-          this.zkong.withCredentials(payload),
-          { timeout: LabelsService.PROVIDER_TIMEOUT_MS }
-        ).pipe(timeout(LabelsService.PROVIDER_TIMEOUT_MS))
+          this.zkong.withCredentials(payload)
+        )
       );
 
       if (!response.success) {
@@ -379,9 +370,8 @@ export class LabelsService {
           message?: string;
         }>(
           `${API_BASE_URL}/providers/zkong/unbind-label`,
-          this.zkong.withCredentials(payload),
-          { timeout: LabelsService.PROVIDER_TIMEOUT_MS }
-        ).pipe(timeout(LabelsService.PROVIDER_TIMEOUT_MS))
+          this.zkong.withCredentials(payload)
+        )
       );
 
       if (!response.success) {

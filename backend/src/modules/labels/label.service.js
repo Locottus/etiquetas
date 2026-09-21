@@ -412,6 +412,14 @@ async function resolveZkongEnabledStores(empresaId, tiendaId = null) {
 }
 
 function resolveLocalLabel(localLabels = [], payload = {}, store = {}) {
+  const priceTagBarCode = normalizeComparableText(payload.priceTagBarCode);
+  if (priceTagBarCode) {
+    return localLabels.find((label) =>
+      normalizeComparableText(label.priceTagBarCode) === priceTagBarCode
+      && (label.tiendaId === store.id || String(label.zkongStoreId || '') === String(store.zkongStoreId || ''))
+    ) || localLabels.find((label) => normalizeComparableText(label.priceTagBarCode) === priceTagBarCode) || null;
+  }
+
   const productCode = payload.productCode;
   if (!productCode) {
     return null;
@@ -432,10 +440,11 @@ function normalizeComparableText(value) {
   return text.length > 0 ? text : null;
 }
 
-function buildScopeKey(productCode, tiendaId, zkongStoreId) {
+function buildScopeKey(productCode, tiendaId, zkongStoreId, priceTagBarCode = null) {
+  const safeTagCode = normalizeComparableText(priceTagBarCode) || '__NO_TAG__';
   const safeProductCode = normalizeComparableText(productCode) || '__NO_CODE__';
   const safeStoreId = normalizeComparableText(tiendaId) || normalizeComparableText(zkongStoreId) || '__NO_STORE__';
-  return `${safeStoreId}:${safeProductCode}`;
+  return `${safeStoreId}:${safeTagCode}:${safeProductCode}`;
 }
 
 function hasLabelDifferences(existing = {}, payload = {}, store = {}) {
@@ -529,7 +538,7 @@ async function listLabelsFromZkong(options = {}) {
       }
 
       const local = resolveLocalLabel(localLabels, payload, store);
-      const key = `${store.id}:${payload.productCode}`;
+      const key = buildScopeKey(payload.productCode, store.id, store.zkongStoreId, payload.priceTagBarCode);
       const now = new Date().toISOString();
 
       merged.set(key, {
@@ -619,7 +628,7 @@ async function syncLabelsFromZkongToLocal(options = {}) {
         continue;
       }
 
-      remoteKeys.add(buildScopeKey(payload.productCode, store.id, store.zkongStoreId));
+      remoteKeys.add(buildScopeKey(payload.productCode, store.id, store.zkongStoreId, payload.priceTagBarCode));
 
       const existing = resolveLocalLabel(localLabels, payload, store);
 
@@ -658,7 +667,7 @@ async function syncLabelsFromZkongToLocal(options = {}) {
   });
 
   for (const local of scopedLocals) {
-    const localKey = buildScopeKey(local.productCode, local.tiendaId, local.zkongStoreId);
+    const localKey = buildScopeKey(local.productCode, local.tiendaId, local.zkongStoreId, local.priceTagBarCode);
     if (remoteKeys.has(localKey)) {
       continue;
     }

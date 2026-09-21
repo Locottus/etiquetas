@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { firstValueFrom, timeout } from 'rxjs';
+import { firstValueFrom } from 'rxjs';
 
 import { AuthService } from './auth.service';
 import { API_BASE_URL } from '../config/api.config';
@@ -219,7 +219,6 @@ export type ImportJob = {
 
 @Injectable({ providedIn: 'root' })
 export class LabelsService {
-  private static readonly PROVIDER_TIMEOUT_MS = 85000;
   private readonly http = inject(HttpClient);
   private readonly authService = inject(AuthService);
 
@@ -253,7 +252,7 @@ export class LabelsService {
       this.http.get<{ success: boolean; data: LabelRecord[] }>(`${API_BASE_URL}/labels/zkong/live`, {
         headers: { Authorization: `Bearer ${token}` },
         params
-      }).pipe(timeout(LabelsService.PROVIDER_TIMEOUT_MS))
+      })
     );
 
     return response.data ?? [];
@@ -271,7 +270,7 @@ export class LabelsService {
         tiendaId: tiendaId || null
       }, {
         headers: { Authorization: `Bearer ${token}` }
-      }).pipe(timeout(LabelsService.PROVIDER_TIMEOUT_MS))
+      })
     );
 
     return response.data;
@@ -435,7 +434,7 @@ export class LabelsService {
           }
         }, {
           headers: { Authorization: `Bearer ${token}` }
-        }).pipe(timeout(LabelsService.PROVIDER_TIMEOUT_MS))
+        })
       );
 
       return response.data ?? [];
@@ -469,7 +468,7 @@ export class LabelsService {
           }
         }, {
           headers: { Authorization: `Bearer ${token}` }
-        }).pipe(timeout(LabelsService.PROVIDER_TIMEOUT_MS))
+        })
       );
 
       return response.data ?? null;
@@ -502,7 +501,7 @@ export class LabelsService {
         }
       }, {
         headers: { Authorization: `Bearer ${token}` }
-      }).pipe(timeout(LabelsService.PROVIDER_TIMEOUT_MS))
+      })
     );
 
     return response.data;
@@ -517,7 +516,7 @@ export class LabelsService {
     const response = await firstValueFrom(
       this.http.get<{ success: boolean; data: BulkSyncStatusResult }>(`${API_BASE_URL}/providers/zkong/sync-labels-batch/${jobId}`, {
         headers: { Authorization: `Bearer ${token}` }
-      }).pipe(timeout(LabelsService.PROVIDER_TIMEOUT_MS))
+      })
     );
 
     return response.data;
@@ -545,7 +544,7 @@ export class LabelsService {
           }
         }, {
           headers: token ? { Authorization: `Bearer ${token}` } : undefined
-        }).pipe(timeout(LabelsService.PROVIDER_TIMEOUT_MS))
+        })
       );
 
       if (!response.success) {
@@ -594,7 +593,7 @@ export class LabelsService {
           }
         }, {
           headers: { Authorization: `Bearer ${token}` }
-        }).pipe(timeout(LabelsService.PROVIDER_TIMEOUT_MS))
+        })
       );
 
       if (!response.success) {
@@ -633,7 +632,7 @@ export class LabelsService {
           }
         }, {
           headers: { Authorization: `Bearer ${token}` }
-        }).pipe(timeout(LabelsService.PROVIDER_TIMEOUT_MS))
+        })
       );
 
       if (!response.success) {
@@ -712,8 +711,7 @@ export class LabelsService {
         rows,
         defaultStoreId: defaultStoreId || null
       }, {
-        headers: { Authorization: `Bearer ${token}` },
-        timeout: LabelsService.PROVIDER_TIMEOUT_MS
+        headers: { Authorization: `Bearer ${token}` }
       }),
       { defaultValue: { validations: { errors: [] }, results: [], summary: { totalRows: 0, validRows: 0, errorRows: 0, status: 'failed', message: 'Unknown error' } } }
     ).then((response) => response as BatchBindingResponse);
