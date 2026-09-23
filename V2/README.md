@@ -4,8 +4,10 @@ This folder contains the new V2 program for a multi-provider ESL CRM platform.
 
 ## Goals
 - Run V2 with a new database: `fast-price`.
-- Support multiple ESL providers through neutral APIs.
-- Route operations by authenticated company and active ESL connection.
+- Start with an empty V2 business dataset; V1 records are test data and will not be migrated.
+- Support multiple simultaneous ESL providers per company through neutral APIs.
+- Route label operations by the label's assigned ESL connection, never by a company-wide default.
+- Publish/map a product in the same connection as the label selected for binding.
 - Keep provider-specific logic isolated in adapters.
 
 ## Workspace layout
@@ -19,11 +21,14 @@ This folder contains the new V2 program for a multi-provider ESL CRM platform.
 - `infrastructure/db`: Database artifacts for `fast-price`.
 - `infrastructure/observability`: Metrics, tracing, alert policies.
 - `infrastructure/security`: Secrets, crypto, and security baseline.
-- `scripts`: Bootstrap, verification, and migration scripts.
+- `scripts`: Clean bootstrap, provider seed, and verification scripts.
 - `docs`: Architecture decision records and implementation playbooks.
 
 ## Governance
 - No provider-specific public routes.
 - No provider credentials in browsers.
+- A company may have multiple active connections, including multiple accounts for one provider.
+- `label.connectionId` is immutable while the label has an active or pending binding.
+- The backend derives the destination connection from the persisted label; clients cannot override it.
 - Idempotency and correlation IDs on mutable operations.
 - Capability checks before provider operations.

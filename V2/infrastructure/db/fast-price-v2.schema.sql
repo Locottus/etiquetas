@@ -17,7 +17,8 @@ CREATE TABLE IF NOT EXISTS stores (
   status VARCHAR(30) NOT NULL DEFAULT 'active',
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  UNIQUE(company_id, code)
+  UNIQUE(company_id, code),
+  UNIQUE(id, company_id)
 );
 
 CREATE TABLE IF NOT EXISTS products (
@@ -31,18 +32,8 @@ CREATE TABLE IF NOT EXISTS products (
   currency VARCHAR(10) DEFAULT 'USD',
   status VARCHAR(30) NOT NULL DEFAULT 'active',
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
-CREATE TABLE IF NOT EXISTS labels (
-  id UUID PRIMARY KEY,
-  company_id UUID NOT NULL REFERENCES companies(id),
-  store_id UUID NULL REFERENCES stores(id),
-  product_id UUID NULL REFERENCES products(id),
-  display_code VARCHAR(140),
-  status VARCHAR(30) NOT NULL DEFAULT 'pending',
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE(id, company_id)
 );
 
 CREATE TABLE IF NOT EXISTS esl_providers (
@@ -76,12 +67,33 @@ CREATE TABLE IF NOT EXISTS esl_connections (
   created_by UUID,
   updated_by UUID,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE(id, company_id),
+  UNIQUE(company_id, provider_id, name)
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS ux_esl_connections_active_per_company
-ON esl_connections(company_id)
-WHERE status = 'active';
+CREATE INDEX IF NOT EXISTS ix_esl_connections_company_status
+ON esl_connections(company_id, status);
+
+CREATE TABLE IF NOT EXISTS labels (
+  id UUID PRIMARY KEY,
+  company_id UUID NOT NULL REFERENCES companies(id),
+  connection_id UUID NOT NULL,
+  store_id UUID NULL,
+  display_code VARCHAR(140) NOT NULL,
+  status VARCHAR(30) NOT NULL DEFAULT 'pending',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  FOREIGN KEY (connection_id, company_id)
+    REFERENCES esl_connections(id, company_id),
+  FOREIGN KEY (store_id, company_id)
+    REFERENCES stores(id, company_id),
+  UNIQUE(id, connection_id),
+  UNIQUE(connection_id, display_code)
+);
+
+CREATE INDEX IF NOT EXISTS ix_labels_company_connection_status
+ON labels(company_id, connection_id, status);
 
 CREATE TABLE IF NOT EXISTS esl_store_mappings (
   id UUID PRIMARY KEY,
@@ -112,6 +124,37 @@ CREATE TABLE IF NOT EXISTS esl_resource_mappings (
   UNIQUE(connection_id, resource_type, local_id),
   UNIQUE(connection_id, resource_type, external_id, external_store_id)
 );
+
+CREATE TABLE IF NOT EXISTS product_label_bindings (
+  id UUID PRIMARY KEY,
+  company_id UUID NOT NULL REFERENCES companies(id),
+  connection_id UUID NOT NULL,
+  label_id UUID NOT NULL,
+  product_id UUID NOT NULL,
+  template_local_id UUID,
+  status VARCHAR(30) NOT NULL DEFAULT 'pending',
+  bound_by UUID,
+  bound_at TIMESTAMPTZ,
+  unbound_at TIMESTAMPTZ,
+  last_operation_id UUID,
+  last_error_code VARCHAR(80),
+  metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  FOREIGN KEY (connection_id, company_id)
+    REFERENCES esl_connections(id, company_id),
+  FOREIGN KEY (label_id, connection_id)
+    REFERENCES labels(id, connection_id),
+  FOREIGN KEY (product_id, company_id)
+    REFERENCES products(id, company_id)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS ux_product_label_bindings_active_label
+ON product_label_bindings(label_id)
+WHERE status IN ('pending', 'active');
+
+CREATE INDEX IF NOT EXISTS ix_product_label_bindings_product
+ON product_label_bindings(company_id, product_id, status);
 
 CREATE TABLE IF NOT EXISTS esl_operation_logs (
   id UUID PRIMARY KEY,

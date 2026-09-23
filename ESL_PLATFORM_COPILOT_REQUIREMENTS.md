@@ -1,8 +1,10 @@
-# Requerimiento para GitHub Copilot — Plataforma Multi-Tenant de Gestión de Etiquetas Electrónicas (ESL)
+# Requerimiento para GitHub Copilot — Plataforma Multi-Tenant y Multi-Proveedor de Gestión de Etiquetas Electrónicas (ESL)
 
 ## 1. Objetivo general
 
-Evolucionar el proyecto existente hacia una **plataforma SaaS multi-tenant para administración y gestión de etiquetas electrónicas (ESL)**, utilizando ZKONG como proveedor/proveedor tecnológico de ESL, pero **sin exponer la plataforma ZKONG directamente a los clientes finales**.
+Evolucionar el proyecto existente hacia una **plataforma SaaS multi-tenant y multi-proveedor para administración y gestión de etiquetas electrónicas (ESL)**. Una misma empresa debe poder operar simultáneamente etiquetas de ZKONG y de otros fabricantes, sin exponer sus plataformas directamente a los clientes finales.
+
+ZKONG será el primer adaptador, construido a partir de la funcionalidad probada en V1. No debe convertirse en el modelo de dominio ni en una restricción de una conexión por empresa.
 
 La plataforma debe permitir que el propietario/administrador de la solución gestione múltiples empresas/clientes y que cada cliente administre exclusivamente sus propias:
 
@@ -15,7 +17,7 @@ La plataforma debe permitir que el propietario/administrador de la solución ges
 - operaciones de actualización/refresco;
 - usuarios y permisos.
 
-La solución debe construirse sobre el proyecto existente y **no debe reiniciarse desde cero**. Antes de modificar código, Copilot debe realizar una auditoría técnica del estado actual del repositorio, identificar qué ya existe y continuar la implementación respetando la arquitectura, convenciones y componentes existentes cuando sean adecuados.
+V2 utilizará aplicaciones y base de datos nuevas dentro de la estructura `V2`, con un conjunto de datos de negocio vacío. El proyecto existente se audita únicamente para reutilizar comportamiento probado, contratos útiles, conocimiento de ZKONG y componentes compatibles. No se migrarán registros, IDs ni configuraciones operativas de V1 porque todo su contenido corresponde a pruebas.
 
 ---
 
@@ -42,6 +44,7 @@ Responsabilidades:
 - dashboard;
 - administración de productos;
 - administración de etiquetas;
+- visualización y filtro del fabricante/proveedor de cada etiqueta;
 - asignación de etiquetas;
 - consulta de estado;
 - administración de sucursales;
@@ -62,7 +65,8 @@ Responsabilidades:
 - administrar inventario global de ESL;
 - asignar ESL a empresas;
 - administrar proveedores;
-- administrar integración ZKONG;
+- administrar múltiples conexiones de proveedor por empresa;
+- administrar el adaptador e integración ZKONG;
 - administrar templates;
 - monitorear APs/ESLs;
 - consultar logs y auditoría;
@@ -74,9 +78,9 @@ Responsabilidades:
 
 API principal Node.js.
 
-Debe convertirse en la **capa de dominio y abstracción** entre los portales y ZKONG.
+Debe convertirse en la **capa de dominio, broker y abstracción** entre los portales y todos los proveedores ESL.
 
-El frontend nunca debe conectarse directamente a ZKONG.
+El frontend nunca debe conectarse directamente a ZKONG ni a otro proveedor.
 
 ### `encriptar`
 
@@ -89,7 +93,7 @@ Copilot debe:
 3. identificar qué información devuelve;
 4. identificar cómo se utiliza para obtener autenticación contra ZKONG;
 5. evitar duplicar lógica;
-6. determinar la mejor forma de integrarlo al backend;
+6. migrar de forma controlada su flujo a Node.js con `node:crypto` cuando las pruebas de paridad lo validen;
 7. mantener secretos fuera del código fuente.
 
 No modificarlo ni reemplazarlo sin comprender primero su funcionamiento.
@@ -152,51 +156,24 @@ Revisar:
 
 ## Base de datos
 
-Existe una base de datos PostgreSQL desplegada en **AWS RDS**.
+V2 utilizará PostgreSQL con la nueva base `fast-price` y un schema versionado propio. La base V1 puede inspeccionarse para comprender relaciones o comportamientos, pero no es fuente de datos ni condiciona los nombres/tablas V2.
 
-Copilot debe determinar a partir del backend/configuración existente:
-
-- host/configuración;
-- database;
-- schema;
-- ORM;
-- migrations;
-- tablas existentes;
-- relaciones;
-- constraints;
-- índices;
-- foreign keys;
-- datos existentes;
-- tabla de empresas;
-- tabla de usuarios;
-- relación empresa → usuarios.
-
-**No asumir nombres de tablas ni columnas.**
-
-La implementación debe partir de la estructura real encontrada.
+La inicialización de V2 debe crear únicamente estructura, catálogos técnicos y configuración no secreta. Empresas, usuarios, tiendas, productos, etiquetas, bindings y conexiones comienzan vacíos, salvo fixtures explícitos en ambientes de desarrollo/test.
 
 ---
 
-# 4. REGLA CRÍTICA SOBRE LA BASE DE DATOS EXISTENTE
+# 4. REGLA CRÍTICA SOBRE LA BASE DE DATOS V2
 
-Existe una tabla de **empresas** que actualmente relaciona usuarios.
+La base `fast-price` es greenfield y constituye el único data plane de V2. Debe:
 
-Esta relación es el punto de partida del modelo multi-tenant.
+1. crear el modelo multi-tenant y multi-proveedor definido para V2;
+2. utilizar UUID internos y mappings externos por conexión;
+3. aplicar cambios mediante migraciones de esquema V2 versionadas;
+4. sembrar solamente catálogos técnicos, incluyendo ZKONG sin credenciales;
+5. mantener fixtures de prueba separados y prohibidos en producción;
+6. no leer, copiar, transformar ni conciliar registros de V1.
 
-Copilot debe:
-
-1. localizar la tabla real;
-2. identificar su PK;
-3. localizar la relación con usuarios;
-4. identificar cómo se autentican los usuarios;
-5. identificar si existen roles;
-6. determinar si ya existe algún concepto equivalente a tenant;
-7. reutilizar las estructuras existentes cuando sea correcto;
-8. proponer migrations incrementales cuando falten entidades.
-
-No crear una segunda tabla de empresas si la existente cumple esa responsabilidad.
-
-El objetivo es evolucionar el modelo existente.
+No desarrollar ETL, backfills, dual-write, compatibilidad de IDs ni cutover de datos desde V1. La reutilización permitida es de código, conocimiento funcional y pruebas adaptadas al nuevo dominio.
 
 ---
 
@@ -340,10 +317,10 @@ Crear una capa de abstracción conceptual:
 ESL Domain
     │
     ▼
-Provider Interface
+Provider Broker / Dispatcher
     │
     ├── ZKONG Adapter
-    │
+    ├── Provider B Adapter
     └── Future providers
 ```
 
@@ -386,6 +363,36 @@ interface ESLProvider {
 Los nombres pueden adaptarse al framework existente.
 
 El objetivo es que el dominio no dependa de endpoints ZKONG.
+
+## 8.1 Multiproveedor granular por etiqueta
+
+Una empresa puede tener cero, una o varias conexiones activas, incluso varias cuentas del mismo proveedor. No debe existir una restricción de "una conexión activa por empresa".
+
+```text
+JWT -> companyId
+Label -> connectionId -> providerId -> adapterKey
+Binding -> hereda connectionId de Label
+Product -> neutral; puede tener mappings en N conexiones
+```
+
+Reglas obligatorias:
+
+- cada etiqueta pertenece a exactamente una conexión de proveedor a la vez;
+- seleccionar una etiqueta determina el proveedor al cual se enviará la operación;
+- el frontend no puede sobrescribir `connectionId`, `providerCode` ni credenciales en bind/unbind/refresh;
+- el backend carga la etiqueta, valida tenant y obtiene su conexión persistida;
+- antes del binding, el producto debe existir o publicarse en esa misma conexión;
+- el mismo producto local puede vincularse con etiquetas de proveedores distintos mediante mappings independientes;
+- cambiar una etiqueta de conexión exige un flujo auditado de unbind, reconciliación, remapeo y activación;
+- un binding cruzado entre empresa, conexión, etiqueta, producto o tienda debe rechazarse.
+
+Las operaciones sin etiqueta previa, como discovery o importación de inventario, reciben un `connectionId` explícito elegido de un catálogo autorizado devuelto por backend.
+
+## 8.2 Broker de proveedores
+
+El broker no será un proxy HTTP genérico. Debe resolver tenant/recurso/conexión, validar mappings y capacidades efectivas, cargar secretos server-side, seleccionar el adaptador desde un registry por `adapterKey`, normalizar DTOs/errores, aplicar resiliencia y registrar auditoría/métricas.
+
+Los controladores y clientes específicos de cada fabricante viven dentro de su adaptador. No crear condicionales `if provider === ...` distribuidos por servicios de dominio o frontends.
 
 ---
 
@@ -456,7 +463,8 @@ ESL
 id                  UUID interno
 company_id          UUID
 location_id         UUID
-provider             ZKONG
+connection_id       UUID de conexión ESL
+provider             derivado de la conexión
 provider_device_id   ID externo
 barcode              ...
 mac_address         ...
@@ -474,7 +482,7 @@ Lo mismo aplica para:
 - AP ID;
 - cualquier identificador ZKONG.
 
-Esto permitirá cambiar de proveedor posteriormente.
+Los identificadores externos deben ser texto opaco y estar acotados por `connection_id`. Esto permite que dos proveedores o cuentas reutilicen un valor sin colisión.
 
 ---
 
@@ -491,6 +499,7 @@ Debe permitir conocer:
 - propietario/tenant;
 - ubicación;
 - proveedor;
+- conexión de proveedor;
 - identificador externo;
 - barcode;
 - MAC;
@@ -567,7 +576,7 @@ Company
 └── Store C
 ```
 
-Cada location debe poder mapearse con el `storeId` del proveedor cuando corresponda.
+Cada location debe poder tener un mapping de `storeId` por conexión de proveedor cuando corresponda.
 
 Modelo conceptual:
 
@@ -578,7 +587,12 @@ id
 company_id
 name
 address
-provider
+status
+
+ProviderStoreMapping
+-----------------
+connection_id
+location_id
 provider_store_id
 status
 ```
@@ -669,6 +683,7 @@ Debe registrar:
 - fecha de binding;
 - usuario que ejecutó;
 - proveedor;
+- conexión de proveedor heredada de la ESL;
 - estado;
 - última operación;
 - errores.
@@ -677,11 +692,13 @@ No depender únicamente del binding almacenado por ZKONG.
 
 Tu base de datos debe mantener el estado lógico de la plataforma.
 
+El producto es neutral. Al hacer binding, backend resuelve o crea su mapping externo dentro de la conexión de la etiqueta. Una etiqueta solo puede tener un binding lógico pendiente/activo, protegido con constraint/transacción e idempotencia.
+
 ---
 
 # 17. Operaciones asíncronas
 
-Las operaciones contra ZKONG deben diseñarse como operaciones potencialmente asíncronas.
+Las operaciones contra cualquier proveedor deben diseñarse como operaciones potencialmente asíncronas.
 
 No asumir:
 
@@ -700,7 +717,7 @@ Queue
  ↓
 Worker
  ↓
-ZKONG
+Provider Broker y adapter correspondiente
  ↓
 Result
  ↓
@@ -851,7 +868,9 @@ Node.js backend
 ZKONG Authentication Service
 ```
 
-Si el proceso criptográfico puede implementarse correctamente en Node.js, migrarlo de forma controlada.
+El script actual obtiene `/zk/user/getErpPublicKey`, decodifica la clave DER Base64 como SPKI, cifra la contraseña con RSA PKCS#1 v1.5 y llama `/zk/user/login` con `account`, `loginType: 3` y la contraseña cifrada.
+
+Migrarlo al adaptador ZKONG con `node:crypto` (`createPublicKey`, `publicEncrypt`, `RSA_PKCS1_PADDING`) sin agregar una librería criptográfica salvo necesidad demostrada. El cache de autenticación debe aislarse por `connectionId`, nunca ser global. Mantener Python temporalmente como fallback y retirarlo después de pruebas unitarias, paridad Python/Node, autenticación live controlada y rollback documentado.
 
 Si no, mantener el script Python como componente aislado hasta disponer de una justificación técnica para reemplazarlo.
 
@@ -888,7 +907,7 @@ AWS Secrets Manager
 
 o el mecanismo de secretos ya utilizado por el proyecto.
 
-El frontend nunca debe conocer credenciales ZKONG.
+El frontend nunca debe conocer credenciales de ningún proveedor. Cada conexión debe usar `secret_ref` en AWS Secrets Manager o un sobre cifrado independiente con rotación y versión.
 
 ---
 
@@ -1001,7 +1020,9 @@ Crear una separación clara:
 ```text
 domain/
 providers/
-    eslint-provider.interface.ts
+    esl-provider.interface.ts
+    adapter-registry.ts
+    provider-dispatcher.service.ts
 
 providers/zkong/
     zkong-auth.service.ts
@@ -1015,6 +1036,8 @@ providers/zkong/
 ```
 
 Adaptar esta estructura al framework real detectado durante la auditoría.
+
+ZKONG conserva en V2 la funcionalidad comprobada en V1, pero solo detrás de este adaptador. Cada nuevo fabricante obtiene su propio módulo, esquema de configuración, mappers, cliente, normalizador de errores y pruebas de contrato.
 
 ---
 
@@ -1038,6 +1061,8 @@ POST   /api/v1/templates
 POST   /api/v1/templates/:id/publish
 GET    /api/v1/operations
 ```
+
+El bind conceptual recibe `productId`, `labelIds`, `templateId` opcional e `idempotencyKey`; no recibe credenciales ni destino de proveedor. Un batch con etiquetas de varias conexiones se divide server-side en suboperaciones por conexión y devuelve resultados parciales bajo una correlación común.
 
 Los endpoints finales deben seguir las convenciones existentes del backend.
 
@@ -1080,6 +1105,8 @@ Failed operations
 
 Debe mostrar estados claros y no exponer IDs internos del proveedor salvo que sea necesario para soporte.
 
+El cliente debe ver a qué proveedor pertenece cada etiqueta comprada/asignada y filtrar por proveedor. Al hacer binding selecciona producto y etiqueta; la etiqueta decide el destino. Las acciones no soportadas se controlan con capacidades efectivas devueltas por backend.
+
 ---
 
 # 28. Frontend Administrator
@@ -1099,7 +1126,8 @@ Users
 Locations
 ESL Inventory
 ESL Providers
-ZKONG Configuration
+Provider Connections
+ZKONG Adapter Configuration
 Templates
 APs
 Operations
@@ -1121,10 +1149,16 @@ Asignar ESL
  ↓
 Asignar AP
  ↓
-Configurar proveedor
+Configurar cero, una o varias conexiones de proveedor
  ↓
 Provisionar
 ```
+
+El administrador debe crear varias conexiones por empresa, probarlas, activarlas, rotar secretos, ver capacidad/salud y asignar inventario a una conexión. Desactivar una conexión debe mostrar etiquetas, bindings y operaciones afectadas.
+
+El wizard de alta de empresa debe permitir seleccionar múltiples proveedores y repetir un proveedor para configurar varias cuentas. Este paso es opcional: la empresa se registra primero como entidad neutral y puede agregar conexiones después.
+
+La creación de empresa y las llamadas externas de proveedores no deben formar una transacción distribuida. Cada conexión se guarda, prueba y activa de forma independiente. Si una falla, la empresa y las conexiones exitosas permanecen; el onboarding muestra el estado por conexión y permite reintentar sin duplicar registros.
 
 ---
 
@@ -1138,10 +1172,10 @@ Ejemplo:
 1. Registrar empresa
 2. Crear usuario administrador
 3. Crear ubicación
-4. Registrar configuración del proveedor
+4. Registrar una o más conexiones de proveedor
 5. Registrar/descubrir ESL
 6. Importar ESL al inventario interno
-7. Asignar ESL al tenant
+7. Asignar cada ESL al tenant y a una conexión de proveedor
 8. Asociar ESL con location
 9. Registrar AP
 10. Validar conectividad
@@ -1150,6 +1184,8 @@ Ejemplo:
 13. Crear bindings
 14. Verificar estado
 ```
+
+El paso 4 acepta `0..N` conexiones y no define proveedor predeterminado a nivel empresa. Una empresa sin conexión queda en onboarding pendiente, no inválida. El resultado del alta debe separar el estado de la empresa del resultado individual de cada conexión (`draft`, `testing`, `action_required`, `ready`, `active`).
 
 Cada paso debe poder fallar y ser reintentado.
 
@@ -1189,6 +1225,8 @@ No es obligatorio implementar billing completo en la primera fase, pero el model
 # 31. ZKONG como proveedor interno
 
 La plataforma debe poder manejar la posibilidad de que una cuenta ZKONG sea utilizada para múltiples clientes.
+
+También debe permitir que una empresa use múltiples cuentas/proveedores en paralelo. `ProviderAccount`/`ESLConnection` representa una conexión operativa, no un proveedor global elegido para la empresa.
 
 Por tanto, evaluar:
 
@@ -1300,6 +1338,7 @@ Implementar:
 - request ID;
 - tenant ID;
 - provider operation ID;
+- provider connection ID;
 - métricas;
 - health checks;
 - errores;
@@ -1378,20 +1417,19 @@ No romper contratos existentes.
 
 # 38. Base de datos y migrations
 
-Todas las modificaciones de PostgreSQL deben hacerse mediante migrations.
+Todas las modificaciones del schema PostgreSQL V2 deben hacerse mediante migrations versionadas.
 
 No modificar producción manualmente.
 
 Antes de crear una migration:
 
-1. revisar schema real;
-2. detectar tablas existentes;
-3. detectar relaciones;
-4. detectar datos existentes;
-5. evaluar impacto;
-6. crear migration reversible cuando sea posible.
+1. revisar la versión actual del schema V2;
+2. evaluar relaciones, constraints e índices afectados;
+3. evaluar compatibilidad entre releases V2;
+4. crear migration reversible cuando sea posible;
+5. validar instalación desde cero y actualización entre versiones V2 soportadas.
 
-No eliminar datos existentes.
+Estas son migraciones de estructura V2, no migraciones de datos desde V1.
 
 ---
 
@@ -1505,6 +1543,8 @@ ZKONG business error
 ZKONG rate limit
 ```
 
+Agregar un adapter fake de Provider B para probar: misma empresa con dos proveedores activos, mismo producto mapeado en ambas conexiones, ruteo por etiqueta, rechazo de `connectionId` falsificado, batch con éxito parcial, aislamiento tenant/conexión y reconciliación de timeouts ambiguos sin bindings duplicados.
+
 ## E2E
 
 Flujo mínimo:
@@ -1514,7 +1554,7 @@ Admin crea empresa
  ↓
 Admin crea usuario
  ↓
-Admin asigna ESL
+Admin configura dos conexiones y asigna cada ESL a una de ellas
  ↓
 Cliente inicia sesión
  ↓
@@ -1526,16 +1566,18 @@ Cliente realiza binding
  ↓
 Backend genera job
  ↓
-ZKONG adapter ejecuta operación
+El adapter derivado de cada etiqueta ejecuta la operación
  ↓
 Estado actualizado
 ```
 
 ---
 
-# 43. Migración segura del proyecto actual
+# 43. Implementación limpia de V2 y reutilización selectiva
 
 Copilot debe seguir esta estrategia:
+
+No existe fase de migración de datos. V1 permanece como referencia de comportamiento y fuente de lógica ZKONG comprobada; V2 se instala con base limpia.
 
 ### Fase 0 — Discovery
 
@@ -1567,7 +1609,9 @@ con:
 - permissions;
 - domain model;
 - migrations;
-- provider abstraction.
+- provider abstraction;
+- múltiples conexiones activas por empresa;
+- asignación de conexión por etiqueta y constraints de binding.
 
 ### Fase 2 — ZKONG Adapter
 
@@ -1579,6 +1623,14 @@ con:
 - templates;
 - APs;
 - status.
+- migración de autenticación Python a Node con paridad y fallback controlado.
+
+### Fase 2B — Multi-provider routing
+
+- adapter registry y broker;
+- ruteo por conexión persistida en la etiqueta;
+- mappings de producto/tienda por conexión;
+- adapter fake de segundo proveedor y pruebas de aislamiento.
 
 ### Fase 3 — Admin Portal
 
@@ -1762,17 +1814,15 @@ La arquitectura objetivo conceptual es:
        └─────────────────────────┼──────────────────────────┘
                                  │
                                  ▼
-                         Provider Abstraction
-                                 │
-                                 ▼
-                         ┌───────────────┐
-                         │ ZKONG Adapter │
-                         └───────┬───────┘
-                                 │
-                                 ▼
-                           ZKONG Cloud API
-                                 │
-                                 ▼
+                         Provider Broker
+                         ┌───────┴────────┐
+                         ▼                ▼
+                     ZKONG Adapter     Provider B Adapter
+                         │                │
+                         ▼                ▼
+                     ZKONG Cloud API   Provider B API
+                         └───────┬────────┘
+                             ▼
                          AP / ESL Hardware
 
 
@@ -1790,7 +1840,7 @@ La arquitectura objetivo conceptual es:
 
 La plataforma propia es el **sistema de registro de negocio**.
 
-ZKONG es el **sistema de ejecución/proveedor de hardware ESL**.
+Cada fabricante ESL es un **sistema externo de ejecución/provisión de hardware**.
 
 Por tanto:
 
@@ -1799,7 +1849,7 @@ Nuestra DB
     =
     verdad comercial
 
-ZKONG
+Proveedores ESL
     =
     proveedor operativo externo
 ```
@@ -1831,7 +1881,7 @@ Registrar/asignar ESL
     ↓
 Registrar AP
     ↓
-Configurar proveedor
+Configurar una o más conexiones de proveedor
     ↓
 Provisionar
 ```
@@ -1858,7 +1908,7 @@ Enviar actualización
 Ver estado de operación
 ```
 
-Todo esto debe ocurrir desde los portales propios, sin requerir que el cliente acceda directamente al portal ZKONG.
+Todo esto debe ocurrir desde los portales propios, sin requerir que el cliente acceda directamente al portal de ningún fabricante.
 
 ---
 
@@ -1930,6 +1980,8 @@ N etiquetas ESL
 sin mezclar información entre clientes.
 
 La arquitectura debe permitir que mañana se pueda reemplazar o agregar un proveedor ESL sin reescribir el dominio principal.
+
+La cardinalidad objetivo incluye `N conexiones de proveedor por empresa`, `N etiquetas por conexión` y `N mappings de producto por conexión`.
 
 **No implementar funcionalidades ficticias. No asumir el formato interno de templates ZKONG. No exponer credenciales ZKONG. No confiar en tenant IDs enviados por el frontend. No modificar producción directamente.**
 
