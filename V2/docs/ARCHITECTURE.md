@@ -8,6 +8,12 @@
 - Provider adapters loaded by `adapter_key` from provider catalog.
 - Canonical errors using `application/problem+json`.
 
+## Frontend component structure
+- Both V2 Angular frontends keep each component in its own folder.
+- Component logic, template, styles, and tests are separate files: `.component.ts`, `.component.html`, `.component.css`, and `.component.spec.ts`.
+- Templates and styles must not be inline in the TypeScript component definition.
+- Component tests are colocated with the component and cover its relevant states and behavior.
+
 ## Runtime flow
 1. Resolve tenant from JWT.
 2. Load the label and verify it belongs to that tenant.

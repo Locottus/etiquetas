@@ -154,6 +154,17 @@ Revisar:
 - build;
 - tests.
 
+### Convencion obligatoria de componentes V2
+
+En `frontend-customer-v2` y `frontend-administrator-v2`, cada componente debe organizarse en su propia carpeta y mantener sus responsabilidades separadas en archivos independientes:
+
+- `nombre-componente.component.ts` para la logica y configuracion;
+- `nombre-componente.component.html` para el template;
+- `nombre-componente.component.css` para los estilos;
+- `nombre-componente.component.spec.ts` para las pruebas unitarias.
+
+No se permite incluir templates HTML ni estilos CSS inline dentro del archivo TypeScript del componente. Las pruebas deben permanecer junto al componente que validan y cada componente nuevo debe incluir cobertura de sus estados y comportamientos relevantes.
+
 ## Base de datos
 
 V2 utilizará PostgreSQL con la nueva base `fast-price` y un schema versionado propio. La base V1 puede inspeccionarse para comprender relaciones o comportamientos, pero no es fuente de datos ni condiciona los nombres/tablas V2.
