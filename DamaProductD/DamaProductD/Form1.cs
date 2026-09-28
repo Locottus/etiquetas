@@ -19,6 +19,7 @@ namespace DamaProductD
         private DateTime ultimaEjecucion = DateTime.MinValue;
         private bool cargandoHora;
         private FastPriceLoginData sesionFastPrice;
+        private Logger logger; // === NUEVO: Sistema de logging mejorado ===
 
         public FastPriceLoginData SesionFastPrice => sesionFastPrice;
 
@@ -31,35 +32,43 @@ namespace DamaProductD
 
         private void Form1_Load(object sender, EventArgs e)
         {
-            AgregarLog("Iniciando aplicación.");
+            // === NUEVO: Inicializar logger ===
+            logger = new Logger(errorTextBox, LogLevel.Debug); // Debug para máximo detalle
+            logger.Info("========== INICIANDO APLICACIÓN ==========");
+            logger.Debug($"Versión: {Application.ProductVersion}");
+            logger.Debug($"Directorio: {AppDomain.CurrentDomain.BaseDirectory}");
+
             try
             {
+                logger.Info("Cargando configuración de base de datos...");
                 config = DatabaseConfig.LoadFromDefaultPath();
-                AgregarLog("Configuración JSON cargada correctamente.");
+                logger.Info("✓ Configuración JSON cargada correctamente.");
 
                 TimeSpan horaConfigurada;
                 if (!TimeSpan.TryParse(config.TimerExecutionTime, out horaConfigurada))
                 {
                     horaConfigurada = TimeSpan.FromHours(2);
-                    AgregarLog("TIMER_EXECUTION_TIME inválido. Se usará 02:00 por defecto.");
+                    logger.Warning("TIMER_EXECUTION_TIME inválido. Se usará 02:00 por defecto.");
                 }
 
                 cargandoHora = true;
                 dtpHoraEjecucion.Value = DateTime.Today.Add(horaConfigurada);
                 cargandoHora = false;
-                AgregarLog($"Hora programada configurada: {dtpHoraEjecucion.Value:HH:mm}.");
+                logger.Info($"Hora programada configurada: {dtpHoraEjecucion.Value:HH:mm}");
 
                 FAST_PRICE_USER.Text = config.FastPriceUser ?? string.Empty;
                 FAST_PRICE_PASSWORD.Text = config.FastPricePassword ?? string.Empty;
-                AgregarLog("Credenciales FAST_PRICE cargadas en formulario.");
+                logger.Debug("Credenciales FAST_PRICE cargadas en formulario.");
 
+                logger.Info("Iniciando timer...");
                 timer1.Start();
-                AgregarLog("Timer iniciado correctamente.");
+                logger.Info("✓ Aplicación iniciada correctamente.");
+                logger.Info($"Archivo de log: {logger.GetLogFilePath()}");
             }
             catch (Exception ex)
             {
-                AgregarLog("Error al inicializar aplicación: " + ex.Message);
-                MessageBox.Show($"Error al cargar configuración de base de datos: {ex.Message}", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                logger.Error("Error al inicializar aplicación", ex);
+                MessageBox.Show($"Error al cargar configuración: {ex.Message}", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
@@ -108,6 +117,7 @@ namespace DamaProductD
         {
             if (procesoEnEjecucion)
             {
+                logger?.Warning("Proceso de actualización ya está en ejecución. Operación rechazada.");
                 AgregarLog("Ya existe un proceso de actualización en ejecución. Espere a que finalice.");
                 return;
             }
@@ -124,11 +134,15 @@ namespace DamaProductD
                     errorTextBox.Clear();
                 }
 
-                AgregarLog($"Iniciando ciclo de ejecución ({origen})...");
+                logger?.Info("=".PadRight(80, '='));
+                logger?.Info($"INICIANDO CICLO DE EJECUCIÓN - Origen: {origen.ToUpper()} - {fechaHoraEjecucion:yyyy-MM-dd HH:mm:ss}");
+                logger?.Info("=".PadRight(80, '='));
+
                 if (config == null)
                 {
+                    logger?.Debug("Config nula, recargando desde arquivo...");
                     config = DatabaseConfig.LoadFromDefaultPath();
-                    AgregarLog("Configuración recargada para ejecutar query.");
+                    logger?.Info("✓ Configuración recargada.");
                 }
 
                 // 1. Conexión y login en el backend Fast-Price
@@ -141,19 +155,19 @@ namespace DamaProductD
                     throw new InvalidOperationException("Las credenciales FAST_PRICE_USER y FAST_PRICE_PASSWORD no están configuradas.");
                 }
 
-                AgregarLog($"Iniciando autenticación en backend Fast-Price ({apiUrl}) con usuario '{user}'...");
+                logger?.Info($"[PASO 1/5] Autenticación Fast-Price - URL: {apiUrl}, Usuario: {user}");
                 var apiClient = new FastPriceApiClient(apiUrl);
                 var loginData = await apiClient.LoginAsync(user, pass).ConfigureAwait(true);
                 sesionFastPrice = loginData;
 
-                AgregarLog($"Autenticación exitosa en Fast-Price. Token JWT obtenido (longitud: {loginData.Token.Length}).");
+                logger?.Info($"✓ Autenticación exitosa en Fast-Price. Token JWT obtenido (longitud: {loginData.Token.Length})");
                 if (loginData.User != null)
                 {
-                    AgregarLog($"Usuario autenticado: {loginData.User.Usuario} (ID: {loginData.User.Id}, Rol: {loginData.User.TipoUsuarioDescripcion}).");
+                    logger?.Debug($"  Usuario: {loginData.User.Usuario} (ID: {loginData.User.Id}, Rol: {loginData.User.TipoUsuarioDescripcion})");
                 }
                 if (loginData.Empresa != null)
                 {
-                    AgregarLog($"Empresa asociada: {loginData.Empresa.Nombre} (ID: {loginData.Empresa.Id}, MerchantId: {loginData.Empresa.MerchantId ?? "N/A"}, StoreId: {loginData.Empresa.ZkongStoreId ?? "N/A"}).");
+                    logger?.Debug($"  Empresa: {loginData.Empresa.Nombre} (ID: {loginData.Empresa.Id}, MerchantId: {loginData.Empresa.MerchantId ?? "N/A"}, ZKongStoreId: {loginData.Empresa.ZkongStoreId ?? "N/A"})");
                 }
 
                 var empresaId = loginData.Empresa?.Id ?? loginData.User?.EmpresaId;
@@ -163,12 +177,12 @@ namespace DamaProductD
                 }
 
                 var mappingFileName = !string.IsNullOrWhiteSpace(config.MappingFile) ? config.MappingFile : "productMapping.json";
-                AgregarLog($"Cargando archivo de parametrización de mapeo: '{mappingFileName}'...");
+                logger?.Info($"[PASO 2/5] Cargando archivo de mapeo: {mappingFileName}");
                 var mappingConfig = ProductMappingConfig.LoadFromDefaultPath(mappingFileName);
-                AgregarLog($"Parametrización cargada exitosamente. Endpoint destino: '{mappingConfig.ApiEndpoint}', Tamaño de lote: {mappingConfig.BatchSize}, Sincronizar ZKong: {mappingConfig.SyncToZkong}.");
+                logger?.Info($"✓ Parametrización cargada - Endpoint: {mappingConfig.ApiEndpoint}, Lote: {mappingConfig.BatchSize}, ZKong: {mappingConfig.SyncToZkong}");
                 if (mappingConfig.SqlQueries.Count > 0)
                 {
-                    AgregarLog($"Se detectaron {mappingConfig.SqlQueries.Count} query(s) SQL configuradas en productMapping.");
+                    logger?.Debug($"  Detectadas {mappingConfig.SqlQueries.Count} consulta(s) SQL configuradas");
                 }
 
                 // 2. Obtener datos (desde SQL Server o desde archivo Excel de prueba)
@@ -501,16 +515,20 @@ namespace DamaProductD
         {
             if (queries == null)
             {
+                logger?.Debug($"EjecutarConsultasSecuenciales: queries nulo para etapa '{etapa}'");
                 return null;
             }
 
             DataTable lastSelect = null;
             var queryList = queries.ToList();
+            logger?.Info($"Iniciando {queryList.Count} consulta(s) de {etapa}...");
+
             for (var i = 0; i < queryList.Count; i++)
             {
                 var step = queryList[i];
                 if (step == null)
                 {
+                    logger?.Warning($"Paso #{i + 1} de {etapa} es nulo, se salta.");
                     continue;
                 }
 
@@ -520,29 +538,42 @@ namespace DamaProductD
 
                 try
                 {
+                    logger?.Debug($"[{label}] Resolviendo conexión SQL...");
                     var stepConn = ResolverConexionSqlParaStep(step, out stepServer, out stepDatabase);
                     var sql = ResolverContenidoSql(step);
+
+                    logger?.Debug($"[{label}] Servidor: {stepServer}, BD: {stepDatabase}, Timeout: {step.TimeoutSeconds}s");
+                    logger?.Debug($"[{label}] SQL Length: {sql.Length} caracteres");
+
                     if (step.IsSelect)
                     {
+                        logger?.Info($"[{label}] Ejecutando SELECT en [{stepServer}] base '{stepDatabase}'...");
                         lastSelect = stepConn.SelectLibre(sql, step.TimeoutSeconds);
-                        AgregarLog($"[{label}] SELECT ejecutado en [{stepServer}] base '{stepDatabase}'. Filas: {lastSelect.Rows.Count:N0}.");
+                        logger?.Info($"✓ [{label}] SELECT completado. Filas retornadas: {lastSelect.Rows.Count:N0}, Columnas: {lastSelect.Columns.Count}");
                     }
                     else
                     {
+                        logger?.Info($"[{label}] Ejecutando {step.Type.ToUpper()} en [{stepServer}] base '{stepDatabase}'...");
                         var affected = stepConn.ExecuteNonQuery(sql, step.TimeoutSeconds);
-                        AgregarLog($"[{label}] Comando '{step.Type}' ejecutado en [{stepServer}] base '{stepDatabase}'. Filas afectadas: {affected:N0}.");
+                        logger?.Info($"✓ [{label}] {step.Type.ToUpper()} completado. Filas afectadas: {affected:N0}");
                     }
                 }
                 catch (Exception ex)
                 {
-                    AgregarLog($"[ERROR SQL {etapa.ToUpper()}] Falló la consulta '{step.DisplayName}' en [{stepServer}] base '{stepDatabase}': {ex.Message}");
+                    logger?.Error($"[{label}] Falló en [{stepServer}] base '{stepDatabase}'", ex);
                     if (!step.ContinueOnError)
                     {
+                        logger?.Warning($"[{label}] ContinueOnError=false, propagando excepción...");
                         throw;
+                    }
+                    else
+                    {
+                        logger?.Warning($"[{label}] ContinueOnError=true, continuando con siguientes pasos...");
                     }
                 }
             }
 
+            logger?.Info($"Completadas {queryList.Count} consulta(s) de {etapa}.");
             return lastSelect;
         }
 
@@ -608,22 +639,19 @@ namespace DamaProductD
 
         private void AgregarLog(string mensaje)
         {
-            if (errorTextBox == null)
+            // Mantener compatibilidad: usar logger si existe, sino fallback a UI directo
+            if (logger != null)
             {
-                return;
+                logger.Info(mensaje);
             }
-
-            if (errorTextBox.InvokeRequired)
+            else if (errorTextBox != null)
             {
-                errorTextBox.Invoke(new Action<string>(AgregarLog), mensaje);
-                return;
+                var linea = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {mensaje}{Environment.NewLine}";
+                errorTextBox.AppendText(linea);
+                errorTextBox.SelectionStart = errorTextBox.TextLength;
+                errorTextBox.ScrollToCaret();
+                Application.DoEvents();
             }
-
-            var linea = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {mensaje}{Environment.NewLine}";
-            errorTextBox.AppendText(linea);
-            errorTextBox.SelectionStart = errorTextBox.TextLength;
-            errorTextBox.ScrollToCaret();
-            Application.DoEvents();
         }
 
         private void label2_Click(object sender, EventArgs e)

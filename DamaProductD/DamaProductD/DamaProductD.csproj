@@ -60,6 +60,7 @@
     <Compile Include="Form1.Designer.cs">
       <DependentUpon>Form1.cs</DependentUpon>
     </Compile>
+    <Compile Include="Logger.cs" />
     <Compile Include="ProductDataMapper.cs" />
     <Compile Include="ProductMappingConfig.cs" />
     <Compile Include="Program.cs" />
@@ -81,6 +82,7 @@
     <None Include="dbsettings.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
+    <None Include="LOGGING_GUIDE.md" />
     <None Include="productMapping.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
