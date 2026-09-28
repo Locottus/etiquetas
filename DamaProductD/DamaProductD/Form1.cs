@@ -340,19 +340,29 @@ namespace DamaProductD
                 if (mappingConfig.SqlQueries.Count > 0)
                 {
                     var postSyncQueries = mappingConfig.SqlQueries.Where(q => q.RunAfterSync).ToList();
+                    logger?.Info($"[PASO 5/5] Post-Sincronización - Detectadas {postSyncQueries.Count} consulta(s) post-envío");
+
                     if (postSyncQueries.Count > 0)
                     {
+                        logger?.Debug($"  Detalles de post-sync queries:");
+                        foreach (var pq in postSyncQueries)
+                        {
+                            logger?.Debug($"    - {pq.DisplayName}: runAfterSync={pq.RunAfterSync}, DB={pq.SqlServerDatabase ?? "default"}");
+                        }
+
                         if (batchSummary.Failed > 0 || batchSummary.TieneErrores)
                         {
-                            AgregarLog("Se omitieron las consultas SQL post-envío porque hubo errores en el proceso de importación.");
+                            logger?.Warning($"Se omitieron las consultas SQL post-envío porque hubo errores en el proceso de importación (Fallidos: {batchSummary.Failed}, TieneErrores: {batchSummary.TieneErrores})");
                         }
                         else if (sqlConn == null)
                         {
-                            AgregarLog("Se omitieron las consultas SQL post-envío porque no hay conexión SQL activa (modo Excel).");
+                            logger?.Warning("Se omitieron las consultas SQL post-envío porque no hay conexión SQL activa (modo Excel).");
                         }
                         else
                         {
+                            logger?.Info("Iniciando ejecución de consultas SQL post-envío...");
                             EjecutarConsultasSecuenciales(postSyncQueries, config.SqlServerDatabase, "post-envío");
+                            logger?.Info("✓ Consultas SQL post-envío completadas");
                         }
                     }
                 }

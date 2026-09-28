@@ -8,7 +8,7 @@
   "TIMER_EXECUTION_TIME": "22:00",
   "QUERY_FILE": "ejecutaQuery.sql",
   "MAPPING_FILE": "productMapping.json",
-  "USE_EXCEL_SOURCE_FILE": true,
+  "USE_EXCEL_SOURCE_FILE": false,
   "EXCEL_SOURCE_FILE": "fastprice/itemsDAMAS.xlsx",
   "FAST_PRICE_USER": "dama1@dama.com",
   "FAST_PRICE_PASSWORD": "Inagagadadavida1@",
