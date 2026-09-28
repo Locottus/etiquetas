@@ -13,6 +13,12 @@ namespace DamaProductD
             public string Type { get; set; } = "select";
             public string Query { get; set; }
             public string QueryFile { get; set; }
+            public string MssqlSaPassword { get; set; }
+            public string SqlServerUse { get; set; }
+            public string SqlServerUser { get; set; }
+            public string SqlServerPassword { get; set; }
+            public string SqlServerDatabase { get; set; }
+            public int? SqlServerPort { get; set; }
             public bool RunAfterSync { get; set; }
             public bool ContinueOnError { get; set; }
             public int TimeoutSeconds { get; set; } = 300;
@@ -172,10 +178,30 @@ namespace DamaProductD
                             Type = ReadString(stepDict, "type") ?? "select",
                             Query = ReadString(stepDict, "query"),
                             QueryFile = ReadString(stepDict, "queryFile"),
+                            MssqlSaPassword = ReadString(stepDict, "MSSQL_SA_PASSWORD") ?? ReadString(stepDict, "mssqlSaPassword"),
+                            SqlServerUse = ReadString(stepDict, "SQLSERVER_USE") ?? ReadString(stepDict, "sqlServerUse"),
+                            SqlServerUser = ReadString(stepDict, "SQLSERVER_USER") ?? ReadString(stepDict, "sqlServerUser"),
+                            SqlServerPassword = ReadString(stepDict, "SQLSERVER_PASSWORD") ?? ReadString(stepDict, "sqlServerPassword"),
+                            SqlServerDatabase = ReadString(stepDict, "SQLSERVER_DATABASE") ?? ReadString(stepDict, "sqlServerDatabase"),
+                            SqlServerPort = ReadNullableInt(stepDict, "SQLSERVER_PORT") ?? ReadNullableInt(stepDict, "sqlServerPort"),
                             RunAfterSync = ReadBool(stepDict, "runAfterSync", false),
                             ContinueOnError = ReadBool(stepDict, "continueOnError", false),
                             TimeoutSeconds = ReadInt(stepDict, "timeoutSeconds", 300)
                         };
+
+                        var connectionDict = ReadDictionary(stepDict, "connection");
+                        if (connectionDict != null)
+                        {
+                            step.MssqlSaPassword = step.MssqlSaPassword ?? ReadString(connectionDict, "MSSQL_SA_PASSWORD") ?? ReadString(connectionDict, "mssqlSaPassword");
+                            step.SqlServerUse = step.SqlServerUse ?? ReadString(connectionDict, "SQLSERVER_USE") ?? ReadString(connectionDict, "sqlServerUse");
+                            step.SqlServerUser = step.SqlServerUser ?? ReadString(connectionDict, "SQLSERVER_USER") ?? ReadString(connectionDict, "sqlServerUser");
+                            step.SqlServerPassword = step.SqlServerPassword ?? ReadString(connectionDict, "SQLSERVER_PASSWORD") ?? ReadString(connectionDict, "sqlServerPassword");
+                            step.SqlServerDatabase = step.SqlServerDatabase ?? ReadString(connectionDict, "SQLSERVER_DATABASE") ?? ReadString(connectionDict, "sqlServerDatabase");
+                            if (!step.SqlServerPort.HasValue)
+                            {
+                                step.SqlServerPort = ReadNullableInt(connectionDict, "SQLSERVER_PORT") ?? ReadNullableInt(connectionDict, "sqlServerPort");
+                            }
+                        }
 
                         if (!string.IsNullOrWhiteSpace(step.Query) || !string.IsNullOrWhiteSpace(step.QueryFile))
                         {
@@ -195,13 +221,67 @@ namespace DamaProductD
 
         private static string ReadString(Dictionary<string, object> values, string key)
         {
-            if (values == null || !values.ContainsKey(key) || values[key] == null)
+            if (values == null || string.IsNullOrWhiteSpace(key))
             {
                 return null;
             }
 
-            var value = values[key].ToString();
+            object rawValue;
+            if (!TryGetValue(values, key, out rawValue) || rawValue == null)
+            {
+                return null;
+            }
+
+            var value = rawValue.ToString();
             return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        }
+
+        private static int? ReadNullableInt(Dictionary<string, object> values, string key)
+        {
+            var text = ReadString(values, key);
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return null;
+            }
+
+            int parsed;
+            return int.TryParse(text, out parsed) && parsed > 0 ? parsed : (int?)null;
+        }
+
+        private static Dictionary<string, object> ReadDictionary(Dictionary<string, object> values, string key)
+        {
+            if (values == null || string.IsNullOrWhiteSpace(key))
+            {
+                return null;
+            }
+
+            object raw;
+            if (!TryGetValue(values, key, out raw) || raw == null)
+            {
+                return null;
+            }
+
+            return raw as Dictionary<string, object>;
+        }
+
+        private static bool TryGetValue(Dictionary<string, object> values, string key, out object value)
+        {
+            if (values.TryGetValue(key, out value))
+            {
+                return true;
+            }
+
+            foreach (var kvp in values)
+            {
+                if (string.Equals(kvp.Key, key, StringComparison.OrdinalIgnoreCase))
+                {
+                    value = kvp.Value;
+                    return true;
+                }
+            }
+
+            value = null;
+            return false;
         }
 
         private static bool ReadBool(Dictionary<string, object> values, string key, bool defaultValue)

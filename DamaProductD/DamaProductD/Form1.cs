@@ -223,21 +223,33 @@ namespace DamaProductD
                         var db = config.SqlServerDatabase;
                         var usr = config.SqlServerUser;
 
-                        AgregarLog($"Conectando a SQL Server [{host}:{port}], Base de Datos: '{db}', Usuario: '{usr}'...");
+                        sqlConn = CrearConexionSql(
+                            host,
+                            port,
+                            db,
+                            usr,
+                            config.SqlServerPassword,
+                            "SQL global (dbsettings.json)");
 
-                        var connectionString = $"Data Source={host},{port};Initial Catalog={db};User ID={usr};Password={config.SqlServerPassword};Encrypt=False;TrustServerCertificate=True;Connect Timeout=30";
-                        sqlConn = new SqlServerConnection(connectionString);
-
-                        try
+                        var preSyncQueries = mappingConfig.SqlQueries.Where(q => !q.RunAfterSync).ToList();
+                        if (preSyncQueries.Count == 0)
                         {
-                            sqlConn.TestConnection();
-                            AgregarLog("Conexión con SQL Server establecida exitosamente.");
+                            AgregarLog($"Conectando a SQL Server [{host}:{port}], Base de Datos: '{db}', Usuario: '{usr}'...");
+                            try
+                            {
+                                sqlConn.TestConnection();
+                                AgregarLog("Conexión con SQL Server establecida exitosamente.");
+                            }
+                            catch (Exception exConn)
+                            {
+                                AgregarLog($"[ERROR SQL CONNECTION] No se pudo conectar a SQL Server en '{host}:{port}'.");
+                                AgregarLog($"[ERROR SQL DETAILS] {exConn.Message}");
+                                throw;
+                            }
                         }
-                        catch (Exception exConn)
+                        else
                         {
-                            AgregarLog($"[ERROR SQL CONNECTION] No se pudo conectar a SQL Server en '{host}:{port}'.");
-                            AgregarLog($"[ERROR SQL DETAILS] {exConn.Message}");
-                            throw;
+                            AgregarLog("Modo sqlQueries activo: cada query puede usar su propia conexión SQL. Se usarán valores globales como fallback.");
                         }
 
                         try
@@ -503,24 +515,27 @@ namespace DamaProductD
                 }
 
                 var label = $"{etapa} #{i + 1} ({step.DisplayName})";
+                string stepDatabase = databaseName;
+                string stepServer = config.SqlServerUse + ":" + config.SqlServerPort;
 
                 try
                 {
+                    var stepConn = ResolverConexionSqlParaStep(step, out stepServer, out stepDatabase);
                     var sql = ResolverContenidoSql(step);
                     if (step.IsSelect)
                     {
-                        lastSelect = sqlConn.SelectLibre(sql, step.TimeoutSeconds);
-                        AgregarLog($"[{label}] SELECT ejecutado. Filas: {lastSelect.Rows.Count:N0}.");
+                        lastSelect = stepConn.SelectLibre(sql, step.TimeoutSeconds);
+                        AgregarLog($"[{label}] SELECT ejecutado en [{stepServer}] base '{stepDatabase}'. Filas: {lastSelect.Rows.Count:N0}.");
                     }
                     else
                     {
-                        var affected = sqlConn.ExecuteNonQuery(sql, step.TimeoutSeconds);
-                        AgregarLog($"[{label}] Comando '{step.Type}' ejecutado. Filas afectadas: {affected:N0}.");
+                        var affected = stepConn.ExecuteNonQuery(sql, step.TimeoutSeconds);
+                        AgregarLog($"[{label}] Comando '{step.Type}' ejecutado en [{stepServer}] base '{stepDatabase}'. Filas afectadas: {affected:N0}.");
                     }
                 }
                 catch (Exception ex)
                 {
-                    AgregarLog($"[ERROR SQL {etapa.ToUpper()}] Falló la consulta '{step.DisplayName}' en base '{databaseName}': {ex.Message}");
+                    AgregarLog($"[ERROR SQL {etapa.ToUpper()}] Falló la consulta '{step.DisplayName}' en [{stepServer}] base '{stepDatabase}': {ex.Message}");
                     if (!step.ContinueOnError)
                     {
                         throw;
@@ -544,6 +559,51 @@ namespace DamaProductD
             }
 
             throw new InvalidOperationException($"La consulta '{step.DisplayName}' no define 'query' ni 'queryFile'.");
+        }
+
+        private SqlServerConnection ResolverConexionSqlParaStep(ProductMappingConfig.SqlQueryStepConfig step, out string serverLabel, out string databaseName)
+        {
+            var host = !string.IsNullOrWhiteSpace(step?.SqlServerUse) ? step.SqlServerUse : config.SqlServerUse;
+            var port = step != null && step.SqlServerPort.HasValue && step.SqlServerPort.Value > 0 ? step.SqlServerPort.Value : config.SqlServerPort;
+            var user = !string.IsNullOrWhiteSpace(step?.SqlServerUser) ? step.SqlServerUser : config.SqlServerUser;
+            var password = !string.IsNullOrWhiteSpace(step?.SqlServerPassword) ? step.SqlServerPassword : config.SqlServerPassword;
+            var database = !string.IsNullOrWhiteSpace(step?.SqlServerDatabase) ? step.SqlServerDatabase : config.SqlServerDatabase;
+
+            serverLabel = (host ?? "N/A") + ":" + port;
+            databaseName = string.IsNullOrWhiteSpace(database) ? "N/A" : database;
+
+            return CrearConexionSql(host, port, database, user, password, step?.DisplayName ?? "sqlQueries");
+        }
+
+        private SqlServerConnection CrearConexionSql(string host, int port, string database, string user, string password, string context)
+        {
+            if (string.IsNullOrWhiteSpace(host))
+            {
+                throw new InvalidOperationException($"No se definió SQLSERVER_USE para '{context}'.");
+            }
+
+            if (port <= 0)
+            {
+                throw new InvalidOperationException($"No se definió SQLSERVER_PORT válido para '{context}'.");
+            }
+
+            if (string.IsNullOrWhiteSpace(database))
+            {
+                throw new InvalidOperationException($"No se definió SQLSERVER_DATABASE para '{context}'.");
+            }
+
+            if (string.IsNullOrWhiteSpace(user))
+            {
+                throw new InvalidOperationException($"No se definió SQLSERVER_USER para '{context}'.");
+            }
+
+            if (string.IsNullOrWhiteSpace(password))
+            {
+                throw new InvalidOperationException($"No se definió SQLSERVER_PASSWORD para '{context}'.");
+            }
+
+            var connectionString = $"Data Source={host},{port};Initial Catalog={database};User ID={user};Password={password};Encrypt=False;TrustServerCertificate=True;Connect Timeout=30";
+            return new SqlServerConnection(connectionString);
         }
 
         private void AgregarLog(string mensaje)
