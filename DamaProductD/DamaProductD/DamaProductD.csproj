@@ -97,6 +97,7 @@
       <DesignTimeSharedInput>True</DesignTimeSharedInput>
     </Compile>
     <None Include="SEQUENTIAL_EXECUTION_GUIDE.md" />
+    <None Include="UPDATE_ONLY_SUCCESSFUL.md" />
   </ItemGroup>
   <ItemGroup>
     <None Include="App.config" />

@@ -16,7 +16,7 @@
       "name": "marcar_cambios_enviados",
       "type": "update",
       "SQLSERVER_DATABASE": "fast-price",
-      "query": "UPDATE dbo.EtiquetasCambios SET Enviado = 1 WHERE Enviado = 0",
+      "query": "UPDATE dbo.EtiquetasCambios SET Enviado = 1 WHERE Enviado = 0 AND ItemCode IN (SELECT ItemCode FROM dbo.EtiquetasSnapshot WHERE FechaActualizado >= DATEADD(MINUTE, -30, GETDATE()))",
       "runAfterSync": true,
       "timeoutSeconds": 120,
       "continueOnError": false

@@ -350,17 +350,16 @@ namespace DamaProductD
                             logger?.Debug($"    - {pq.DisplayName}: runAfterSync={pq.RunAfterSync}, DB={pq.SqlServerDatabase ?? "default"}");
                         }
 
-                        if (batchSummary.Failed > 0 || batchSummary.TieneErrores)
-                        {
-                            logger?.Warning($"Se omitieron las consultas SQL post-envío porque hubo errores en el proceso de importación (Fallidos: {batchSummary.Failed}, TieneErrores: {batchSummary.TieneErrores})");
-                        }
-                        else if (sqlConn == null)
+                        if (sqlConn == null)
                         {
                             logger?.Warning("Se omitieron las consultas SQL post-envío porque no hay conexión SQL activa (modo Excel).");
                         }
                         else
                         {
+                            // CAMBIO: Ya no validamos batchSummary.Failed AQUI
+                            // El UPDATE ahora SOLO marca los registros que fueron exitosos en EtiquetasSnapshot
                             logger?.Info("Iniciando ejecución de consultas SQL post-envío...");
+                            logger?.Info($"Nota: Se marcarán como Enviado SOLO los registros que sincronizaron exitosamente en los últimos 30 minutos.");
                             EjecutarConsultasSecuenciales(postSyncQueries, config.SqlServerDatabase, "post-envío");
                             logger?.Info("✓ Consultas SQL post-envío completadas");
                         }
