@@ -49,3 +49,9 @@ Port the existing Python RSA login to `src/adapters/zkong/zkong-auth.js` using b
 - Reconciliation tests for provider success followed by local transaction failure and ambiguous timeouts.
 - Company onboarding tests for zero, one, many, duplicate-provider connections, and partial provider failure.
 - Problem+json errors and correlation IDs.
+
+## Current implementation
+- `npm install` installs the backend and its local V2 packages.
+- `npm test` runs the API HTTP tests.
+- `npm start` starts the API on port `5000` by default; set `PORT` to override it.
+- `GET /api/v2/health` is the initial liveness endpoint.

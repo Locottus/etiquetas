@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS stores (
 CREATE TABLE IF NOT EXISTS products (
   id UUID PRIMARY KEY,
   company_id UUID NOT NULL REFERENCES companies(id),
-  store_id UUID NULL REFERENCES stores(id),
+  store_id UUID NULL,
   sku VARCHAR(120),
   gtin VARCHAR(40),
   title VARCHAR(260) NOT NULL,
@@ -33,7 +33,9 @@ CREATE TABLE IF NOT EXISTS products (
   status VARCHAR(30) NOT NULL DEFAULT 'active',
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  UNIQUE(id, company_id)
+  UNIQUE(id, company_id),
+  FOREIGN KEY (store_id, company_id)
+    REFERENCES stores(id, company_id)
 );
 
 CREATE TABLE IF NOT EXISTS esl_providers (
@@ -43,6 +45,7 @@ CREATE TABLE IF NOT EXISTS esl_providers (
   adapter_key VARCHAR(100) UNIQUE NOT NULL,
   adapter_version VARCHAR(40) NOT NULL,
   config_schema JSONB NOT NULL,
+  secret_schema JSONB NOT NULL DEFAULT '{}'::jsonb,
   capabilities JSONB NOT NULL,
   active BOOLEAN NOT NULL DEFAULT TRUE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -97,8 +100,9 @@ ON labels(company_id, connection_id, status);
 
 CREATE TABLE IF NOT EXISTS esl_store_mappings (
   id UUID PRIMARY KEY,
-  connection_id UUID NOT NULL REFERENCES esl_connections(id),
-  store_id UUID NOT NULL REFERENCES stores(id),
+  company_id UUID NOT NULL REFERENCES companies(id),
+  connection_id UUID NOT NULL,
+  store_id UUID NOT NULL,
   external_id VARCHAR(180) NOT NULL,
   external_parent_id VARCHAR(180),
   status VARCHAR(30) NOT NULL DEFAULT 'active',
@@ -106,13 +110,18 @@ CREATE TABLE IF NOT EXISTS esl_store_mappings (
   last_sync_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  FOREIGN KEY (connection_id, company_id)
+    REFERENCES esl_connections(id, company_id),
+  FOREIGN KEY (store_id, company_id)
+    REFERENCES stores(id, company_id),
   UNIQUE(connection_id, store_id),
   UNIQUE(connection_id, external_id)
 );
 
 CREATE TABLE IF NOT EXISTS esl_resource_mappings (
   id UUID PRIMARY KEY,
-  connection_id UUID NOT NULL REFERENCES esl_connections(id),
+  company_id UUID NOT NULL REFERENCES companies(id),
+  connection_id UUID NOT NULL,
   resource_type VARCHAR(40) NOT NULL,
   local_id UUID NOT NULL,
   external_id VARCHAR(180) NOT NULL,
@@ -121,6 +130,8 @@ CREATE TABLE IF NOT EXISTS esl_resource_mappings (
   last_seen_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  FOREIGN KEY (connection_id, company_id)
+    REFERENCES esl_connections(id, company_id),
   UNIQUE(connection_id, resource_type, local_id),
   UNIQUE(connection_id, resource_type, external_id, external_store_id)
 );
@@ -158,7 +169,7 @@ ON product_label_bindings(company_id, product_id, status);
 
 CREATE TABLE IF NOT EXISTS esl_operation_logs (
   id UUID PRIMARY KEY,
-  connection_id UUID NOT NULL REFERENCES esl_connections(id),
+  connection_id UUID NOT NULL,
   company_id UUID NOT NULL REFERENCES companies(id),
   operation_type VARCHAR(60) NOT NULL,
   resource_type VARCHAR(40) NOT NULL,
@@ -175,7 +186,9 @@ CREATE TABLE IF NOT EXISTS esl_operation_logs (
   started_at TIMESTAMPTZ NOT NULL,
   completed_at TIMESTAMPTZ,
   next_retry_at TIMESTAMPTZ,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  FOREIGN KEY (connection_id, company_id)
+    REFERENCES esl_connections(id, company_id)
 );
 
 CREATE INDEX IF NOT EXISTS ix_esl_operation_logs_company_time
@@ -186,7 +199,7 @@ ON esl_operation_logs(connection_id, status, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS esl_connection_audit_logs (
   id UUID PRIMARY KEY,
-  connection_id UUID NOT NULL REFERENCES esl_connections(id),
+  connection_id UUID NOT NULL,
   company_id UUID NOT NULL REFERENCES companies(id),
   event_type VARCHAR(60) NOT NULL,
   actor_user_id UUID,
@@ -196,7 +209,9 @@ CREATE TABLE IF NOT EXISTS esl_connection_audit_logs (
   ip_address VARCHAR(64),
   user_agent TEXT,
   correlation_id VARCHAR(120) NOT NULL,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  FOREIGN KEY (connection_id, company_id)
+    REFERENCES esl_connections(id, company_id)
 );
 
 CREATE INDEX IF NOT EXISTS ix_esl_connection_audit_logs_company_time

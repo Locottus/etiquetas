@@ -32,3 +32,10 @@ This folder contains the new V2 program for a multi-provider ESL CRM platform.
 - The backend derives the destination connection from the persisted label; clients cannot override it.
 - Idempotency and correlation IDs on mutable operations.
 - Capability checks before provider operations.
+
+## Local runtime
+- Copy `.env.example` to `.env` and set a strong local `V2_DB_PASSWORD`.
+- Start the isolated PostgreSQL and API stack with `docker compose up --build -d` from this folder.
+- API liveness: `http://localhost:5002/api/v2/health`.
+- API/database readiness: `http://localhost:5002/api/v2/ready`.
+- PostgreSQL is published on port `5433` and uses the dedicated `fast-price-v2-data` volume.

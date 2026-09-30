@@ -13,6 +13,7 @@ V2 starts with an empty business dataset. There is no V1 data import, table reus
 ## Primary artifacts
 - `fast-price-v2.schema.sql`: initial SQL schema draft.
 - `migrations/`: migration files per environment rollout.
+- `seeds/001_zkong_provider.sql`: idempotent provider-catalog seed; contains no credentials.
 
 ## Baseline guarantees
 - Multiple active ESL connections per company and multiple accounts per provider.
@@ -27,3 +28,4 @@ V2 starts with an empty business dataset. There is no V1 data import, table reus
 - A label has at most one pending/active binding.
 - External identifiers are opaque text unique within their connection and resource scope.
 - A connection change is prohibited while a label has a pending/active binding and must be audited as a reassignment workflow.
+- Provider non-secret settings and secret input use separate JSON Schemas; secret values are never seeded or returned to clients.

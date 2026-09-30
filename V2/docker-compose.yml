@@ -1,0 +1,52 @@
+name: fast-price-v2
+
+services:
+  database:
+    image: postgres:16-alpine
+    container_name: fast-price-v2-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${V2_DB_NAME:-fast-price}
+      POSTGRES_USER: ${V2_DB_USER:-esl_v2_dev}
+      POSTGRES_PASSWORD: ${V2_DB_PASSWORD:?Set V2_DB_PASSWORD in V2/.env}
+    ports:
+      - "${V2_DB_HOST_PORT:-5433}:5432"
+    volumes:
+      - fast-price-v2-data:/var/lib/postgresql/data
+      - ./infrastructure/db/fast-price-v2.schema.sql:/docker-entrypoint-initdb.d/001-schema.sql:ro
+      - ./infrastructure/db/seeds/001_zkong_provider.sql:/docker-entrypoint-initdb.d/002-zkong-provider.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build:
+      context: .
+      dockerfile: apps/backend-v2/Dockerfile
+    container_name: esl-v2-backend
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 5000
+      DATABASE_URL: postgresql://${V2_DB_USER:-esl_v2_dev}:${V2_DB_PASSWORD}@database:5432/${V2_DB_NAME:-fast-price}
+    depends_on:
+      database:
+        condition: service_healthy
+    ports:
+      - "${V2_BACKEND_HOST_PORT:-5002}:5000"
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:5000/api/v2/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+volumes:
+  fast-price-v2-data:
+    name: fast-price-v2-data

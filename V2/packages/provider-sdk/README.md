@@ -1,3 +1,5 @@
+
+The initial implementation exports a registry keyed by stable `adapterKey` and rejects duplicate or missing adapters. Run its tests with `npm install` followed by `npm test`.
 # provider-sdk
 
 SDK and scaffolding templates for onboarding new ESL providers.
