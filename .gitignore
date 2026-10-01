@@ -11,6 +11,8 @@
 
 # Build and test outputs
 #**/dist/
+V2/apps/frontend-administrator-v2/dist/
+V2/apps/frontend-customer-v2/dist/
 **/.angular/
 **/out-tsc/
 **/coverage/

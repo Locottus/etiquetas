@@ -10,7 +10,7 @@ services:
       POSTGRES_USER: ${V2_DB_USER:-esl_v2_dev}
       POSTGRES_PASSWORD: ${V2_DB_PASSWORD:?Set V2_DB_PASSWORD in V2/.env}
     ports:
-      - "${V2_DB_HOST_PORT:-5433}:5432"
+      - "127.0.0.1:${V2_DB_HOST_PORT:-5433}:5432"
     volumes:
       - fast-price-v2-data:/var/lib/postgresql/data
       - ./infrastructure/db/fast-price-v2.schema.sql:/docker-entrypoint-initdb.d/001-schema.sql:ro
@@ -29,13 +29,20 @@ services:
     restart: unless-stopped
     environment:
       NODE_ENV: production
+      V2_DEMO_MODE: ${V2_DEMO_MODE:-false}
+      V2_JWT_SECRET: ${V2_JWT_SECRET:?Set V2_JWT_SECRET in V2/.env}
+      V2_JWT_EXPIRES_IN: ${V2_JWT_EXPIRES_IN:-8h}
+      V2_BOOTSTRAP_ADMIN_EMAIL: ${V2_BOOTSTRAP_ADMIN_EMAIL:?Set V2_BOOTSTRAP_ADMIN_EMAIL in V2/.env}
+      V2_BOOTSTRAP_ADMIN_PASSWORD: ${V2_BOOTSTRAP_ADMIN_PASSWORD:?Set V2_BOOTSTRAP_ADMIN_PASSWORD in V2/.env}
+      V2_DEMO_CUSTOMER_EMAIL: ${V2_DEMO_CUSTOMER_EMAIL:-}
+      V2_DEMO_CUSTOMER_PASSWORD: ${V2_DEMO_CUSTOMER_PASSWORD:-}
       PORT: 5000
       DATABASE_URL: postgresql://${V2_DB_USER:-esl_v2_dev}:${V2_DB_PASSWORD}@database:5432/${V2_DB_NAME:-fast-price}
     depends_on:
       database:
         condition: service_healthy
     ports:
-      - "${V2_BACKEND_HOST_PORT:-5002}:5000"
+      - "127.0.0.1:${V2_BACKEND_HOST_PORT:-5002}:5000"
     healthcheck:
       test:
         - CMD

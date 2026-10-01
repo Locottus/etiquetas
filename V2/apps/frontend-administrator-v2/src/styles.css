@@ -1,0 +1,35 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap');
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  color: var(--v2-ink);
+  background-color: var(--v2-paper);
+  font-family: 'DM Sans', sans-serif;
+}
+
+button,
+select {
+  font: inherit;
+}
+
+button {
+  color: inherit;
+}
+
+.mono {
+  font-family: 'Space Mono', monospace;
+}
+
+::selection {
+  color: var(--v2-ink);
+  background: var(--v2-lime);
+}

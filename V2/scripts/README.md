@@ -8,6 +8,7 @@ Operational scripts for V2.
 - Seed the certified provider catalog with ZKONG defaults, capabilities, and config schema; never seed credentials.
 - Seed development-only demo companies, connections, products, and labels only in explicitly non-production environments.
 - Validate a fresh installation, provider registry, adapter health, and tenant isolation.
+- Apply `infrastructure/db/seeds/002_zkong2_simulator.sql` and `003_multi_provider_demo.sql` only when `V2_DEMO_MODE=true` in a local environment.
 
 ## No V1 data migration
 V1 contains test data only. Do not create ETL, backfill, ID conversion, reconciliation, dual-write, or cutover scripts for V1 records. V1 code and API behavior may be inspected as implementation reference, but V2 business data starts empty.

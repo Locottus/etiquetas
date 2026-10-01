@@ -1,0 +1,114 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const jwt = require('jsonwebtoken');
+const { createApp } = require('../src/app');
+
+const jwtSecret = 'test-only-platform-support-secret-with-at-least-32-bytes';
+const adminId = '11111111-1111-4111-8111-111111111111';
+const customerId = '11111111-1111-4111-8111-111111111112';
+const companyId = '10000000-0000-4000-8000-000000000001';
+const otherCompanyId = '10000000-0000-4000-8000-000000000002';
+
+function tokenFor(userId, role, tenantId) {
+  return jwt.sign({ sub: userId, role, companyId: tenantId }, jwtSecret, {
+    algorithm: 'HS256', expiresIn: '5m', issuer: 'fast-price-v2', audience: 'fast-price-v2'
+  });
+}
+
+function createDatabase() {
+  const audit = [];
+  const companies = new Map([
+    [companyId, { id: companyId, code: 'DEMO', name: 'Demo company' }],
+    [otherCompanyId, { id: otherCompanyId, code: 'OTHER', name: 'Other company' }]
+  ]);
+  const database = {
+    audit,
+    async query(sql, parameters = []) {
+      if (sql.includes('FROM app_users AS user_account') && sql.includes('company.status AS "companyStatus"')) {
+        if (parameters[0] === adminId) return { rows: [{ role: 'platform_admin', companyId: null, companyStatus: null }] };
+        if (parameters[0] === customerId) return { rows: [{ role: 'customer', companyId, companyStatus: 'active' }] };
+        return { rows: [] };
+      }
+      if (sql.includes('SELECT id::text FROM companies WHERE id = $1::uuid AND status =')) {
+        return { rows: companies.has(parameters[0]) ? [{ id: parameters[0] }] : [] };
+      }
+      if (sql.includes('INSERT INTO platform_admin_customer_access_logs')) {
+        audit.push({ id: parameters[0], actorUserId: parameters[1], companyId: parameters[2], eventType: parameters[3], requestPath: parameters[5] });
+        return { rows: [{ id: parameters[0] }], rowCount: 1 };
+      }
+      if (sql.includes('UPDATE platform_admin_customer_access_logs SET response_status')) {
+        const event = audit.find((entry) => entry.id === parameters[0]);
+        if (event) event.responseStatus = parameters[1];
+        return { rows: [], rowCount: event ? 1 : 0 };
+      }
+      if (sql.includes('SELECT id::text, code, name FROM companies WHERE id = $1::uuid')) {
+        const company = companies.get(parameters[0]);
+        return { rows: company ? [company] : [] };
+      }
+      if (sql.includes('SELECT id::text, code, name') && sql.includes('FROM companies') && sql.includes('ORDER BY name')) {
+        return { rows: [...companies.values()] };
+      }
+      if (sql.includes('FROM esl_connections AS connection') && sql.includes('WHERE connection.company_id = $1::uuid')) return { rows: [] };
+      if (sql.includes('FROM products WHERE company_id = $1::uuid')) return { rows: [] };
+      if (sql.includes('FROM labels AS label') && sql.includes('WHERE label.company_id = $1::uuid')) return { rows: [] };
+      throw new Error(`Unexpected support test query: ${sql}`);
+    }
+  };
+  return database;
+}
+
+async function withServer(run) {
+  const database = createDatabase();
+  const app = createApp({ database, demoMode: true, jwtSecret });
+  const server = app.listen(0);
+  try {
+    const address = server.address();
+    await run(`http://127.0.0.1:${address.port}`, database);
+  } finally {
+    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+}
+
+test('platform admin must choose a company before opening Customer workspace', async () => {
+  await withServer(async (baseUrl, database) => {
+    const response = await fetch(`${baseUrl}/api/v2/customer/workspace`, {
+      headers: { authorization: `Bearer ${tokenFor(adminId, 'platform_admin', null)}` }
+    });
+
+    assert.equal(response.status, 400);
+    assert.equal((await response.json()).code, 'COMPANY_SCOPE_REQUIRED');
+    assert.equal(database.audit.length, 0);
+  });
+});
+
+test('platform admin can open an explicitly scoped company and the access is audited', async () => {
+  await withServer(async (baseUrl, database) => {
+    const response = await fetch(`${baseUrl}/api/v2/customer/workspace?companyId=${companyId}`, {
+      headers: { authorization: `Bearer ${tokenFor(adminId, 'platform_admin', null)}` }
+    });
+    const workspace = await response.json();
+    await new Promise((resolve) => setImmediate(resolve));
+
+    assert.equal(response.status, 200);
+    assert.equal(workspace.company.id, companyId);
+    assert.equal(database.audit.length, 1);
+    assert.equal(database.audit[0].actorUserId, adminId);
+    assert.equal(database.audit[0].companyId, companyId);
+    assert.equal(database.audit[0].eventType, 'customer_workspace_viewed');
+    assert.equal(database.audit[0].responseStatus, 200);
+  });
+});
+
+test('customer cannot override the company scope from its signed-in account', async () => {
+  await withServer(async (baseUrl, database) => {
+    const response = await fetch(`${baseUrl}/api/v2/customer/workspace?companyId=${otherCompanyId}`, {
+      headers: { authorization: `Bearer ${tokenFor(customerId, 'customer', companyId)}` }
+    });
+
+    assert.equal(response.status, 403);
+    assert.equal((await response.json()).code, 'TENANT_SCOPE_OVERRIDE_FORBIDDEN');
+    assert.equal(database.audit.length, 0);
+  });
+});

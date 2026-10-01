@@ -1,0 +1,25 @@
+<main class="customer-auth">
+  <section class="auth-form-panel">
+    <div class="brand-lockup"><span class="brand-mark">fp</span><span>fast-price<small>{{ locale.t('portal') }}</small></span><label class="login-language"><span>{{ locale.t('language') }}</span><select [value]="locale.currentLanguage()" (change)="locale.setLanguage($any($event.target).value)">@for (language of locale.availableLanguages; track language.code) {<option [value]="language.code" [selected]="locale.currentLanguage() === language.code">{{ language.label }}</option>}</select></label></div>
+    <p class="eyebrow">{{ locale.t('secureAccess') }}</p>
+    <h1>{{ locale.t('loginTitle') }}</h1>
+    <p class="auth-intro">{{ locale.t('loginHelp') }}</p>
+    <form [formGroup]="form" (ngSubmit)="submit()">
+      <label for="customer-email">{{ locale.t('email') }}</label>
+      <input id="customer-email" type="email" formControlName="email" autocomplete="username" placeholder="you@company.com" required>
+      <label for="customer-password">{{ locale.t('password') }}</label>
+      <input id="customer-password" type="password" formControlName="password" autocomplete="current-password" required>
+      @if (errorMessage()) { <p class="auth-error" role="alert">{{ errorMessage() }}</p> }
+      <button class="submit-button" type="submit" [disabled]="form.invalid || loading()">
+        <span>{{ loading() ? locale.t('signingIn') : locale.t('signIn') }}</span><svg lucideArrowRight [size]="17" aria-hidden="true"></svg>
+      </button>
+    </form>
+    <p class="security-note"><svg lucideShieldCheck [size]="15" aria-hidden="true"></svg>{{ locale.t('security') }}</p>
+  </section>
+  <aside class="customer-photo">
+    <img class="photo-background" [class.photo-background-active]="activeHeroImage() === 0" src="/shelf1.jpeg" [attr.alt]="activeHeroImage() === 0 ? locale.t('photoAlt') : ''" [attr.aria-hidden]="activeHeroImage() === 0 ? null : 'true'" fetchpriority="high">
+    <img class="photo-background" [class.photo-background-active]="activeHeroImage() === 1" src="/shelf2.jpeg" [attr.alt]="activeHeroImage() === 1 ? locale.t('photoDetailAlt') : ''" [attr.aria-hidden]="activeHeroImage() === 1 ? null : 'true'" loading="eager">
+    <div class="photo-caption"><span class="photo-kicker">{{ locale.t('photoKicker') }}</span><strong>{{ locale.t('photoTitle') }}</strong></div>
+    <img class="photo-detail" src="/shelf2.jpeg" alt="" aria-hidden="true" loading="lazy">
+  </aside>
+</main>

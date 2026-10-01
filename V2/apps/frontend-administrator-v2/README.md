@@ -59,3 +59,11 @@ ZKONG is preloaded in the provider catalog with `adapterKey: zkong`, EU base URL
 - Provider is a required inventory filter and visible attribute, not a separate duplicated product/label module.
 - Destructive connection deactivation shows impacted labels, pending operations, and bindings.
 - Label reassignment is a guided unbind/reconcile/remap workflow; direct connection edits are not offered.
+
+## Current implementation
+- Standalone Angular 21 application with responsive administrator navigation.
+- Login is restricted to the V2 `platform_admin` role; the signed JWT stays in tab-scoped `sessionStorage` and is cleared on 401 or sign-out.
+- Overview checks the live V2 API and PostgreSQL readiness endpoints.
+- Company, provider, connection, and operations views show explicit empty states until their authorized APIs are implemented.
+- In local demo mode, the provider catalog can enable/disable the simulated adapters and label routing can move unbound labels between the company's provider connections.
+- Run `npm install`, `npm test`, and `npm run build` from this folder. Development server: `http://localhost:4202`; `/api` is proxied to the local V2 backend on port `5002`.

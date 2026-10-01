@@ -1,0 +1,135 @@
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { Injectable, computed, inject, signal } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+
+export interface V2AuthUser {
+  id: string;
+  email: string;
+  displayName: string;
+  role: 'platform_admin' | 'customer';
+  companyId: string | null;
+  companyName: string | null;
+}
+
+interface AuthSession {
+  accessToken: string;
+  user: V2AuthUser;
+}
+
+interface LoginResponse extends AuthSession {
+  tokenType: 'Bearer';
+  expiresIn: string;
+}
+
+const STORAGE_KEY = 'fast-price-v2.customer.session';
+
+function isTokenExpired(token: string): boolean {
+  try {
+    const encoded = token.split('.')[1];
+    if (!encoded) return true;
+    const base64 = encoded.replace(/-/g, '+').replace(/_/g, '/');
+    const payload = JSON.parse(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '='))) as { exp?: number };
+    return typeof payload.exp !== 'number' || Date.now() >= payload.exp * 1000;
+  } catch {
+    return true;
+  }
+}
+
+function decodeClaims(token: string): { sub?: string; role?: string; companyId?: string | null } | null {
+  try {
+    const encoded = token.split('.')[1];
+    if (!encoded) return null;
+    const base64 = encoded.replace(/-/g, '+').replace(/_/g, '/');
+    return JSON.parse(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '='))) as { sub?: string; role?: string; companyId?: string | null };
+  } catch {
+    return null;
+  }
+}
+
+function hasValidRoleScope(session: AuthSession, claims: ReturnType<typeof decodeClaims>): boolean {
+  const isPlatformAdmin = session.user.role === 'platform_admin' && session.user.companyId === null;
+  const isCustomer = session.user.role === 'customer' && !!session.user.companyId;
+  return (isPlatformAdmin || isCustomer) &&
+    claims?.sub === session.user.id &&
+    claims.role === session.user.role &&
+    claims.companyId === session.user.companyId;
+}
+
+function restoreSession(): AuthSession | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = sessionStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const session = JSON.parse(raw) as AuthSession;
+    const claims = session?.accessToken ? decodeClaims(session.accessToken) : null;
+    if (!session.accessToken || !session.user || isTokenExpired(session.accessToken) ||
+      !hasValidRoleScope(session, claims)) {
+      sessionStorage.removeItem(STORAGE_KEY);
+      return null;
+    }
+    return session;
+  } catch {
+    sessionStorage.removeItem(STORAGE_KEY);
+    return null;
+  }
+}
+
+@Injectable({ providedIn: 'root' })
+export class V2AuthService {
+  private readonly http = inject(HttpClient);
+  private readonly session = signal<AuthSession | null>(restoreSession());
+
+  readonly user = computed(() => this.session()?.user ?? null);
+  readonly isAuthenticated = computed(() => {
+    const session = this.session();
+    return !!session && !isTokenExpired(session.accessToken) &&
+      hasValidRoleScope(session, decodeClaims(session.accessToken));
+  });
+  readonly isPlatformAdministrator = computed(() => this.user()?.role === 'platform_admin');
+
+  async login(email: string, password: string): Promise<{ success: boolean; message?: string }> {
+    try {
+      const result = await firstValueFrom(
+        this.http.post<LoginResponse>('/api/v2/auth/login', { email, password })
+      );
+      const hasSupportedRole = (result.user.role === 'platform_admin' && result.user.companyId === null) ||
+        (result.user.role === 'customer' && !!result.user.companyId);
+      if (!hasSupportedRole) {
+        this.logout();
+        return { success: false, message: 'This account cannot access the customer portal.' };
+      }
+
+      const session = { accessToken: result.accessToken, user: result.user };
+      this.session.set(session);
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(session));
+      return { success: true };
+    } catch (error) {
+      this.logout();
+      return { success: false, message: this.errorMessage(error) };
+    }
+  }
+
+  getToken(): string | null {
+    const session = this.session();
+    const claims = session?.accessToken ? decodeClaims(session.accessToken) : null;
+    if (!session || isTokenExpired(session.accessToken) || !hasValidRoleScope(session, claims)) {
+      this.logout();
+      return null;
+    }
+    return session.accessToken;
+  }
+
+  logout(): void {
+    this.session.set(null);
+    if (typeof window !== 'undefined') sessionStorage.removeItem(STORAGE_KEY);
+  }
+
+  private errorMessage(error: unknown): string {
+    if (error instanceof HttpErrorResponse) {
+      const message = error.error?.detail ?? error.error?.title;
+      if (typeof message === 'string') return message;
+    }
+    return 'Sign-in failed. Check your email and password.';
+  }
+
+}

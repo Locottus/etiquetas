@@ -1,0 +1,193 @@
+@if (auth.isAuthenticated()) {
+<div class="workspace">
+  @if (mobileMenuOpen()) {
+    <button class="scrim" type="button" aria-label="Close navigation" (click)="mobileMenuOpen.set(false)"></button>
+  }
+
+  <aside class="rail" [class.rail-open]="mobileMenuOpen()">
+    <div class="brand-lockup">
+      <div class="brand-mark" aria-hidden="true">E</div>
+      <div class="brand-copy">
+        <strong>fast-price</strong>
+        <span>{{ locale.t('adminPortal') }}</span>
+      </div>
+    </div>
+
+    <div class="rail-label">{{ locale.t('workspace') }}</div>
+    <nav aria-label="Administrator navigation">
+      <button type="button" [class.current]="activeView() === 'overview'" (click)="setView('overview')">
+        <svg lucideLayoutDashboard [size]="17" aria-hidden="true"></svg><span>{{ locale.t('overview') }}</span>
+      </button>
+      <button type="button" [class.current]="activeView() === 'companies'" (click)="setView('companies')">
+        <svg lucideBuilding2 [size]="17" aria-hidden="true"></svg><span>{{ locale.t('companies') }}</span>
+      </button>
+      <button type="button" [class.current]="activeView() === 'providers'" (click)="setView('providers')">
+        <svg lucideBoxes [size]="17" aria-hidden="true"></svg><span>{{ locale.t('providers') }}</span>
+      </button>
+      <button type="button" [class.current]="activeView() === 'connections'" (click)="setView('connections')">
+        <svg lucideCable [size]="17" aria-hidden="true"></svg><span>{{ locale.t('connections') }}</span>
+      </button>
+      <button type="button" [class.current]="activeView() === 'routing'" (click)="setView('routing')">
+        <svg lucideScanLine [size]="17" aria-hidden="true"></svg><span>{{ locale.t('routing') }}</span>
+      </button>
+      <button type="button" [class.current]="activeView() === 'operations'" (click)="setView('operations')">
+        <svg lucideActivity [size]="17" aria-hidden="true"></svg><span>{{ locale.t('operations') }}</span>
+      </button>
+    </nav>
+
+    <div class="rail-bottom">
+      <div class="environment-chip"><span class="environment-dot"></span>{{ locale.t('development') }}</div>
+      <div class="rail-footer"><span class="avatar">AD</span><span>{{ locale.t('platformAdmin') }}</span><span class="mono">01</span></div>
+    </div>
+  </aside>
+
+  <main class="main-area">
+    <header class="topbar">
+      <div class="crumbs"><span>{{ locale.t('platform') }}</span><span class="crumb-slash">/</span><strong>{{ activeView() }}</strong></div>
+      <div class="topbar-right">
+        <span class="instance-label"><span class="live-dot"></span>{{ locale.t('localInstance') }}</span>
+        <span class="admin-email">{{ auth.user()?.email }}</span>
+        <button class="logout-button" type="button" (click)="logout()" title="Sign out" aria-label="Sign out"><svg lucideLogOut [size]="16" aria-hidden="true"></svg></button>
+        <label class="language-picker"><span>{{ locale.t('language') }}</span><select [value]="locale.currentLanguage()" (change)="changeLanguage($any($event.target).value)">@for (language of locale.availableLanguages; track language.code) {<option [value]="language.code" [selected]="locale.currentLanguage() === language.code">{{ language.label }}</option>}</select></label>
+        <button class="mobile-menu" type="button" aria-label="Open navigation" (click)="mobileMenuOpen.set(true)">
+          <svg lucideLayoutDashboard [size]="18" aria-hidden="true"></svg>
+        </button>
+      </div>
+    </header>
+
+    @if (activeView() === 'overview') {
+      <section class="page-content">
+        <div class="page-title-row">
+          <div>
+            <p class="eyebrow">{{ locale.t('platformStatus') }} <span class="mono">/ 001</span></p>
+            <h1>{{ locale.t('overview') }}</h1>
+            <p class="intro">{{ demo.summary()?.companyName ?? locale.t('demoWorkspace') }} · {{ locale.t('multiProvider') }}</p>
+          </div>
+          <button class="refresh-button" type="button" (click)="refresh()" title="Refresh service status" aria-label="Refresh service status">
+            <svg lucideRefreshCw [size]="16" aria-hidden="true"></svg><span>{{ locale.t('refresh') }}</span>
+          </button>
+        </div>
+
+        <div class="service-grid" aria-label="Service status">
+          <article class="service-panel">
+            <div class="service-heading"><span>{{ locale.t('apiService') }}</span><svg lucideActivity [size]="17" aria-hidden="true"></svg></div>
+            <div class="service-value"><span class="state-orb" [class.state-good]="status.apiStatus() === 'online'" [class.state-bad]="status.apiStatus() === 'offline'"></span>{{ status.apiStatus() }}</div>
+            <p>backend-v2 · localhost:5002</p>
+          </article>
+          <article class="service-panel">
+            <div class="service-heading"><span>{{ locale.t('database') }}</span><svg lucideBoxes [size]="17" aria-hidden="true"></svg></div>
+            <div class="service-value"><span class="state-orb" [class.state-good]="status.databaseStatus() === 'online'" [class.state-bad]="status.databaseStatus() === 'offline'"></span>{{ status.databaseStatus() }}</div>
+            <p>fast-price · PostgreSQL</p>
+          </article>
+          <article class="service-panel dataset-panel">
+            <div class="service-heading"><span>{{ locale.t('demoData') }}</span><span class="mono">{{ locale.t('newIds') }}</span></div>
+            <div class="service-value">{{ demo.summary()?.products ?? '—' }} {{ locale.t('products') }} / {{ demo.summary()?.labels ?? '—' }} {{ locale.t('labels') }}</div>
+            <p>{{ locale.t('freshIds') }}</p>
+          </article>
+        </div>
+
+        <section class="lower-grid">
+          <article class="catalog-panel">
+            <div class="section-head"><div><p class="eyebrow">{{ locale.t('providerLayer') }}</p><h2>{{ locale.t('installedAdapters') }}</h2></div><span class="seed-badge">{{ demo.summary()?.enabledProviders ?? 0 }} {{ locale.t('enabled') }}</span></div>
+            @for (provider of demo.providers(); track provider.id) {
+              <div class="seed-row"><span class="provider-symbol" [class.provider-symbol-coral]="provider.code === 'zkong2'">{{ provider.code === 'zkong2' ? 'Z2' : 'Z' }}</span><div><strong>{{ provider.displayName }}</strong><span>{{ locale.t('adapterKey') }} <code>{{ provider.adapterKey }}</code></span></div><span class="version-tag">{{ provider.simulated ? locale.t('simulator') : provider.adapterVersion }}</span></div>
+            } @empty {
+              <div class="empty-inline">{{ locale.t('noProviders') }}</div>
+            }
+            <div class="seed-facts"><span><b>{{ demo.summary()?.connections ?? 0 }}</b> {{ locale.t('companyConnections') }}</span><span><b>{{ demo.summary()?.labels ?? 0 }}</b> {{ locale.t('routedLabels') }}</span></div>
+          </article>
+
+          <article class="next-panel">
+            <p class="eyebrow">IMPLEMENTATION TRACK</p>
+            <h2>{{ locale.t('routingActive') }}</h2>
+            <p>{{ locale.t('routingHelp') }}</p>
+            <div class="progress-track"><span></span></div>
+            <div class="progress-caption"><span>PLATFORM FOUNDATION</span><span class="mono">01 / 05</span></div>
+          </article>
+        </section>
+
+        <footer class="page-footer"><span>FAST-PRICE · ESL PLATFORM</span><span>{{ locale.t('lastCheck') }} {{ status.checkedAt() ?? '—' }}</span></footer>
+      </section>
+    } @else if (activeView() === 'providers') {
+      <section class="page-content management-page">
+        <div class="page-title-row">
+          <div><p class="eyebrow">{{ locale.t('platform') }} / {{ locale.t('providers') }}</p><h1>{{ locale.t('adminCatalogTitle') }}</h1><p class="intro">{{ locale.t('availabilityHelp') }}</p></div>
+          <span class="empty-count mono">{{ demo.providers().length }} PROVIDERS</span>
+        </div>
+        @if (demo.error()) { <p class="management-error" role="alert">{{ demo.error() }}</p> }
+        @for (provider of demo.providers(); track provider.id) {
+          <article class="management-row provider-management-row">
+            <div class="provider-mark" [class.provider-mark-blue]="provider.code === 'zkong'" [class.provider-mark-coral]="provider.code === 'zkong2'">{{ provider.code === 'zkong2' ? 'Z2' : 'Z' }}</div>
+            <div class="management-main"><strong>{{ provider.displayName }}</strong><span><code>{{ provider.adapterKey }}</code> · {{ provider.adapterVersion }}</span></div>
+            <span class="simulated-badge">{{ provider.simulated ? locale.t('simulated') : locale.t('catalogEntry') }}</span>
+            <label class="provider-toggle" [attr.for]="'provider-' + provider.id">
+              <span>{{ provider.enabled ? locale.t('enabled') : locale.t('disabled') }}</span>
+              <input [id]="'provider-' + provider.id" type="checkbox" [checked]="provider.enabled" [disabled]="demo.saving() || !provider.adapterInstalled" (change)="demo.setProviderEnabled(provider, $any($event.target).checked)">
+            </label>
+          </article>
+        } @empty {
+          <article class="empty-state"><h2>{{ locale.t('noProviders') }}</h2></article>
+        }
+        <p class="management-note">{{ locale.t('disableHelp') }}</p>
+      </section>
+    } @else if (activeView() === 'connections') {
+      <section class="page-content management-page">
+        <div class="page-title-row">
+          <div><p class="eyebrow">{{ locale.t('companyContext') }} / {{ locale.t('providers') }}</p><h1>{{ locale.t('connectionTitle') }}</h1><p class="intro">{{ locale.t('connectionHelp') }}</p></div>
+          <span class="empty-count mono">{{ demo.connections().length }} CONNECTIONS</span>
+        </div>
+        @for (connection of demo.connections(); track connection.id) {
+          <article class="management-row">
+            <span class="connection-dot" [class.connection-dot-off]="connection.status !== 'active' || !connection.providerEnabled"></span>
+            <div class="management-main"><strong>{{ connection.name }}</strong><span>{{ connection.providerName }} · {{ connection.adapterKey }}</span></div>
+            <span class="status-tag" [class.status-tag-off]="connection.status !== 'active' || !connection.providerEnabled">{{ connection.providerEnabled ? connection.status : locale.t('disabled') }}</span>
+            <span class="simulated-badge">{{ locale.t('simulated') }}</span>
+          </article>
+        } @empty {
+          <article class="empty-state"><h2>{{ locale.t('noRecords') }}</h2></article>
+        }
+      </section>
+    } @else if (activeView() === 'routing') {
+      <section class="page-content management-page">
+        <div class="page-title-row">
+          <div><p class="eyebrow">{{ locale.t('companyContext') }} / {{ locale.t('labels') }}</p><h1>{{ locale.t('labelRoutingTitle') }}</h1><p class="intro">{{ locale.t('labelRoutingHelp') }}</p></div>
+          <span class="empty-count mono">{{ demo.labels().length }} LABELS</span>
+        </div>
+        @if (demo.error()) { <p class="management-error" role="alert">{{ demo.error() }}</p> }
+        <div class="routing-table">
+          <div class="routing-head"><span>{{ locale.t('labelProduct') }}</span><span>{{ locale.t('provider') }}</span><span>{{ locale.t('route') }}</span></div>
+          @for (label of demo.labels(); track label.id) {
+            <div class="routing-row">
+              <div class="management-main"><strong class="mono">{{ label.displayCode }}</strong><span>{{ label.suggestedProductTitle ?? 'No product suggestion' }}</span></div>
+              <span class="provider-chip" [class.provider-chip-coral]="label.providerCode === 'zkong2'">{{ label.providerName }}</span>
+              <select [value]="label.connectionId" [disabled]="demo.saving() || label.hasActiveBinding" [attr.aria-label]="'Provider route for label ' + label.displayCode" (change)="demo.routeLabel(label.id, $any($event.target).value)">
+                @for (connection of demo.connections(); track connection.id) {
+                  <option [value]="connection.id" [disabled]="connection.status !== 'active' || !connection.providerEnabled">{{ connection.name }}</option>
+                }
+              </select>
+            </div>
+          } @empty {
+            <div class="empty-inline">{{ locale.t('noRecords') }}</div>
+          }
+        </div>
+        <p class="management-note">{{ locale.t('labelRoutingHelp') }}</p>
+      </section>
+    } @else {
+      <section class="page-content empty-page">
+        <div class="page-title-row">
+          <div><p class="eyebrow">WORKSPACE / {{ activeView() }}</p><h1>{{ activeView() === 'companies' ? 'Companies' : activeView() === 'providers' ? 'Provider catalog' : activeView() === 'connections' ? 'Connections' : 'Operations' }}</h1></div>
+          <span class="empty-count mono">0 RECORDS</span>
+        </div>
+        <article class="empty-state">
+          <div class="empty-icon"><svg lucideCircleHelp [size]="22" aria-hidden="true"></svg></div>
+          <h2>No records yet</h2>
+          <p>This V2 database is freshly initialized. The management endpoints for this section are not available yet.</p>
+          <button class="text-action" type="button" (click)="setView('overview')">Return to overview <span aria-hidden="true">↗</span></button>
+        </article>
+      </section>
+    }
+  </main>
+</div>
+} @else {
+  <app-admin-login (authenticated)="onAuthenticated()" />
+}

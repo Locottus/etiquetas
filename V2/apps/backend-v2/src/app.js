@@ -5,8 +5,19 @@ const { randomUUID } = require('node:crypto');
 const { createProblemDetails } = require('@esl-v2/shared-contracts');
 const helmet = require('helmet');
 const { pool } = require('./db/pool');
+const { demoProviderRegistry } = require('./adapters/simulated-providers');
+const { createDemoRouter } = require('./demo/demo.routes');
+const { createAuthService } = require('./auth/auth.service');
+const { createAuthRouter } = require('./auth/auth.routes');
+const { createAuthenticationMiddleware, requireRoles } = require('./auth/auth.middleware');
 
-function createApp({ database = pool } = {}) {
+function createApp({
+  database = pool,
+  demoMode = process.env.V2_DEMO_MODE === 'true',
+  providerRegistry = demoProviderRegistry,
+  jwtSecret = process.env.V2_JWT_SECRET,
+  jwtExpiresIn = process.env.V2_JWT_EXPIRES_IN ?? '8h',
+} = {}) {
   const app = express();
 
   app.disable('x-powered-by');
@@ -52,6 +63,30 @@ function createApp({ database = pool } = {}) {
     }
   });
 
+  const authService = database && jwtSecret
+    ? createAuthService({ database, jwtSecret, expiresIn: jwtExpiresIn, demoMode })
+    : null;
+  const authenticate = authService ? createAuthenticationMiddleware({ jwtSecret, database }) : null;
+  app.locals.authService = authService;
+
+  if (authService && authenticate) {
+    app.use('/api/v2/auth', createAuthRouter({ service: authService, authenticate }));
+  }
+
+  if (demoMode) {
+    if (!authService || !authenticate) {
+      throw new Error('V2_JWT_SECRET is required when V2_DEMO_MODE is enabled.');
+    }
+
+    app.use('/api/v2', createDemoRouter({
+      database,
+      registry: providerRegistry,
+      authenticate,
+      authorizeAdmin: requireRoles('platform_admin'),
+      authorizeCustomer: requireRoles('customer'),
+    }));
+  }
+
   app.use((request, response) => {
     const problem = createProblemDetails({
       status: 404,
@@ -66,6 +101,15 @@ function createApp({ database = pool } = {}) {
 
   app.use((error, request, response, next) => {
     if (response.headersSent) return next(error);
+
+    if (demoMode) {
+      console.error('V2 demo request failed', {
+        correlationId: request.correlationId,
+        name: error.name,
+        code: error.code,
+        message: error.message,
+      });
+    }
 
     const problem = createProblemDetails({
       status: error.status === 400 ? 400 : 500,

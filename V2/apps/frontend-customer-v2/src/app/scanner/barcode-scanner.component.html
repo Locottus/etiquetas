@@ -1,0 +1,15 @@
+<section class="scanner-overlay" role="dialog" aria-modal="true" [attr.aria-label]="title()">
+  <header><button type="button" class="close-button" [attr.aria-label]="locale.t('cameraClose')" (click)="close()">×</button><h2>{{ title() }}</h2></header>
+  <div class="scanner-viewport">
+    <video #preview playsinline muted autoplay></video>
+    <div class="scan-frame" aria-hidden="true"></div>
+    @if (errorMessage()) {
+      <p class="scanner-message scanner-error" role="alert">{{ errorMessage() }}</p>
+    } @else if (starting()) {
+      <p class="scanner-message" role="status">{{ locale.t('scannerStarting') }}</p>
+    } @else {
+      <p class="scanner-message" role="status">{{ locale.t('scannerHint') }}</p>
+    }
+  </div>
+  <footer><button type="button" (click)="close()">{{ locale.t('cameraClose') }}</button></footer>
+</section>

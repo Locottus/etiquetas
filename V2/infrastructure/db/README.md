@@ -14,6 +14,10 @@ V2 starts with an empty business dataset. There is no V1 data import, table reus
 - `fast-price-v2.schema.sql`: initial SQL schema draft.
 - `migrations/`: migration files per environment rollout.
 - `seeds/001_zkong_provider.sql`: idempotent provider-catalog seed; contains no credentials.
+- `seeds/002_zkong2_simulator.sql`: local-only second adapter catalog entry.
+- `seeds/003_multi_provider_demo.sql`: local demo company, two provider connections, seven products, and seven labels split between them.
+- `migrations/002_preserve_binding_history_on_label_reroute.sql`: keeps historical bindings tenant-scoped while allowing a safely unbound label to move to another connection.
+- `migrations/003_add_v2_authentication.sql`: adds independent V2 users with role and company constraints; does not import V1 users or passwords.
 
 ## Baseline guarantees
 - Multiple active ESL connections per company and multiple accounts per provider.
@@ -29,3 +33,4 @@ V2 starts with an empty business dataset. There is no V1 data import, table reus
 - External identifiers are opaque text unique within their connection and resource scope.
 - A connection change is prohibited while a label has a pending/active binding and must be audited as a reassignment workflow.
 - Provider non-secret settings and secret input use separate JSON Schemas; secret values are never seeded or returned to clients.
+- The demo seed reuses a small set of display/product values for functional testing but creates new V2 IDs and never copies V1 IDs, credentials, settings, or records wholesale.

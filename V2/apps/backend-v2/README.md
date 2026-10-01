@@ -55,3 +55,11 @@ Port the existing Python RSA login to `src/adapters/zkong/zkong-auth.js` using b
 - `npm test` runs the API HTTP tests.
 - `npm start` starts the API on port `5000` by default; set `PORT` to override it.
 - `GET /api/v2/health` is the initial liveness endpoint.
+- `POST /api/v2/auth/login` issues an HS256 JWT; `GET /api/v2/auth/me` returns the current profile.
+- Admin routes require `platform_admin`; Customer routes require `customer` and scope every query to the company in the current active user record.
+- In the local simulator, platform admins may use the Customer portal in support mode only after selecting an active company. Customer endpoints require an explicit company scope for admins, continue to derive Customer scope from the signed-in account, and record admin-scoped reads and mutations in `platform_admin_customer_access_logs`.
+- Apply `infrastructure/db/migrations/004_platform_admin_customer_access_audit.sql` after `003_add_v2_authentication.sql` before enabling Admin support on an existing V2 demo database. Keep `V2_DEMO_MODE=false` outside local simulator environments.
+- The platform admin is bootstrapped idempotently from `V2_BOOTSTRAP_ADMIN_EMAIL` and `V2_BOOTSTRAP_ADMIN_PASSWORD` after database migrations; the password is stored as a bcrypt hash. Configure the password as a deployment secret and never commit it. Bootstrap does not reset an existing account's password; the migrated `app_users` row preserves the account and hash.
+- With `V2_DEMO_MODE=true`, authenticated local `/api/v2/admin/*` and `/api/v2/customer/*` routes expose the simulator catalog, demo inventory, label routing, binding, and unbinding workflows.
+- The simulator has no production use and must remain disabled outside local development. Compose binds the service to loopback.
+- Local Admin and demo Customer credentials are configured through ignored `V2/.env` variables. V2 accounts are new; no V1 users or passwords are imported.
