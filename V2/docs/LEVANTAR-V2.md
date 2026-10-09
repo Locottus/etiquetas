@@ -187,4 +187,6 @@ Cambiar la contraseña de bootstrap en `.env` no cambia la contraseña de un usu
 
 ## 8. Alcance actual
 
+El portal administrador incluye **Usuarios**: crear cuentas, restablecer contraseñas de usuarios y cambiar la propia validando la contraseña actual. Para crear un cliente debe existir una empresa activa. Las contraseñas requieren 12 caracteres como mínimo y 72 bytes UTF-8 como máximo; su cambio invalida las sesiones anteriores. En instalaciones V2 existentes, aplica la migración `005_user_password_sessions.sql` antes de desplegar esta versión; en el RDS configurado ya se aplicó. No cambies `.env` para restablecer una cuenta existente.
+
 Algunas pantallas aún presentan estados vacíos mientras las APIs correspondientes se completan. Los flujos de catálogo e inventario multi-proveedor disponibles en los portales dependen del simulador local y de `V2_DEMO_MODE=true`. No uses cuentas, datos ni secretos de V1 para configurar V2.

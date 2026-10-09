@@ -55,7 +55,7 @@ export class AppShellComponent {
   setView(view: AdminView): void {
     this.activeView.set(view);
     this.mobileMenuOpen.set(false);
-    if (this.auth.isAuthenticated()) void this.demo.load();
+    if (view !== 'users' && this.auth.isAuthenticated()) void this.demo.load();
   }
 
   refresh(): void {

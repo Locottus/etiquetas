@@ -109,14 +109,11 @@ function createApp({
   app.use((error, request, response, next) => {
     if (response.headersSent) return next(error);
 
-    if (demoMode) {
-      console.error('V2 demo request failed', {
-        correlationId: request.correlationId,
-        name: error.name,
-        code: error.code,
-        message: error.message,
-      });
-    }
+    console.error('V2 request failed', {
+      correlationId: request.correlationId,
+      name: error.name,
+      code: error.code,
+    });
 
     const problem = createProblemDetails({
       status: error.status === 400 ? 400 : 500,

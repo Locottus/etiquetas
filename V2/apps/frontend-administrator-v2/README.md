@@ -61,6 +61,10 @@ ZKONG is preloaded in the provider catalog with `adapterKey: zkong`, EU base URL
 - Label reassignment is a guided unbind/reconcile/remap workflow; direct connection edits are not offered.
 
 ## Current implementation
+- The **Users** section works without demo mode: create platform administrators or customers assigned to an active company, list users with pagination, reset a selected user's password, and change your own password after verifying the current password.
+- Password forms require confirmation and enforce the backend policy (12 characters minimum, 72 UTF-8 bytes maximum). Successful changes revoke all sessions for the target user; changing your own password signs you out. Errors from the API are displayed, and password fields are cleared after successful mutations.
+- Customer creation is unavailable until an active company exists; the form never creates or assumes a demo company.
+- Existing deployments require `infrastructure/db/migrations/005_user_password_sessions.sql` before using this backend release.
 - Standalone Angular 21 application with responsive administrator navigation.
 - Login is restricted to the V2 `platform_admin` role; the signed JWT stays in tab-scoped `sessionStorage` and is cleared on 401 or sign-out.
 - Overview checks the live V2 API and PostgreSQL readiness endpoints.

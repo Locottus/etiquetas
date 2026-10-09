@@ -10,6 +10,7 @@ V2 starts with an empty business dataset. There is no V1 data import, table reus
 - Initialization uses the current baseline (which already includes migrations 002 and 003), the ZKONG provider catalog seed, and migration 004 for admin access auditing. Do not replay migration 002 on this baseline.
 - Initialization inserts no companies, products, labels, or demo customers. The API separately bootstraps the configured platform administrator at startup.
 - Initialization refuses non-empty schemas. Review and apply only pending migrations on existing installations.
+- `migrations/005_user_password_sessions.sql` adds `app_users.token_version` for JWT session revocation after password changes. Apply it before deploying the user-management endpoints on an existing database; it does not alter passwords or insert users. Fresh initialization includes it.
 - Download the official AWS RDS CA bundle to ignored `certs/global-bundle.pem`; RDS connections use verified TLS. Instructions are in the [startup manual](../../docs/LEVANTAR-V2.md).
 
 ## Conventions

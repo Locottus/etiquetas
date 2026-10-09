@@ -88,8 +88,10 @@ test('user list provides bounded pagination without credentials', async () => {
 test('HTTP authorization, password changes and session revocation work outside demo mode', async () => {
   let hash = await bcrypt.hash(password, 4);
   let version = 0;
+  const customerId = '33333333-3333-4333-8333-333333333333';
   const database = { query: async (sql, parameters) => {
     if (sql.includes('WHERE user_account.id') && sql.includes('companyStatus')) {
+      if (parameters[0] === customerId) return { rows: [{ role: 'customer', companyId, companyStatus: 'active', tokenVersion: 0 }] };
       return { rows: [{ role: 'platform_admin', companyId: null, tokenVersion: version }] };
     }
     if (sql.startsWith('SELECT password_hash')) return { rows: [{ password_hash: hash }] };
@@ -101,14 +103,17 @@ test('HTTP authorization, password changes and session revocation work outside d
   } };
   const app = createApp({ database, jwtSecret: secret, demoMode: false });
   const server = app.listen(0);
-  const token = (role = 'platform_admin', tokenVersion = version) => jwt.sign({ sub: id, role, companyId: null, tokenVersion }, secret, {
+  const token = (role = 'platform_admin', tokenVersion = version) => jwt.sign({ sub: role === 'customer' ? customerId : id, role, companyId: role === 'customer' ? companyId : null, tokenVersion }, secret, {
     issuer: 'fast-price-v2', audience: 'fast-price-v2', expiresIn: '1h',
   });
   const base = `http://127.0.0.1:${server.address().port}/api/v2`;
   const adminToken = token();
   try {
     assert.equal((await fetch(`${base}/admin/users`)).status, 401);
-    assert.equal((await fetch(`${base}/admin/users`, { headers: { Authorization: `Bearer ${token('customer')}` } })).status, 401);
+    const customerHeaders = { Authorization: `Bearer ${token('customer', 0)}`, 'Content-Type': 'application/json' };
+    assert.equal((await fetch(`${base}/admin/users`, { headers: customerHeaders })).status, 403);
+    assert.equal((await fetch(`${base}/admin/users`, { method: 'POST', headers: customerHeaders, body: '{}' })).status, 403);
+    assert.equal((await fetch(`${base}/admin/users/${id}/password`, { method: 'PATCH', headers: customerHeaders, body: '{}' })).status, 403);
     assert.equal((await fetch(`${base}/admin/users`, { headers: { Authorization: `Bearer ${adminToken}` } })).status, 200);
     const change = await fetch(`${base}/auth/password`, {
       method: 'PATCH', headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },

@@ -69,3 +69,22 @@ Port the existing Python RSA login to `src/adapters/zkong/zkong-auth.js` using b
 - With `V2_DEMO_MODE=true`, authenticated local `/api/v2/admin/*` and `/api/v2/customer/*` routes expose the simulator catalog, demo inventory, label routing, binding, and unbinding workflows.
 - The simulator has no production use and must remain disabled outside local development. Compose binds the service to loopback.
 - Local Admin and demo Customer credentials are configured through ignored `V2/.env` variables. V2 accounts are new; no V1 users or passwords are imported.
+
+## User administration and passwords
+
+These authenticated endpoints are available with demo mode disabled:
+
+| Method | Endpoint | Permission | Body / response |
+| --- | --- | --- | --- |
+| GET | `/api/v2/admin/users?offset=0` | `platform_admin` | `{ users, hasMore }`, 50 users per page, ordered by creation date and ID |
+| GET | `/api/v2/admin/users/companies` | `platform_admin` | `{ companies }`, active companies for customer assignment |
+| POST | `/api/v2/admin/users` | `platform_admin` | `{ email, displayName, role, companyId, password }`; returns `201` with `{ user }` |
+| PATCH | `/api/v2/admin/users/:userId/password` | `platform_admin` | `{ newPassword }`; returns `204` |
+| PATCH | `/api/v2/auth/password` | Any authenticated V2 user | `{ currentPassword, newPassword }`; returns `204`; target is always the signed-in account |
+
+- Roles are `platform_admin` or `customer`. Customers require an existing active company UUID; platform administrators require `companyId: null` (or omitted).
+- Emails are normalized and case-insensitively unique; duplicates return `409`. Invalid input returns `400`; an unknown reset target returns `404`; customers cannot administer users (`403`).
+- New passwords require at least 12 characters and at most 72 UTF-8 bytes to prevent bcrypt truncation. They are hashed with bcrypt; no API returns password hashes or passwords.
+- Password changes increment `token_version`, revoking all existing JWT sessions for that user, including the current session. The user must sign in again. Legacy tokens without a version remain valid only while the account version is zero.
+- Apply [migration 005](../../infrastructure/db/migrations/005_user_password_sessions.sql) before deploying this release to an existing V2 database. Fresh `db:init` installations include the column. Do not recreate existing tables.
+- The administrator's **Users** view provides creation, paginated listing, password resets and own-password changes with confirmation. Bootstrap never overwrites a password changed through these endpoints; changing `.env` alone is not a password reset.

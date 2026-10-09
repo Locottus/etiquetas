@@ -62,8 +62,8 @@ function createUserService(database) {
     try {
       const result = await database.query(`
         INSERT INTO app_users (id, email, password_hash, display_name, role, company_id)
-        SELECT $1::uuid, $2, $3, $4, $5, $6::uuid
-        WHERE $5 = 'platform_admin' OR EXISTS (
+        SELECT $1::uuid, $2, $3, $4, $5::varchar, $6::uuid
+        WHERE $5::varchar = 'platform_admin' OR EXISTS (
           SELECT 1 FROM companies WHERE id = $6::uuid AND status = 'active'
         )
         RETURNING id::text, email, display_name AS "displayName", role,
