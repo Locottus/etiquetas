@@ -4,6 +4,14 @@ This folder defines the greenfield data plane for ESL CRM V2.
 
 V2 starts with an empty business dataset. There is no V1 data import, table reuse, backfill, or production cutover. Versioned `migrations/` evolve only the V2 schema between V2 releases and environments.
 
+## External PostgreSQL / RDS
+- Configure `V2_DB_SCHEMA=esl_v2` to isolate V2 tables inside an existing database, without reusing its `public` tables.
+- From `apps/backend-v2`, run `npm run db:check` for a read-only connection/TLS check and `npm run db:init` to initialize an empty dedicated schema transactionally.
+- Initialization uses the current baseline (which already includes migrations 002 and 003), the ZKONG provider catalog seed, and migration 004 for admin access auditing. Do not replay migration 002 on this baseline.
+- Initialization inserts no companies, products, labels, or demo customers. The API separately bootstraps the configured platform administrator at startup.
+- Initialization refuses non-empty schemas. Review and apply only pending migrations on existing installations.
+- Download the official AWS RDS CA bundle to ignored `certs/global-bundle.pem`; RDS connections use verified TLS. Instructions are in the [startup manual](../../docs/LEVANTAR-V2.md).
+
 ## Conventions
 - `snake_case`, plural table names.
 - Provider integration tables with `esl_` prefix.

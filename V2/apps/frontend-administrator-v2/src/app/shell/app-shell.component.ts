@@ -15,8 +15,9 @@ import { DemoAdminService } from '../core/demo-admin.service';
 import { LoginComponent } from '../auth/login.component';
 import { V2AuthService } from '../auth/v2-auth.service';
 import { LocalizationService } from '../core/localization.service';
+import { UsersComponent } from '../users/users.component';
 
-type AdminView = 'overview' | 'companies' | 'providers' | 'connections' | 'routing' | 'operations';
+type AdminView = 'overview' | 'companies' | 'providers' | 'connections' | 'routing' | 'operations' | 'users';
 
 @Component({
   selector: 'app-root',
@@ -30,7 +31,8 @@ type AdminView = 'overview' | 'companies' | 'providers' | 'connections' | 'routi
     LucideLogOut,
     LucideRefreshCw,
     LucideScanLine,
-    LoginComponent
+    LoginComponent,
+    UsersComponent
   ],
   templateUrl: './app-shell.component.html',
   styleUrl: './app-shell.component.css'

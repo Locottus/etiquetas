@@ -10,6 +10,8 @@ const { createDemoRouter } = require('./demo/demo.routes');
 const { createAuthService } = require('./auth/auth.service');
 const { createAuthRouter } = require('./auth/auth.routes');
 const { createAuthenticationMiddleware, requireRoles } = require('./auth/auth.middleware');
+const { createUserService } = require('./users/users.service');
+const { createUserRouters } = require('./users/users.routes');
 
 function createApp({
   database = pool,
@@ -71,6 +73,11 @@ function createApp({
 
   if (authService && authenticate) {
     app.use('/api/v2/auth', createAuthRouter({ service: authService, authenticate }));
+    const users = createUserRouters({
+      service: createUserService(database), authenticate, authorizeAdmin: requireRoles('platform_admin'),
+    });
+    app.use('/api/v2/admin/users', users.admin);
+    app.use('/api/v2/auth/password', users.account);
   }
 
   if (demoMode) {

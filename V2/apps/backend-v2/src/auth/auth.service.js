@@ -65,6 +65,7 @@ function createAuthService({ database, jwtSecret, expiresIn = '8h', demoMode = f
     const normalizedEmail = email.trim().toLowerCase();
     const result = await database.query(`
       SELECT user_account.id::text, user_account.email, user_account.password_hash AS "passwordHash",
+             user_account.token_version AS "tokenVersion",
              user_account.display_name AS "displayName", user_account.role,
              user_account.company_id::text AS "companyId", user_account.active,
              user_account.valid_from AS "validFrom", user_account.valid_until AS "validUntil",
@@ -92,6 +93,7 @@ function createAuthService({ database, jwtSecret, expiresIn = '8h', demoMode = f
         email: user.email,
         role: user.role,
         companyId: user.companyId,
+        tokenVersion: user.tokenVersion ?? 0,
       },
       jwtSecret,
       {

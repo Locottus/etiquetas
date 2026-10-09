@@ -4,7 +4,7 @@ WORKDIR /workspace
 
 COPY packages/shared-contracts ./packages/shared-contracts
 COPY packages/provider-sdk ./packages/provider-sdk
-COPY infrastructure/db/seeds ./infrastructure/db/seeds
+COPY infrastructure/db ./infrastructure/db
 COPY apps/backend-v2/package.json apps/backend-v2/package-lock.json ./apps/backend-v2/
 
 WORKDIR /workspace/apps/backend-v2

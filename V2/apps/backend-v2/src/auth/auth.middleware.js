@@ -37,6 +37,7 @@ function createAuthenticationMiddleware({ jwtSecret, database }) {
     try {
       const result = await database.query(`
         SELECT user_account.role, user_account.company_id::text AS "companyId",
+               user_account.token_version AS "tokenVersion",
                company.status AS "companyStatus"
         FROM app_users AS user_account
         LEFT JOIN companies AS company ON company.id = user_account.company_id
@@ -47,6 +48,7 @@ function createAuthenticationMiddleware({ jwtSecret, database }) {
       const currentUser = result.rows[0];
       if (
         !currentUser || currentUser.role !== claims.role ||
+        (currentUser.tokenVersion ?? 0) !== (claims.tokenVersion ?? 0) ||
         (currentUser.companyId ?? null) !== (claims.companyId ?? null) ||
         (currentUser.role === 'customer' && currentUser.companyStatus !== 'active')
       ) {

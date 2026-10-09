@@ -34,10 +34,13 @@ This folder contains the new V2 program for a multi-provider ESL CRM platform.
 - Capability checks before provider operations.
 
 ## Local runtime
+- For an external PostgreSQL/RDS database, select `COMPOSE_FILE=docker-compose.rds.yml` in ignored `.env`, configure the separate `V2_DB_*` connection fields and verified TLS, and initialize a dedicated `esl_v2` schema before starting the API. This mode never starts local PostgreSQL and forces demo mode off; see the manual linked below.
 - Copy `.env.example` to `.env` and set a strong local `V2_DB_PASSWORD`. Set `V2_DEMO_MODE=true` only for the local simulator.
-- Start the isolated PostgreSQL and API stack with `docker compose up --build -d` from this folder.
+- With the default Compose file, start the isolated PostgreSQL and API stack with `docker compose up --build -d` from this folder.
 - API liveness: `http://localhost:5002/api/v2/health`.
 - API/database readiness: `http://localhost:5002/api/v2/ready`.
 - PostgreSQL is published on port `5433` and uses the dedicated `fast-price-v2-data` volume.
 - Demo API routes require V2 JWT login and exist only for local simulator testing. Compose binds the API and database to `127.0.0.1`; never enable demo mode in production.
 - Local logins are separate from V1: Admin and demo Customer emails/passwords are configured in the ignored `.env` file. Admin tokens carry the `platform_admin` role; Customer tokens are bound to one company.
+
+For a complete Windows/PowerShell walkthrough, including both Angular portals, see [Manual para levantar ESL CRM V2](./docs/LEVANTAR-V2.md).

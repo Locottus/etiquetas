@@ -1,13 +1,9 @@
 'use strict';
 
 const { Pool } = require('pg');
+const { getPoolConfig } = require('./config');
 
-const pool = process.env.DATABASE_URL
-  ? new Pool({
-      connectionString: process.env.DATABASE_URL,
-      max: 10,
-      connectionTimeoutMillis: 5000,
-    })
-  : null;
+const config = getPoolConfig();
+const pool = config ? new Pool(config) : null;
 
 module.exports = { pool };

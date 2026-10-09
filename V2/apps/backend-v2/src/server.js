@@ -14,7 +14,7 @@ let server;
 
 async function start() {
   if (!pool || !app.locals.authService) {
-    throw new Error('DATABASE_URL and V2_JWT_SECRET are required to start backend-v2.');
+    throw new Error('Database configuration (V2_DB_HOST or DATABASE_URL) and V2_JWT_SECRET are required to start backend-v2.');
   }
 
   if (process.env.V2_DEMO_MODE === 'true') {

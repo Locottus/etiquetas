@@ -41,6 +41,9 @@ V2/apps/frontend-customer-v2/dist/
 !**/.env.example
 !**/.env.*.example
 
+# Downloaded AWS RDS trust bundle
+V2/infrastructure/db/certs/
+
 # Logs
 *.log
 **/npm-debug.log*

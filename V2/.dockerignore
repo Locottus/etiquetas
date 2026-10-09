@@ -4,3 +4,4 @@
 **/.git
 **/dist
 **/coverage
+infrastructure/db/certs
