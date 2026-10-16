@@ -59,5 +59,21 @@ test('readiness checks the database connection', async () => {
     await new Promise((resolve, reject) => {
       server.close((error) => error ? reject(error) : resolve());
     });
+
   }
+});
+
+test('simulator onboarding and domain routes remain unavailable outside demo mode', async () => {
+  const server = createApp({ database: null, demoMode: false }).listen(0);
+  try {
+    for (const [path, method] of [
+      ['/admin/adapters', 'GET'], ['/admin/stores', 'GET'], ['/admin/providers', 'POST'],
+      ['/admin/connections', 'POST'], ['/admin/labels', 'POST'], ['/customer/bindings', 'POST'],
+      ['/admin/labels/50000000-0000-4000-8000-000000000001/enroll-target', 'POST'],
+    ]) {
+      const response = await fetch(`http://127.0.0.1:${server.address().port}/api/v2${path}`, { method });
+      assert.equal(response.status, 404);
+      assert.equal((await response.json()).code, 'RESOURCE_NOT_FOUND');
+    }
+  } finally { await new Promise((resolve) => server.close(resolve)); }
 });

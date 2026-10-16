@@ -47,6 +47,7 @@ export class BarcodeScannerService {
   private zxingControls: ZxingControls | null = null;
   private animationFrameId: number | null = null;
   private active = false;
+  private generation = 0;
 
   isSupported(): boolean {
     return typeof navigator !== 'undefined' && Boolean(navigator.mediaDevices?.getUserMedia);
@@ -56,10 +57,11 @@ export class BarcodeScannerService {
     if (!this.isSupported()) throw new BarcodeScanError('unsupported', 'Camera scanning is unavailable. Enter the code manually.');
     this.stop();
     this.active = true;
+    const generation = this.generation;
 
     const emitOnce = (value: string): void => {
       const code = value.trim();
-      if (!this.active || !code) return;
+      if (!this.active || generation !== this.generation || !code) return;
       this.active = false;
       onDetect(code);
     };
@@ -67,17 +69,19 @@ export class BarcodeScannerService {
     try {
       const nativeDetector = getNativeDetectorConstructor();
       if (nativeDetector) {
-        await this.startNative(nativeDetector, video, emitOnce);
+        await this.startNative(nativeDetector, video, emitOnce, generation);
       } else {
-        await this.startZxing(video, emitOnce);
+        await this.startZxing(video, emitOnce, generation);
       }
     } catch (error) {
+      if (generation !== this.generation) return;
       this.stop();
       throw toScanError(error);
     }
   }
 
   stop(): void {
+    this.generation++;
     this.active = false;
     if (this.animationFrameId !== null) {
       cancelAnimationFrame(this.animationFrameId);
@@ -92,7 +96,8 @@ export class BarcodeScannerService {
   private async startNative(
     detectorConstructor: NativeBarcodeDetectorConstructor,
     video: HTMLVideoElement,
-    emit: (value: string) => void
+    emit: (value: string) => void,
+    generation: number
   ): Promise<void> {
     let formats = NATIVE_FORMATS;
     try {
@@ -100,19 +105,26 @@ export class BarcodeScannerService {
       const intersection = supported.filter((format) => NATIVE_FORMATS.includes(format));
       if (intersection.length) formats = intersection;
     } catch { /* use standard retail formats */ }
+    if (generation !== this.generation) return;
 
     const detector = new detectorConstructor({ formats });
-    this.stream = await navigator.mediaDevices.getUserMedia({
+    const stream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
       audio: false
     });
-    video.srcObject = this.stream;
+    if (generation !== this.generation) {
+      stream.getTracks().forEach((track) => track.stop());
+      return;
+    }
+    this.stream = stream;
+    video.srcObject = stream;
     video.setAttribute('playsinline', 'true');
     video.muted = true;
     await video.play();
+    if (generation !== this.generation) return;
 
     const scanFrame = async (): Promise<void> => {
-      if (!this.active) return;
+      if (!this.active || generation !== this.generation) return;
       try {
         if (video.readyState >= 2) {
           const results = await detector.detect(video);
@@ -120,16 +132,17 @@ export class BarcodeScannerService {
           if (first) return emit(first.rawValue);
         }
       } catch { /* transient decode errors occur between frames */ }
-      if (this.active) this.animationFrameId = requestAnimationFrame(() => void scanFrame());
+      if (this.active && generation === this.generation) this.animationFrameId = requestAnimationFrame(() => void scanFrame());
     };
     this.animationFrameId = requestAnimationFrame(() => void scanFrame());
   }
 
-  private async startZxing(video: HTMLVideoElement, emit: (value: string) => void): Promise<void> {
+  private async startZxing(video: HTMLVideoElement, emit: (value: string) => void, generation: number): Promise<void> {
     const [{ BrowserMultiFormatReader }, { BarcodeFormat, DecodeHintType }] = await Promise.all([
       import('@zxing/browser'),
       import('@zxing/library')
     ]);
+    if (generation !== this.generation) return;
     const hints = new Map<number, unknown>();
     hints.set(DecodeHintType.POSSIBLE_FORMATS, [
       BarcodeFormat.EAN_13, BarcodeFormat.EAN_8, BarcodeFormat.UPC_A, BarcodeFormat.UPC_E,
@@ -138,11 +151,16 @@ export class BarcodeScannerService {
     ]);
     hints.set(DecodeHintType.TRY_HARDER, true);
     const reader = new BrowserMultiFormatReader(hints as never, { delayBetweenScanAttempts: 120 });
-    this.zxingControls = await reader.decodeFromConstraints(
+    const controls = await reader.decodeFromConstraints(
       { video: { facingMode: { ideal: 'environment' } }, audio: false },
       video,
       (result) => { if (result) emit(result.getText()); }
     );
+    if (generation !== this.generation) {
+      controls.stop();
+      return;
+    }
+    this.zxingControls = controls;
     this.stream = video.srcObject instanceof MediaStream ? video.srcObject : null;
   }
 }

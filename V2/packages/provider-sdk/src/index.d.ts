@@ -4,6 +4,9 @@ export interface ProviderAdapter {
   adapterKey: string;
   version: string;
   capabilities: Readonly<Record<string, boolean>>;
+  simulated?: boolean;
+  configSchema?: Readonly<Record<string, unknown>>;
+  secretSchema?: Readonly<Record<string, unknown>>;
   [operation: string]: unknown;
 }
 
@@ -18,6 +21,11 @@ export interface ProviderRegistry {
 }
 
 export declare function createProviderRegistry(): ProviderRegistry;
+export declare function effectiveCapabilities(
+  adapter: ProviderAdapter | undefined,
+  providerCapabilities?: Readonly<Record<string, boolean>>,
+  overrides?: Readonly<Record<string, boolean>>,
+): Record<string, boolean>;
 export declare function createProblemDetails(input: {
   status: number;
   code: string;

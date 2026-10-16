@@ -14,13 +14,13 @@ VALUES (
   'zkong2',
   'ZKONG2 Simulator',
   'zkong2-simulator',
-  '1.0.0-simulator',
+  '1.1.0-simulator',
   '{
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
     "additionalProperties": false,
     "properties": {
-      "simulationProfile": { "type": "string", "enum": ["standard"], "default": "standard" }
+      "simulationProfile": { "type": "string", "enum": ["standard", "SIMULATED"], "default": "standard" }
     }
   }'::jsonb,
   '{
@@ -35,6 +35,7 @@ VALUES (
     "products": true,
     "labels": true,
     "bindings": true,
+    "unbinding": true,
     "refresh": true,
     "templates": false,
     "accessPoints": false,

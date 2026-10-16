@@ -1,12 +1,15 @@
 'use strict';
 
 const { createProviderRegistry } = require('@esl-v2/provider-sdk');
+const { createZkong2Simulator } = require('./zkong2-simulator');
 
 function createSimulatedProvider({ adapterKey, providerCode, operationPrefix }) {
   return Object.freeze({
     adapterKey,
     version: '1.0.0-simulator',
     simulated: true,
+    configSchema: Object.freeze({ type: 'object', properties: { simulationProfile: { const: 'SIMULATED' } }, additionalProperties: false }),
+    secretSchema: Object.freeze({ type: 'object', properties: {}, additionalProperties: false }),
     capabilities: Object.freeze({
       authentication: true,
       stores: true,
@@ -20,7 +23,7 @@ function createSimulatedProvider({ adapterKey, providerCode, operationPrefix }) 
     },
     async publishProduct({ product, connectionId }) {
       return {
-        externalId: `${operationPrefix}:product:${product.sku || product.id}`,
+        externalId: `${operationPrefix}:${connectionId}:product:${product.sku || product.id}`,
         connectionId,
         simulated: true,
       };
@@ -55,10 +58,11 @@ function createDemoProviderRegistry() {
     providerCode: 'zkong',
     operationPrefix: 'zkong-sim',
   }));
+  registry.register(createZkong2Simulator());
   registry.register(createSimulatedProvider({
-    adapterKey: 'zkong2-simulator',
-    providerCode: 'zkong2',
-    operationPrefix: 'zkong2-sim',
+    adapterKey: 'generic-simulator',
+    providerCode: 'generic-simulator',
+    operationPrefix: 'generic-sim',
   }));
 
   return registry;

@@ -83,6 +83,10 @@ describe('Customer AppShellComponent', () => {
     const fixture = TestBed.createComponent(AppShellComponent);
     const component = fixture.componentInstance;
     const workspace = TestBed.inject(CustomerWorkspaceService);
+    workspace.lastResults.set(['label-1', 'label-2'].map((labelId) => ({
+      labelId, displayCode: labelId, connectionId: 'connection-1', connectionName: 'Demo',
+      providerCode: 'zkong', providerName: 'ZKONG', status: 'succeeded'
+    })));
     component.selectedProductId.set('product-1');
     component.toggleLabel('label-1', true);
     component.toggleLabel('label-2', true);
@@ -91,6 +95,150 @@ describe('Customer AppShellComponent', () => {
 
     expect(workspace.bind).toHaveBeenCalledWith('product-1', ['label-1', 'label-2']);
     expect(component.selectedLabelIds()).toEqual([]);
+  });
+
+  it('retains unsuccessful selections instead of reporting complete success', async () => {
+    const fixture = TestBed.createComponent(AppShellComponent);
+    const component = fixture.componentInstance;
+    const workspace = TestBed.inject(CustomerWorkspaceService);
+    workspace.lastResults.set([{
+      labelId: 'label-1', displayCode: 'TAG-1', connectionId: 'connection-1', connectionName: 'Demo',
+      providerCode: 'zkong', providerName: 'ZKONG', status: 'succeeded'
+    }]);
+    component.selectedProductId.set('product-1');
+    component.toggleLabel('label-1', true);
+    component.toggleLabel('label-2', true);
+    await component.submitBinding();
+    expect(component.selectedLabelIds()).toEqual(['label-2']);
+    expect(component.bindNotice()).toBe(component.locale.t('partialBinding'));
+  });
+
+  it('filters labels by connection, provider and search without clearing selections', () => {
+    const fixture = TestBed.createComponent(AppShellComponent);
+    const component = fixture.componentInstance;
+    component.toggleLabel('label-1', true);
+    component.searchQuery.set('tag-2');
+    component.providerFilter.set('zkong2');
+    component.connectionFilter.set('connection-2');
+    expect(component.filteredLabels().map((label) => label.id)).toEqual(['label-2']);
+    expect(component.selectedLabelIds()).toEqual(['label-1']);
+    component.clearFilters();
+    expect(component.filteredLabels()).toHaveLength(2);
+  });
+
+  it('distinguishes pending and unavailable labels and prevents selecting either', () => {
+    const fixture = TestBed.createComponent(AppShellComponent);
+    const workspace = TestBed.inject(CustomerWorkspaceService);
+    workspace.labels.update((labels) => labels.map((label, index) =>
+      index === 0 ? { ...label, bindingStatus: 'pending' } : { ...label, providerEnabled: false }));
+    const component = fixture.componentInstance;
+    expect(component.labelState(workspace.labels()[0])).toBe('pending');
+    expect(component.labelState(workspace.labels()[1])).toBe('unavailable');
+    component.toggleLabel('label-1', true);
+    component.toggleLabel('label-2', true);
+    expect(component.selectedLabelIds()).toEqual([]);
+  });
+
+  it('does not bind labels when the connection lacks binding capability', () => {
+    const fixture = TestBed.createComponent(AppShellComponent);
+    const workspace = TestBed.inject(CustomerWorkspaceService);
+    workspace.connections.update((connections) => connections.map((connection) => ({
+      ...connection, capabilities: { bindings: false }
+    })));
+    fixture.componentInstance.toggleLabel('label-1', true);
+    expect(fixture.componentInstance.selectedLabelIds()).toEqual([]);
+  });
+
+  it('honors server action flags and missing store mappings', () => {
+    const fixture = TestBed.createComponent(AppShellComponent);
+    const workspace = TestBed.inject(CustomerWorkspaceService);
+    workspace.labels.update((labels) => labels.map((label, index) => index === 0 ? { ...label, storeMapped: false } : label));
+    workspace.connections.update((connections) => connections.map((connection, index) =>
+      index === 1 ? { ...connection, canBind: false } : connection));
+    const component = fixture.componentInstance;
+    component.toggleLabel('label-1', true);
+    component.toggleLabel('label-2', true);
+    expect(component.selectedLabelIds()).toEqual([]);
+  });
+
+  it('does not submit unbind when the server denies the lifecycle action', async () => {
+    const fixture = TestBed.createComponent(AppShellComponent);
+    const workspace = TestBed.inject(CustomerWorkspaceService);
+    workspace.labels.update((labels) => labels.map((label) => ({
+      ...label, bindingId: 'binding-1', bindingStatus: 'active'
+    })));
+    workspace.connections.update((connections) => connections.map((connection) => ({
+      ...connection, canUnbind: false, capabilities: { unbinding: true }
+    })));
+    await fixture.componentInstance.unbind('binding-1');
+    expect(workspace.unbind).not.toHaveBeenCalled();
+    expect(fixture.componentInstance.bindNotice()).toBe(fixture.componentInstance.locale.t('unbindUnavailable'));
+  });
+
+  it('releases mobile navigation when the viewport grows to desktop size', () => {
+    const fixture = TestBed.createComponent(AppShellComponent);
+    fixture.componentInstance.mobileMenuOpen.set(true);
+    fixture.componentInstance.onViewportResize();
+    expect(fixture.componentInstance.mobileMenuOpen()).toBe(false);
+  });
+
+  it('requires explicit disambiguation for the same code in different connections', () => {
+    const fixture = TestBed.createComponent(AppShellComponent);
+    const workspace = TestBed.inject(CustomerWorkspaceService);
+    workspace.labels.update((labels) => labels.map((label) => ({ ...label, displayCode: 'SHARED' })));
+    const component = fixture.componentInstance;
+    component.captureCode('label', 'shared');
+    expect(component.selectedLabelIds()).toEqual([]);
+    expect(component.bindNotice()).toBe(component.locale.t('labelAmbiguous'));
+    component.connectionFilter.set('connection-2');
+    component.captureCode('label', 'shared');
+    expect(component.selectedLabelIds()).toEqual(['label-2']);
+  });
+
+  it('clears a previously selected product when a scanned product is unknown', () => {
+    const fixture = TestBed.createComponent(AppShellComponent);
+    const component = fixture.componentInstance;
+    component.captureCode('product', 'SKU-1');
+    expect(component.selectedProductId()).toBe('product-1');
+    component.captureCode('product', 'wrong');
+    expect(component.selectedProductId()).toBe('');
+    expect(component.bindNotice()).toBe(component.locale.t('productMissing'));
+  });
+
+  it('enforces the backend batch limit before submitting', () => {
+    const fixture = TestBed.createComponent(AppShellComponent);
+    const workspace = TestBed.inject(CustomerWorkspaceService);
+    const template = workspace.labels()[0];
+    workspace.labels.set(Array.from({ length: 21 }, (_, index) => ({ ...template, id: `label-${index}` })));
+    for (const label of workspace.labels()) fixture.componentInstance.toggleLabel(label.id, true);
+    expect(fixture.componentInstance.selectedLabelIds()).toHaveLength(20);
+    expect(fixture.componentInstance.bindNotice()).toBe(fixture.componentInstance.locale.t('batchLimit'));
+  });
+
+  it('shows loading and errors on the overview, not only on operation views', () => {
+    const fixture = TestBed.createComponent(AppShellComponent);
+    const workspace = TestBed.inject(CustomerWorkspaceService);
+    workspace.error.set('Request failed');
+    workspace.loading.set(true);
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('[role="alert"]')?.textContent).toContain('Request failed');
+    expect(element.querySelector('.workspace-feedback[role="status"]')?.textContent)
+      .toContain(fixture.componentInstance.locale.t('loading'));
+    expect(element.querySelector('[aria-current="page"]')?.textContent).toContain('Overview');
+  });
+
+  it('renders large inventories in increments of 50', () => {
+    const fixture = TestBed.createComponent(AppShellComponent);
+    const workspace = TestBed.inject(CustomerWorkspaceService);
+    const template = workspace.labels()[0];
+    workspace.labels.set(Array.from({ length: 70 }, (_, index) => ({ ...template, id: `label-${index}` })));
+    fixture.componentInstance.setView('labels');
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelectorAll('.label-row')).toHaveLength(50);
+    fixture.componentInstance.showMore();
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelectorAll('.label-row')).toHaveLength(70);
   });
 
   it('shows an explicit bind action and identifies each unbind target', () => {

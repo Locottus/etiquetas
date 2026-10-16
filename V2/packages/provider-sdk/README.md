@@ -1,18 +1,29 @@
 
-The initial implementation exports a registry keyed by stable `adapterKey` and rejects duplicate or missing adapters. Run its tests with `npm install` followed by `npm test`.
 # provider-sdk
 
-SDK and scaffolding templates for onboarding new ESL providers.
+Registry and capability primitives for onboarding ESL adapters. Run `npm test` after dependencies
+are available.
 
 ## Includes
 - Adapter interface contract.
-- Mapping guidelines (provider API to canonical model).
-- Error normalization conventions.
-- Test harness for provider contract compliance.
+- Registry keyed by stable `adapterKey`, rejecting duplicate keys and missing adapters.
+- `effectiveCapabilities(adapter, providerCapabilities, overrides)`: adapter/provider permission
+  intersection, with connection overrides allowed to deny but never elevate capabilities.
+- Registration checks: enabled `products`, `bindings`, and `unbinding` require `publishProduct`,
+  `bindLabel`, and `unbindLabel` respectively. Disabled capabilities may omit those functions.
 
 ## Adapter boundary
-Each adapter receives an immutable execution context containing `companyId`, `connectionId`, provider config, a secret handle, correlation/idempotency IDs, and effective capabilities. It returns canonical DTOs and normalized errors. Adapters never query tenant data directly and never expose native payloads to public controllers.
+Adapters never query tenant data directly and must not expose native payloads to public controllers.
+The current backend passes simulator operation context with company, connection, store, canonical
+product/label and idempotency key. Registry descriptors may declare `simulated`, `configSchema`,
+and `secretSchema`; onboarding uses server-installed metadata rather than client-supplied schemas.
+Registration snapshots/freeze capabilities, but does not certify the entire provider contract or
+validate config/secrets against those schemas.
 
-The minimum capability interface covers authentication/preflight, stores, products, labels, bindings, refresh, templates, access points, media, and reconciliation. Unsupported methods return canonical `CAPABILITY_NOT_SUPPORTED`; optional capabilities are never guessed.
+Authentication/preflight, discovery/import, refresh, templates, access points, media, reconciliation,
+secret handles, and complete contract certification remain production targets. Capability names
+are booleans; unsupported operations must be denied before invocation rather than guessed.
 
-ZKONG is the reference adapter migrated from V1. New manufacturers are added as separate adapter packages/controllers behind the registry, without branching on provider codes in domain services or frontends.
+V2 currently installs only simulators (including the `zkong` key); V1 has not been migrated into
+a real V2 adapter. Production manufacturers must be added as separately certified installed adapter
+packages behind the registry, not as browser-defined endpoints or provider-specific domain branches.

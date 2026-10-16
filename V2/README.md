@@ -44,3 +44,54 @@ This folder contains the new V2 program for a multi-provider ESL CRM platform.
 - Local logins are separate from V1: Admin and demo Customer emails/passwords are configured in the ignored `.env` file. Admin tokens carry the `platform_admin` role; Customer tokens are bound to one company.
 
 For a complete Windows/PowerShell walkthrough, including both Angular portals, see [Manual para levantar ESL CRM V2](./docs/LEVANTAR-V2.md).
+
+## Multiprovider workspace improvements
+
+Both V2 portals share an interaction/accessibility baseline while retaining their
+existing visual identity. Search and provider/connection filters, explicit loading
+and retry feedback, keyboard-friendly mobile navigation, readable inventory rows
+and bounded initial rendering are described in the
+[shared UI guide](./packages/shared-ui/README.md).
+
+In local simulator mode, the administrator can register a **server-installed
+simulated adapter** in the provider catalog, create multiple independent
+connections/accounts with a store mapping and enroll simulated labels. The
+provider catalog does not install executable adapters from the browser, and these
+forms do not configure real provider credentials. See the
+[provider onboarding guide](./docs/PROVIDER_ONBOARDING_TEMPLATE.md) for the
+server-side integration/certification requirements and production gaps.
+
+Customer binding uses an explicitly selected product and at most 20 labels. The
+persisted label still determines its destination; provider/connection filters
+only narrow the inventory and never override routing. Duplicate scanned codes
+require disambiguation. Partial outcomes retain unsuccessful selections for
+review, and transport retries preserve the operation's idempotency key.
+
+All operational/onboarding routes remain simulator-only. Real provider adapters,
+connection testing/activation and reconciliation infrastructure must be completed
+before production use; the production configuration must continue to keep demo
+mode disabled.
+
+### Independent ZKONG2 driver
+
+`zkong2-simulator` now uses its own driver and a fictional, in-memory provider
+protocol (`item.upsert`, `display.attach`, `display.detach`), rather than sharing
+the ZKONG simulator implementation with a different prefix. This is **not** a
+second real ZKONG account or a certified manufacturer's API.
+
+- Products are published before binding, with separate identities per company,
+  connection, store and canonical product ID. Equal SKUs do not merge products.
+- Emulated bindings and idempotency receipts are isolated by company/account/store.
+  A product published in one account cannot bind a label in another.
+- Driver responses are normalized to the existing provider-neutral contract.
+  Missing product mappings, conflicting keys and invalid responses fail explicitly.
+- The existing ZKONG2 catalog entry and `zkong2-simulator` adapter key remain
+  compatible; the simulator seed advertises version `1.1.0-simulator` and unbinding.
+  No seed or database update is run automatically by this change.
+- Tests exercise mixed-driver routing, bind/unbind, duplicate codes, account/store
+  isolation, replay safety and pending reservations after persistence failure.
+
+Provider-emulated state is process-local and disappears on restart. It is for
+isolated tests and local demo use only, not durable reconciliation or evidence of
+physical label ownership. Production workers and real adapter certification remain
+separate pending work.

@@ -13,6 +13,7 @@ export class BarcodeScannerComponent implements AfterViewInit, OnDestroy {
   readonly detected = output<string>();
   readonly closed = output<void>();
   readonly preview = viewChild.required<ElementRef<HTMLVideoElement>>('preview');
+  readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   readonly starting = signal(true);
   readonly errorMessage = signal<string | null>(null);
   protected readonly locale = inject(LocalizationService);
@@ -20,6 +21,7 @@ export class BarcodeScannerComponent implements AfterViewInit, OnDestroy {
   constructor(private readonly scanner: BarcodeScannerService) {}
 
   async ngAfterViewInit(): Promise<void> {
+    this.dialog().nativeElement.showModal();
     try {
       await this.scanner.start(this.preview().nativeElement, (code) => this.detected.emit(code));
       this.starting.set(false);
@@ -36,6 +38,7 @@ export class BarcodeScannerComponent implements AfterViewInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.scanner.stop();
+    this.dialog().nativeElement.close();
   }
 
   close(): void {

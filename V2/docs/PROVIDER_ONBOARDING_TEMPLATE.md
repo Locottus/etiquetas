@@ -2,6 +2,67 @@
 
 Use this template when integrating a new ESL provider.
 
+## Current status and safe simulator exercise
+
+This is a **production planning/certification template**, not a claim that the current demo is a
+production integration. `V2_DEMO_MODE=true` mounts simulator routes only; production mode does
+not expose them. Installed `zkong`, `zkong2-simulator`, and `generic-simulator` descriptors are
+in-memory simulators and perform no network calls.
+
+`zkong2-simulator` version `1.1.0-simulator` has an independent driver and fictional
+item/display protocol, not a renamed ZKONG implementation. It requires publication
+before binding and keeps separate product identities, bindings and idempotency
+receipts per company/account/store. Its emulator state is lost on restart.
+The backend tests cover the provider-neutral service with both drivers plus
+protocol mapping, replay and scope isolation. They do not certify a real ZKONG API,
+physical hardware or real PostgreSQL concurrency.
+
+To exercise onboarding as an authenticated platform administrator:
+
+1. `GET /api/v2/admin/adapters` and `GET /api/v2/admin/stores`.
+2. `POST /api/v2/admin/providers` with `{code,displayName,adapterKey}` using an installed,
+   simulated adapter not already in the catalog (initially `generic-simulator`). Code must match
+   `^[a-z][a-z0-9_-]{1,59}$`. Server registry metadata determines version, capabilities and schemas.
+   Duplicate provider code or adapter key returns `409`; unknown/real adapter returns `400`.
+3. `POST /api/v2/admin/connections` with `{providerId,name,storeId,externalStoreId}`. The provider
+   must be enabled with an installed simulator, and the store must be active in
+   `V2-DEMO-MULTIPROVIDER`. This transaction creates an active `SIMULATED` account plus its active
+   store mapping. Repeat with another name to simulate a second account of the same provider;
+   duplicate company connection names (case-insensitive) return `409`. Do not send secrets.
+4. `POST /api/v2/admin/labels` with `{connectionId,storeId,displayCode}` creates available simulator
+   inventory **and its label identity mapping** for that active mapped account. Identical display
+   codes in different connections are valid; duplicates in one connection return `409`.
+5. Use Customer workspace under the customer's JWT company (or an explicitly scoped/audited
+   platform-admin company). Bind at most 20 labels by UUID using
+   `{productId,labelIds,idempotencyKey}`. Reuse the same key only for retries of that same product
+   and label intent. Unbind by the returned binding UUID with optional `{idempotencyKey}`; legacy
+   callers get a deterministic binding-scoped key.
+6. To reroute an **existing** available/unbound simulator label, do not create a second label.
+   First `POST /api/v2/admin/labels/:labelId/enroll-target` with
+   `{connectionId,externalId}` (explicit opaque target identity, 1–180 trimmed characters).
+   The target must be a different active same-company simulator account with enabled provider
+   and active mapping for the original label's store. It returns `201`
+   `{labelId,connectionId,externalId,externalStoreId,simulated:true,routingChanged:false,unchanged:false}`.
+   Identical retries return `unchanged:true`; conflicting existing identity or a different target
+   local label with the same display code returns `409`. No routing or identity overwrite occurs.
+   Then `POST /api/v2/admin/labels/:labelId/connection` with `{connectionId}` performs the audited
+   reroute. Pending/active bindings must first be unbound or reconciled. This explicit synthetic
+   enrollment does not certify physical label ownership on a real network.
+
+Inspect workspace `connections[].capabilities`, `canBind`, `canUnbind` and `labels[].storeMapped`.
+Capabilities cannot be elevated by connection overrides; active/enabled lifecycle checks remain
+mandatory. Products scoped to a store cannot bind labels in another store. Unknown outcomes
+return `pending`/`OPERATION_OUTCOME_UNKNOWN`, keep the reservation, and are not automatically
+retried. Disabled accounts/providers cannot bind **or unbind** in this simulator. Reassignment
+requires a verified target label resource mapping for the same local UUID and an active target
+store mapping; copying a display code does not prove physical ownership.
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for complete current contracts and production blockers.
+Before enabling any real provider, implement secret-backed config validation, preflight,
+inventory discovery, store-scoped product mappings, durable operation dispatch, reconciliation
+and operator recovery, provider-version/capability certification, and real database integration
+tests. No real provider is enabled by completing the simulator exercise.
+
 ## 1) Provider profile
 - Provider code:
 - Adapter key and version:
@@ -49,6 +110,11 @@ Use this template when integrating a new ESL provider.
 - Product mapping is created/reused only in the label connection
 - Cross-company and cross-connection binding is rejected
 - Idempotent bind/unbind and reconciliation after ambiguous timeout
+- Reservation committed before product publication or label mutation; concurrent same-label intents
+- Same idempotency key with a different product is rejected; completed historical unbind cannot clear a later binding
+- Active same-company store mapping and store-specific product compatibility
+- Provider or adapter capability denial cannot be elevated by connection overrides
+- Target physical identity proof before reassignment (matching display codes alone are insufficient)
 
 ## 7) Operational runbook
 - Known failure modes

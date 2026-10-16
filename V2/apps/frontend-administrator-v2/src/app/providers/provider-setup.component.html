@@ -1,0 +1,41 @@
+<details class="setup-panel">
+  <summary>{{ locale.t(mode() === 'providers' ? 'addProvider' : mode() === 'connections' ? 'addConnection' : 'addLabel') }}</summary>
+  <p class="setup-help">{{ locale.t('simulatorSetupHelp') }}</p>
+  @if (message()) { <p class="setup-success" role="status">{{ message() }}</p> }
+  @if (mode() === 'providers') {
+    <p>{{ locale.t('providerSetupHelp') }}</p>
+    <form [formGroup]="providerForm" (ngSubmit)="create()">
+      <fieldset [disabled]="demo.saving() || demo.loading()">
+        <label>{{ locale.t('providerCode') }}<input formControlName="code" maxlength="60" placeholder="provider-b" required><small>{{ locale.t('providerCodeHelp') }}</small></label>
+        <label>{{ locale.t('userDisplayName') }}<input formControlName="displayName" maxlength="140" required></label>
+        <label>{{ locale.t('installedAdapter') }}<select formControlName="adapterKey" required><option value="">{{ locale.t('selectOption') }}</option>@for (adapter of availableAdapters(); track adapter.adapterKey) { <option [value]="adapter.adapterKey">{{ adapter.adapterKey }} · {{ adapter.version }}</option> }</select></label>
+        @if (!availableAdapters().length) { <p>{{ locale.t('noUnusedAdapters') }}</p> }
+        @if (providerForm.touched && providerForm.invalid) { <p class="setup-error" role="alert">{{ locale.t('setupInvalid') }}</p> }
+        <button type="submit" [disabled]="!availableAdapters().length">{{ locale.t('addProvider') }}</button>
+      </fieldset>
+    </form>
+  } @else if (mode() === 'connections') {
+    <p>{{ locale.t('connectionSetupHelp') }}</p>
+    <form [formGroup]="connectionForm" (ngSubmit)="create()">
+      <fieldset [disabled]="demo.saving() || demo.loading()">
+        <label>{{ locale.t('provider') }}<select formControlName="providerId" required><option value="">{{ locale.t('selectOption') }}</option>@for (provider of availableProviders(); track provider.id) { <option [value]="provider.id">{{ provider.displayName }}</option> }</select></label>
+        <label>{{ locale.t('connectionName') }}<input formControlName="name" maxlength="180" required></label>
+        <label>{{ locale.t('store') }}<select formControlName="storeId" required><option value="">{{ locale.t('selectOption') }}</option>@for (store of demo.stores(); track store.id) { <option [value]="store.id">{{ store.name }}</option> }</select></label>
+        <label>{{ locale.t('externalStoreId') }}<input formControlName="externalStoreId" maxlength="180" required></label>
+        @if (connectionForm.touched && connectionForm.invalid) { <p class="setup-error" role="alert">{{ locale.t('setupInvalid') }}</p> }
+        <button type="submit" [disabled]="!availableProviders().length || !demo.stores().length">{{ locale.t('addConnection') }}</button>
+      </fieldset>
+    </form>
+  } @else {
+    <p>{{ locale.t('labelSetupHelp') }}</p>
+    <form [formGroup]="labelForm" (ngSubmit)="create()">
+      <fieldset [disabled]="demo.saving() || demo.loading()">
+        <label>{{ locale.t('connections') }}<select formControlName="connectionId" required><option value="">{{ locale.t('selectOption') }}</option>@for (connection of availableConnections(); track connection.id) { <option [value]="connection.id">{{ connection.name }} · {{ connection.providerName }}</option> }</select></label>
+        <label>{{ locale.t('store') }}<select formControlName="storeId" required><option value="">{{ locale.t('selectOption') }}</option>@for (store of demo.stores(); track store.id) { <option [value]="store.id">{{ store.name }}</option> }</select></label>
+        <label>{{ locale.t('labelCode') }}<input formControlName="displayCode" maxlength="140" required></label>
+        @if (labelForm.touched && labelForm.invalid) { <p class="setup-error" role="alert">{{ locale.t('setupInvalid') }}</p> }
+        <button type="submit" [disabled]="!availableConnections().length || !demo.stores().length">{{ locale.t('addLabel') }}</button>
+      </fieldset>
+    </form>
+  }
+</details>

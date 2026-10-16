@@ -1,8 +1,11 @@
 'use strict';
 
-const { randomUUID, createHash } = require('node:crypto');
+const { randomUUID } = require('node:crypto');
 const { Router } = require('express');
 const { createProblemDetails } = require('@esl-v2/shared-contracts');
+const { effectiveCapabilities } = require('@esl-v2/provider-sdk');
+const { installSimulatorOnboarding } = require('./simulator-onboarding');
+const { createSimulatorBindingService } = require('./simulator-bindings');
 
 const DEMO_COMPANY_CODE = 'V2-DEMO-MULTIPROVIDER';
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -20,10 +23,6 @@ function sendProblem(response, request, status, code, title, detail) {
   response.status(status).type('application/problem+json').json(problem);
 }
 
-function makeIdempotencyKey(parentKey, labelId) {
-  return createHash('sha256').update(`${parentKey}:${labelId}`).digest('hex');
-}
-
 function supportAuditDetails(request) {
   const body = request.body ?? {};
   if (request.path === '/bindings') {
@@ -39,6 +38,13 @@ function supportAuditDetails(request) {
 
 function createDemoRouter({ database, registry, authenticate, authorizeAdmin, authorizeCustomer }) {
   const router = Router();
+  const bindings = createSimulatorBindingService({ database, registry });
+  for (const name of ['providerId', 'labelId', 'bindingId']) {
+    router.param(name, (request, response, next, value) => {
+      if (!UUID_PATTERN.test(value)) return sendProblem(response, request, 400, 'INVALID_REQUEST', 'Invalid resource ID');
+      next();
+    });
+  }
 
   router.use('/admin', authenticate, authorizeAdmin);
   router.use('/customer', authenticate, (request, response, next) => {
@@ -61,7 +67,7 @@ function createDemoRouter({ database, registry, authenticate, authorizeAdmin, au
         return sendProblem(response, request, 403, 'TENANT_SCOPE_OVERRIDE_FORBIDDEN', 'Customer company scope comes from the signed-in account.');
       }
 
-      if (!companyId) {
+      if (typeof companyId !== 'string' || !UUID_PATTERN.test(companyId)) {
         return sendProblem(response, request, 403, 'TENANT_ACCESS_DENIED', 'Customer account has no company assignment');
       }
 
@@ -112,6 +118,8 @@ function createDemoRouter({ database, registry, authenticate, authorizeAdmin, au
       next(error);
     }
   });
+
+  installSimulatorOnboarding(router, { database, registry, sendProblem, companyCode: DEMO_COMPANY_CODE, uuidPattern: UUID_PATTERN });
 
   router.get('/admin/summary', async (request, response, next) => {
     try {
@@ -188,7 +196,7 @@ function createDemoRouter({ database, registry, authenticate, authorizeAdmin, au
         return sendProblem(response, request, 404, 'PROVIDER_NOT_FOUND', 'Provider not found');
       }
 
-      const installed = registry.list().some((adapter) => adapter.adapterKey === current.rows[0].adapter_key);
+      const installed = registry.list().some((adapter) => adapter.adapterKey === current.rows[0].adapter_key && adapter.simulated === true);
       if (active && !installed) {
         return sendProblem(response, request, 409, 'ADAPTER_NOT_INSTALLED', 'Adapter not installed');
       }
@@ -210,10 +218,14 @@ function createDemoRouter({ database, registry, authenticate, authorizeAdmin, au
         SELECT connection.id::text, connection.name, connection.status,
                provider.code AS "providerCode", provider.display_name AS "providerName",
                provider.active AS "providerEnabled", provider.adapter_key AS "adapterKey",
-               connection.config->>'simulationProfile' AS "simulationProfile"
+               connection.config->>'simulationProfile' AS "simulationProfile",
+               store.id::text AS "storeId", store.code AS "storeCode", store.name AS "storeName",
+               mapping.external_id AS "externalStoreId"
         FROM esl_connections AS connection
         JOIN companies AS company ON company.id = connection.company_id
         JOIN esl_providers AS provider ON provider.id = connection.provider_id
+        LEFT JOIN esl_store_mappings AS mapping ON mapping.connection_id = connection.id AND mapping.status = 'active'
+        LEFT JOIN stores AS store ON store.id = mapping.store_id AND store.company_id = connection.company_id
         WHERE company.code = $1
         ORDER BY provider.code
       `, [DEMO_COMPANY_CODE]);
@@ -231,6 +243,14 @@ function createDemoRouter({ database, registry, authenticate, authorizeAdmin, au
                label.connection_id::text AS "connectionId", connection.name AS "connectionName",
                provider.code AS "providerCode", provider.display_name AS "providerName",
                provider.active AS "providerEnabled", mapping.external_id AS "externalStoreId",
+               label.store_id::text AS "storeId",
+               EXISTS (
+                 SELECT 1 FROM esl_store_mappings AS active_mapping
+                 JOIN stores AS mapped_store ON mapped_store.id = active_mapping.store_id
+                   AND mapped_store.company_id = label.company_id AND mapped_store.status = 'active'
+                 WHERE active_mapping.connection_id = label.connection_id AND active_mapping.store_id = label.store_id
+                   AND active_mapping.company_id = label.company_id AND active_mapping.status = 'active'
+               ) AS "storeMapped",
                product.id::text AS "suggestedProductId", product.title AS "suggestedProductTitle",
                EXISTS (
                  SELECT 1 FROM product_label_bindings AS binding
@@ -241,11 +261,12 @@ function createDemoRouter({ database, registry, authenticate, authorizeAdmin, au
         JOIN esl_connections AS connection ON connection.id = label.connection_id
         JOIN esl_providers AS provider ON provider.id = connection.provider_id
         LEFT JOIN esl_store_mappings AS mapping
-          ON mapping.connection_id = label.connection_id AND mapping.store_id = label.store_id
+          ON mapping.connection_id = label.connection_id AND mapping.store_id = label.store_id AND mapping.status = 'active'
         LEFT JOIN LATERAL (
           SELECT candidate.id, candidate.title
           FROM products AS candidate
           WHERE candidate.company_id = label.company_id AND candidate.gtin = label.display_code
+            AND (candidate.store_id IS NULL OR candidate.store_id = label.store_id)
           LIMIT 1
         ) AS product ON TRUE
         WHERE company.code = $1
@@ -264,15 +285,17 @@ function createDemoRouter({ database, registry, authenticate, authorizeAdmin, au
       return sendProblem(response, request, 400, 'INVALID_REQUEST', 'Invalid request', 'A valid connectionId is required.');
     }
 
-    const client = await database.connect();
+    let client;
     let inTransaction = false;
     try {
+      client = await database.connect();
       await client.query('BEGIN');
       inTransaction = true;
 
       const labelResult = await client.query(`
         SELECT label.id::text, label.company_id::text AS "companyId",
-               label.connection_id::text AS "currentConnectionId", company.code AS "companyCode"
+               label.connection_id::text AS "currentConnectionId", label.store_id::text AS "storeId",
+               label.display_code AS "displayCode", company.code AS "companyCode"
         FROM labels AS label
         JOIN companies AS company ON company.id = label.company_id
         WHERE label.id = $1::uuid
@@ -309,11 +332,26 @@ function createDemoRouter({ database, registry, authenticate, authorizeAdmin, au
         WHERE connection.id = $1::uuid AND connection.company_id = $2::uuid
       `, [connectionId, label.companyId]);
       const target = targetResult.rows[0];
-      const adapterInstalled = target && registry.list().some((adapter) => adapter.adapterKey === target.adapter_key);
+      const adapterInstalled = target && registry.list().some((adapter) => adapter.adapterKey === target.adapter_key && adapter.simulated === true);
       if (!target || target.status !== 'active' || !target.active || !adapterInstalled) {
         await client.query('ROLLBACK');
         inTransaction = false;
         return sendProblem(response, request, 409, 'PROVIDER_CONNECTION_INACTIVE', 'Connection is not available');
+      }
+
+      const identity = await client.query(`
+        SELECT identity.external_id FROM esl_resource_mappings AS identity
+        JOIN esl_store_mappings AS mapping ON mapping.connection_id = identity.connection_id
+          AND mapping.company_id = identity.company_id AND mapping.external_id = identity.external_store_id
+          AND mapping.store_id = $4::uuid AND mapping.status = 'active'
+        JOIN stores AS store ON store.id = mapping.store_id AND store.company_id = mapping.company_id AND store.status = 'active'
+        WHERE identity.company_id = $1::uuid AND identity.connection_id = $2::uuid
+          AND identity.local_id = $3::uuid AND identity.resource_type = 'label'
+      `, [label.companyId, connectionId, label.id, label.storeId]);
+      if (!identity.rows[0]) {
+        await client.query('ROLLBACK');
+        inTransaction = false;
+        return sendProblem(response, request, 409, 'LABEL_IDENTITY_MAPPING_MISSING', 'Target connection has no verified label identity and active store mapping');
       }
 
       await client.query(
@@ -338,9 +376,12 @@ function createDemoRouter({ database, registry, authenticate, authorizeAdmin, au
       response.json({ labelId: label.id, connectionId, providerCode: target.code });
     } catch (error) {
       if (inTransaction) await client.query('ROLLBACK');
+      if (error.code === '23505') {
+        return sendProblem(response, request, 409, 'TARGET_LABEL_CONFLICT', 'Target connection already contains this display code');
+      }
       next(error);
     } finally {
-      client.release();
+      client?.release();
     }
   });
 
@@ -359,14 +400,15 @@ function createDemoRouter({ database, registry, authenticate, authorizeAdmin, au
         database.query(`
           SELECT connection.id::text, connection.name, connection.status,
                  provider.code AS "providerCode", provider.display_name AS "providerName",
-                 provider.active AS "providerEnabled", provider.capabilities
+                 provider.active AS "providerEnabled", provider.capabilities,
+                 provider.adapter_key AS "adapterKey", connection.capability_overrides AS "capabilityOverrides"
           FROM esl_connections AS connection
           JOIN esl_providers AS provider ON provider.id = connection.provider_id
           WHERE connection.company_id = $1::uuid
           ORDER BY provider.code
         `, [company.id]),
         database.query(`
-          SELECT id::text, sku, gtin, title, price::float8 AS price, currency, status
+          SELECT id::text, store_id::text AS "storeId", sku, gtin, title, price::float8 AS price, currency, status
           FROM products WHERE company_id = $1::uuid AND status = 'active'
           ORDER BY title
         `, [company.id]),
@@ -375,6 +417,12 @@ function createDemoRouter({ database, registry, authenticate, authorizeAdmin, au
                  label.connection_id::text AS "connectionId", connection.name AS "connectionName",
                  provider.code AS "providerCode", provider.display_name AS "providerName",
                  provider.active AS "providerEnabled", store.name AS "storeName",
+                 label.store_id::text AS "storeId",
+                 EXISTS (
+                   SELECT 1 FROM esl_store_mappings AS active_mapping
+                   WHERE active_mapping.connection_id = label.connection_id AND active_mapping.store_id = label.store_id
+                     AND active_mapping.company_id = label.company_id AND active_mapping.status = 'active' AND store.status = 'active'
+                 ) AS "storeMapped",
                  product.id::text AS "suggestedProductId", product.title AS "suggestedProductTitle",
                  binding.id::text AS "bindingId", binding.status AS "bindingStatus",
                  binding.product_id::text AS "boundProductId"
@@ -386,6 +434,7 @@ function createDemoRouter({ database, registry, authenticate, authorizeAdmin, au
             SELECT candidate.id, candidate.title
             FROM products AS candidate
             WHERE candidate.company_id = label.company_id AND candidate.gtin = label.display_code
+              AND (candidate.store_id IS NULL OR candidate.store_id = label.store_id)
             LIMIT 1
           ) AS product ON TRUE
           LEFT JOIN product_label_bindings AS binding
@@ -397,7 +446,17 @@ function createDemoRouter({ database, registry, authenticate, authorizeAdmin, au
 
       response.json({
         company,
-        connections: connections.rows,
+        connections: connections.rows.map(({ adapterKey, capabilityOverrides, ...connection }) => {
+          const capabilities = effectiveCapabilities(
+            registry.list().find((adapter) => adapter.adapterKey === adapterKey && adapter.simulated === true),
+            connection.capabilities, capabilityOverrides);
+          const active = connection.status === 'active' && connection.providerEnabled === true;
+          return {
+            ...connection, capabilities,
+            canBind: active && capabilities.bindings === true && capabilities.products === true,
+            canUnbind: active && capabilities.unbinding === true,
+          };
+        }),
         products: products.rows,
         labels: labels.rows,
       });
@@ -431,146 +490,9 @@ function createDemoRouter({ database, registry, authenticate, authorizeAdmin, au
       const companyId = request.customerCompanyId;
       if (!companyId) return sendProblem(response, request, 403, 'TENANT_ACCESS_DENIED', 'Customer account has no company assignment');
 
-      const productResult = await database.query(`
-        SELECT id::text, sku, gtin, title, price::float8 AS price, currency
-        FROM products WHERE id = $1::uuid AND company_id = $2::uuid AND status = 'active'
-      `, [productId, companyId]);
-      const product = productResult.rows[0];
-      if (!product) {
-        return sendProblem(response, request, 404, 'PRODUCT_NOT_FOUND', 'Product not found');
-      }
-
-      const labelsResult = await database.query(`
-        SELECT label.id::text, label.display_code AS "displayCode", label.connection_id::text AS "connectionId",
-               label.store_id::text AS "storeId", connection.name AS "connectionName",
-               connection.status AS "connectionStatus", provider.code AS "providerCode",
-               provider.display_name AS "providerName", provider.adapter_key AS "adapterKey",
-               provider.active AS "providerEnabled", store_mapping.external_id AS "externalStoreId",
-               EXISTS (
-                 SELECT 1 FROM product_label_bindings AS binding
-                 WHERE binding.label_id = label.id AND binding.status IN ('pending', 'active')
-               ) AS "hasActiveBinding"
-        FROM labels AS label
-        JOIN esl_connections AS connection ON connection.id = label.connection_id
-        JOIN esl_providers AS provider ON provider.id = connection.provider_id
-        LEFT JOIN esl_store_mappings AS store_mapping
-          ON store_mapping.connection_id = label.connection_id AND store_mapping.store_id = label.store_id
-        WHERE label.company_id = $1::uuid AND label.id = ANY($2::uuid[])
-      `, [companyId, uniqueLabelIds]);
-      if (labelsResult.rowCount !== uniqueLabelIds.length) {
-        return sendProblem(response, request, 404, 'LABEL_NOT_FOUND', 'One or more labels do not belong to this company.');
-      }
-
       const results = [];
-      for (const label of labelsResult.rows) {
-        const adapter = registry.list().find((entry) => entry.adapterKey === label.adapterKey);
-        const result = {
-          labelId: label.id,
-          displayCode: label.displayCode,
-          connectionId: label.connectionId,
-          connectionName: label.connectionName,
-          providerCode: label.providerCode,
-          providerName: label.providerName,
-        };
-
-        if (label.hasActiveBinding) {
-          results.push({ ...result, status: 'rejected', code: 'LABEL_HAS_ACTIVE_BINDING' });
-          continue;
-        }
-        if (!label.providerEnabled || label.connectionStatus !== 'active' || !adapter) {
-          results.push({ ...result, status: 'rejected', code: 'PROVIDER_CONNECTION_INACTIVE' });
-          continue;
-        }
-        if (!adapter.capabilities.bindings || typeof adapter.bindLabel !== 'function') {
-          results.push({ ...result, status: 'rejected', code: 'CAPABILITY_NOT_SUPPORTED' });
-          continue;
-        }
-        if (!label.storeId || !label.externalStoreId) {
-          results.push({ ...result, status: 'rejected', code: 'STORE_MAPPING_MISSING' });
-          continue;
-        }
-
-        const operationId = randomUUID();
-        const childIdempotencyKey = makeIdempotencyKey(idempotencyKey, label.id);
-        const startedAt = new Date();
-        let bindingId;
-
-        try {
-          const productMapping = await adapter.publishProduct({
-            companyId,
-            connectionId: label.connectionId,
-            externalStoreId: label.externalStoreId,
-            product,
-            idempotencyKey: childIdempotencyKey,
-          });
-
-          await database.query(`
-            INSERT INTO esl_resource_mappings (
-              id, company_id, connection_id, resource_type, local_id,
-              external_id, external_store_id, metadata
-            ) VALUES ($1::uuid, $2::uuid, $3::uuid, 'product', $4::uuid, $5, $6, $7::jsonb)
-            ON CONFLICT (connection_id, resource_type, local_id) DO UPDATE SET
-              external_id = EXCLUDED.external_id,
-              external_store_id = EXCLUDED.external_store_id,
-              metadata = EXCLUDED.metadata,
-              updated_at = NOW()
-          `, [
-            randomUUID(), companyId, label.connectionId, product.id,
-            productMapping.externalId, label.externalStoreId, JSON.stringify({ simulated: true }),
-          ]);
-
-          bindingId = randomUUID();
-          await database.query(`
-            INSERT INTO product_label_bindings (
-              id, company_id, connection_id, label_id, product_id, status,
-              last_operation_id, metadata
-            ) VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, 'pending', $6::uuid, $7::jsonb)
-          `, [
-            bindingId, companyId, label.connectionId, label.id, product.id, operationId,
-            JSON.stringify({ simulated: true }),
-          ]);
-
-          const providerResult = await adapter.bindLabel({
-            companyId,
-            connectionId: label.connectionId,
-            externalStoreId: label.externalStoreId,
-            label: { id: label.id, displayCode: label.displayCode },
-            product,
-            idempotencyKey: childIdempotencyKey,
-          });
-          await database.query(`
-            UPDATE product_label_bindings
-            SET status = 'active', bound_at = NOW(), updated_at = NOW(),
-                metadata = metadata || $2::jsonb
-            WHERE id = $1::uuid
-          `, [bindingId, JSON.stringify({ simulated: true, providerOperationId: providerResult.externalOperationId })]);
-          await database.query("UPDATE labels SET status = 'bound', updated_at = NOW() WHERE id = $1::uuid", [label.id]);
-          await database.query(`
-            INSERT INTO esl_operation_logs (
-              id, connection_id, company_id, operation_type, resource_type, local_id,
-              idempotency_key, correlation_id, status, duration_ms, provider_code,
-              normalized_code, message, redacted_payload, started_at, completed_at
-            ) VALUES (
-              $1::uuid, $2::uuid, $3::uuid, 'bind', 'label', $4::uuid,
-              $5, $6, 'succeeded', $7, $8, 'OK', 'Simulated binding succeeded',
-              $9::jsonb, $10, NOW()
-            )
-          `, [
-            operationId, label.connectionId, companyId, label.id, childIdempotencyKey,
-            request.correlationId, Date.now() - startedAt.getTime(), label.providerCode,
-            JSON.stringify({ productId: product.id, labelId: label.id, simulated: true }), startedAt,
-          ]);
-
-          results.push({ ...result, status: 'succeeded', bindingId });
-        } catch (error) {
-          if (bindingId) {
-            await database.query(
-              "UPDATE product_label_bindings SET status = 'failed', last_error_code = 'PROVIDER_UNAVAILABLE', updated_at = NOW() WHERE id = $1::uuid",
-              [bindingId]
-            );
-          }
-          results.push({ ...result, status: 'failed', code: 'PROVIDER_UNAVAILABLE' });
-        }
+      for (const labelId of uniqueLabelIds) {
+        results.push(await bindings.bind({ companyId, productId, labelId, idempotencyKey, correlationId: request.correlationId }));
       }
 
       response.status(200).json({
@@ -578,7 +500,8 @@ function createDemoRouter({ database, registry, authenticate, authorizeAdmin, au
         results,
         summary: {
           succeeded: results.filter((result) => result.status === 'succeeded').length,
-          failed: results.filter((result) => result.status !== 'succeeded').length,
+          failed: results.filter((result) => result.status !== 'succeeded' && result.status !== 'pending').length,
+          pending: results.filter((result) => result.status === 'pending').length,
         },
       });
     } catch (error) {
@@ -587,56 +510,18 @@ function createDemoRouter({ database, registry, authenticate, authorizeAdmin, au
   });
 
   router.post('/customer/bindings/:bindingId/unbind', async (request, response, next) => {
+    const { idempotencyKey } = request.body ?? {};
+    if (idempotencyKey !== undefined &&
+        (typeof idempotencyKey !== 'string' || idempotencyKey.length < 8 || idempotencyKey.length > 120)) {
+      return sendProblem(response, request, 400, 'INVALID_REQUEST', 'Invalid idempotency key');
+    }
     try {
-      const bindingResult = await database.query(`
-        SELECT binding.id::text, binding.company_id::text AS "companyId",
-               binding.connection_id::text AS "connectionId", binding.label_id::text AS "labelId",
-               label.display_code AS "displayCode", connection.status AS "connectionStatus",
-               provider.adapter_key AS "adapterKey", provider.code AS "providerCode"
-        FROM product_label_bindings AS binding
-        JOIN labels AS label ON label.id = binding.label_id
-        JOIN esl_connections AS connection ON connection.id = binding.connection_id
-        JOIN esl_providers AS provider ON provider.id = connection.provider_id
-        JOIN companies AS company ON company.id = binding.company_id
-        WHERE binding.id = $1::uuid AND binding.company_id = $2::uuid AND binding.status = 'active'
-      `, [request.params.bindingId, request.customerCompanyId]);
-      const binding = bindingResult.rows[0];
-      if (!binding) {
-        return sendProblem(response, request, 404, 'BINDING_NOT_FOUND', 'Active binding not found');
-      }
-
-      const adapter = registry.list().find((entry) => entry.adapterKey === binding.adapterKey);
-      if (!adapter || !adapter.capabilities.unbinding) {
-        return sendProblem(response, request, 409, 'CAPABILITY_NOT_SUPPORTED', 'Provider cannot unbind labels');
-      }
-
-      const idempotencyKey = randomUUID();
-      const outcome = await adapter.unbindLabel({
-        companyId: binding.companyId,
-        connectionId: binding.connectionId,
-        label: { id: binding.labelId, displayCode: binding.displayCode },
-        idempotencyKey,
+      const outcome = await bindings.unbind({
+        companyId: request.customerCompanyId, bindingId: request.params.bindingId,
+        idempotencyKey, correlationId: request.correlationId,
       });
-      await database.query(`
-        UPDATE product_label_bindings
-        SET status = 'unbound', unbound_at = NOW(), updated_at = NOW()
-        WHERE id = $1::uuid
-      `, [binding.id]);
-      await database.query("UPDATE labels SET status = 'available', updated_at = NOW() WHERE id = $1::uuid", [binding.labelId]);
-      await database.query(`
-        INSERT INTO esl_operation_logs (
-          id, connection_id, company_id, operation_type, resource_type, local_id,
-          idempotency_key, correlation_id, status, provider_code, normalized_code,
-          message, redacted_payload, started_at, completed_at
-        ) VALUES ($1::uuid, $2::uuid, $3::uuid, 'unbind', 'label', $4::uuid,
-                  $5, $6, 'succeeded', $7, 'OK', 'Simulated unbinding succeeded', $8::jsonb, NOW(), NOW())
-      `, [
-        randomUUID(), binding.connectionId, binding.companyId, binding.labelId,
-        idempotencyKey, request.correlationId, binding.providerCode,
-        JSON.stringify({ labelId: binding.labelId, simulated: true, providerOperationId: outcome.externalOperationId }),
-      ]);
-
-      response.json({ bindingId: binding.id, labelId: binding.labelId, status: outcome.status });
+      if (outcome.problem) return sendProblem(response, request, ...outcome.problem);
+      response.json(outcome);
     } catch (error) {
       next(error);
     }

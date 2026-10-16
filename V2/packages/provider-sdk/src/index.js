@@ -26,12 +26,21 @@ function createProviderRegistry() {
       if (typeof adapter.capabilities !== 'object' || adapter.capabilities === null) {
         throw new TypeError('Provider adapter must declare capabilities.');
       }
+      for (const [capability, method] of Object.entries({
+        bindings: 'bindLabel', unbinding: 'unbindLabel', products: 'publishProduct',
+      })) {
+        if (adapter.capabilities[capability] === true && typeof adapter[method] !== 'function') {
+          throw new TypeError(`Capability '${capability}' requires '${method}'.`);
+        }
+      }
 
       if (adapters.has(adapter.adapterKey)) {
         throw new Error(`Provider adapter '${adapter.adapterKey}' is already registered.`);
       }
 
-      adapters.set(adapter.adapterKey, Object.freeze({ ...adapter }));
+      adapters.set(adapter.adapterKey, Object.freeze({
+        ...adapter, capabilities: Object.freeze({ ...adapter.capabilities }),
+      }));
     },
     resolve(adapterKey) {
       const adapter = adapters.get(adapterKey);
@@ -44,8 +53,15 @@ function createProviderRegistry() {
   });
 }
 
+function effectiveCapabilities(adapter, providerCapabilities = {}, overrides = {}) {
+  return Object.fromEntries(Object.entries(adapter?.capabilities ?? {}).map(([key, enabled]) => [
+    key, enabled === true && providerCapabilities?.[key] === true && overrides?.[key] !== false,
+  ]));
+}
+
 module.exports = {
   ProviderAdapterNotFoundError,
   createProblemDetails,
   createProviderRegistry,
+  effectiveCapabilities,
 };

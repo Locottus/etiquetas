@@ -50,7 +50,7 @@ function createDatabase() {
       if (sql.includes('SELECT id::text, code, name') && sql.includes('FROM companies') && sql.includes('ORDER BY name')) {
         return { rows: [...companies.values()] };
       }
-      if (sql.includes('FROM esl_connections AS connection') && sql.includes('WHERE connection.company_id = $1::uuid')) return { rows: [] };
+      if (sql.includes('FROM esl_connections AS connection') && sql.includes('WHERE connection.company_id = $1::uuid')) return { rows: database.connections ?? [] };
       if (sql.includes('FROM products WHERE company_id = $1::uuid')) return { rows: [] };
       if (sql.includes('FROM labels AS label') && sql.includes('WHERE label.company_id = $1::uuid')) return { rows: [] };
       throw new Error(`Unexpected support test query: ${sql}`);
@@ -110,5 +110,31 @@ test('customer cannot override the company scope from its signed-in account', as
     assert.equal(response.status, 403);
     assert.equal((await response.json()).code, 'TENANT_SCOPE_OVERRIDE_FORBIDDEN');
     assert.equal(database.audit.length, 0);
+  });
+});
+
+test('workspace exposes effective capabilities and lifecycle action flags, never raw overrides', async () => {
+  await withServer(async (baseUrl, database) => {
+    database.connections = [
+      { id: 'active-account', adapterKey: 'zkong', status: 'active', providerEnabled: true,
+        capabilities: { products: true, bindings: false, unbinding: true }, capabilityOverrides: { bindings: true, unbinding: false } },
+      { id: 'disabled-account', adapterKey: 'zkong', status: 'active', providerEnabled: false,
+        capabilities: { products: true, bindings: true, unbinding: true }, capabilityOverrides: {} },
+      { id: 'missing-adapter', adapterKey: 'not-installed', status: 'active', providerEnabled: true,
+        capabilities: { products: true, bindings: true, unbinding: true }, capabilityOverrides: {} },
+    ];
+    const response = await fetch(`${baseUrl}/api/v2/customer/workspace`, {
+      headers: { authorization: `Bearer ${tokenFor(customerId, 'customer', companyId)}` },
+    });
+    assert.equal(response.status, 200);
+    const { connections } = await response.json();
+    assert.equal(connections[0].capabilities.bindings, false);
+    assert.equal(connections[0].capabilities.unbinding, false);
+    assert.equal(connections[0].canBind, false);
+    assert.equal(connections[0].canUnbind, false);
+    assert.equal(connections[1].canUnbind, false);
+    assert.equal(connections[2].canBind, false);
+    assert.deepEqual(connections[2].capabilities, {});
+    assert.equal('capabilityOverrides' in connections[0], false);
   });
 });

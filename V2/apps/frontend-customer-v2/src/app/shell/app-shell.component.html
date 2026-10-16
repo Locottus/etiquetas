@@ -1,10 +1,12 @@
 @if (auth.isAuthenticated()) {
 <div class="customer-workspace">
+  <a class="skip-link" href="#customer-content">{{ locale.t('skipContent') }}</a>
   @if (mobileMenuOpen()) {
-    <button class="scrim" type="button" aria-label="Close navigation" (click)="mobileMenuOpen.set(false)"></button>
+    <button class="scrim" type="button" tabindex="-1" [attr.aria-label]="locale.t('closeNavigation')" (click)="closeNavigation()"></button>
   }
 
-  <aside class="side-panel" [class.side-panel-open]="mobileMenuOpen()">
+  <aside #navigation id="customer-navigation" class="side-panel" [class.side-panel-open]="mobileMenuOpen()" (keydown.escape)="closeNavigation()" (keydown)="trapNavigation($event)">
+    <button type="button" class="navigation-close" (click)="closeNavigation()">{{ locale.t('closeNavigation') }}</button>
     <div class="brand-lockup">
       <div class="brand-mark" aria-hidden="true">fp</div>
       <div><strong>fast-price</strong><span>{{ locale.t('storeDesk') }}</span></div>
@@ -17,16 +19,16 @@
 
     <nav aria-label="Customer navigation">
       <p class="nav-label">{{ locale.t('workspace') }}</p>
-      <button type="button" [disabled]="isPlatformAdministrator() && !selectedSupportCompanyId()" [class.selected]="activeView() === 'overview'" (click)="setView('overview')">
+      <button type="button" [attr.aria-current]="activeView() === 'overview' ? 'page' : null" [disabled]="isPlatformAdministrator() && !selectedSupportCompanyId()" [class.selected]="activeView() === 'overview'" (click)="setView('overview')">
         <svg lucideLayoutDashboard [size]="17" aria-hidden="true"></svg><span>{{ locale.t('overview') }}</span>
       </button>
-      <button type="button" [disabled]="isPlatformAdministrator() && !selectedSupportCompanyId()" [class.selected]="activeView() === 'products'" (click)="setView('products')">
+      <button type="button" [attr.aria-current]="activeView() === 'products' ? 'page' : null" [disabled]="isPlatformAdministrator() && !selectedSupportCompanyId()" [class.selected]="activeView() === 'products'" (click)="setView('products')">
         <svg lucidePackage [size]="17" aria-hidden="true"></svg><span>{{ locale.t('products') }}</span>
       </button>
-      <button type="button" [disabled]="isPlatformAdministrator() && !selectedSupportCompanyId()" [class.selected]="activeView() === 'labels'" (click)="setView('labels')">
+      <button type="button" [attr.aria-current]="activeView() === 'labels' ? 'page' : null" [disabled]="isPlatformAdministrator() && !selectedSupportCompanyId()" [class.selected]="activeView() === 'labels'" (click)="setView('labels')">
         <svg lucideScanLine [size]="17" aria-hidden="true"></svg><span>{{ locale.t('labels') }}</span>
       </button>
-      <button type="button" [disabled]="isPlatformAdministrator() && !selectedSupportCompanyId()" [class.selected]="activeView() === 'bindings'" (click)="setView('bindings')">
+      <button type="button" [attr.aria-current]="activeView() === 'bindings' ? 'page' : null" [disabled]="isPlatformAdministrator() && !selectedSupportCompanyId()" [class.selected]="activeView() === 'bindings'" (click)="setView('bindings')">
         <svg lucideLink2 [size]="17" aria-hidden="true"></svg><span>{{ locale.t('bindings') }}</span>
       </button>
     </nav>
@@ -34,18 +36,38 @@
     <div class="side-bottom"><span class="secure-mark"></span><span>{{ locale.t('providerServer') }}</span></div>
   </aside>
 
-  <main class="main-area">
+  <main #content id="customer-content" tabindex="-1" class="main-area" [attr.inert]="mobileMenuOpen() ? '' : null">
     <header class="topbar">
       <div class="breadcrumb"><span>{{ locale.t('storeDesk') }}</span><span>/</span><strong>{{ locale.t(activeView()) }}</strong></div>
       <div class="top-actions">
         <span class="workspace-tag">{{ auth.user()?.email }}</span>
         <label class="language-picker"><span>{{ locale.t('language') }}</span><select [value]="locale.currentLanguage()" (change)="changeLanguage($any($event.target).value)">@for (language of locale.availableLanguages; track language.code) {<option [value]="language.code" [selected]="locale.currentLanguage() === language.code">{{ language.label }}</option>}</select></label>
         <button class="logout-button" type="button" [attr.title]="locale.t('signOut')" [attr.aria-label]="locale.t('signOut')" (click)="logout()"><svg lucideLogOut [size]="16" aria-hidden="true"></svg></button>
-        <button class="mobile-menu" type="button" aria-label="Open navigation" (click)="mobileMenuOpen.set(true)">
+        <button #menuButton class="mobile-menu" type="button" aria-controls="customer-navigation" [attr.aria-expanded]="mobileMenuOpen()" [attr.aria-label]="locale.t('openNavigation')" (click)="mobileMenuOpen.set(true)">
           <svg lucideLayoutDashboard [size]="18" aria-hidden="true"></svg>
         </button>
       </div>
     </header>
+    @if (workspace.error()) {
+      <div class="workspace-feedback error-feedback" role="alert"><span>{{ workspace.error() }}</span><button class="secondary-action" type="button" [disabled]="workspace.loading() || workspace.busy()" (click)="refresh()">{{ locale.t('retry') }}</button></div>
+    }
+    <div aria-live="polite" aria-atomic="true">
+      @if (workspace.loading() || workspace.busy()) {
+        <p class="workspace-feedback" role="status">{{ workspace.busy() ? locale.t('saving') : locale.t('loading') }}</p>
+      }
+    </div>
+    <ng-template #filters>
+      <section class="list-toolbar" [attr.aria-label]="locale.t('search')">
+        <label>{{ locale.t('search') }}<input type="search" [value]="searchQuery()" [placeholder]="locale.t('searchHint')" (input)="searchQuery.set($any($event.target).value); displayLimit.set(50)"></label>
+        @if (activeView() !== 'products') {
+          <label>{{ locale.t('allProviders') }}<select [value]="providerFilter()" (change)="providerFilter.set($any($event.target).value); connectionFilter.set(''); displayLimit.set(50)"><option value="">{{ locale.t('allProviders') }}</option>@for (provider of providers(); track provider[0]) { <option [value]="provider[0]">{{ provider[1] }}</option> }</select></label>
+          <label>{{ locale.t('connection') }}<select [value]="connectionFilter()" (change)="connectionFilter.set($any($event.target).value); displayLimit.set(50)"><option value="">{{ locale.t('allConnections') }}</option>@for (connection of workspace.connections(); track connection.id) { @if (!providerFilter() || connection.providerCode === providerFilter()) { <option [value]="connection.id">{{ connection.name }}</option> } }</select></label>
+          <label>{{ locale.t('filterStatus') }}<select [value]="statusFilter()" (change)="statusFilter.set($any($event.target).value); displayLimit.set(50)"><option value="">{{ locale.t('allStatuses') }}</option>@for (state of ['available', 'bound', 'pending', 'unavailable']; track state) { <option [value]="state">{{ locale.t(state) }}</option> }</select></label>
+        }
+        <button class="secondary-action" type="button" (click)="clearFilters()">{{ locale.t('clearFilters') }}</button>
+      </section>
+      <p class="list-summary" role="status">{{ activeView() === 'products' ? filteredProducts().length : filteredLabels().length }} {{ locale.t('results') }}</p>
+    </ng-template>
 
     @if (isPlatformAdministrator()) {
       <section class="catalog-reload customer-support-scope" aria-label="Platform administrator customer support">
@@ -57,7 +79,6 @@
     @if (needsSupportCompanySelection()) {
       <section class="page-content empty-page">
         <article class="empty-state">
-          @if (workspace.error()) { <p class="customer-error" role="alert">{{ workspace.error() }}</p> }
           <p class="eyebrow">{{ locale.t('adminSupport') }}</p>
           <h2>{{ locale.t('selectCompany') }}</h2>
           <p>{{ selectedSupportCompanyId() ? locale.t('working') : locale.t('selectCompanyPrompt') }}</p>
@@ -67,18 +88,18 @@
       <section class="page-content">
         <div class="heading-row">
           <div><p class="eyebrow">{{ locale.t('homeEyebrow') }}</p><h1>{{ locale.t('homeTitle') }}</h1><p class="subheading">{{ locale.t('homeDescription') }}</p></div>
-          <button class="refresh-button" type="button" (click)="refresh()" title="Refresh service status" aria-label="Refresh service status">
-            <svg lucideRefreshCw [size]="16" aria-hidden="true"></svg><span>Refresh</span>
+          <button class="refresh-button" type="button" [disabled]="workspace.loading() || workspace.busy()" (click)="refresh()">
+            <svg lucideRefreshCw [size]="16" aria-hidden="true"></svg><span>{{ locale.t('refresh') }}</span>
           </button>
         </div>
 
         <section class="welcome-gallery" aria-label="Fast-price electronic shelf label retail">
           <figure class="welcome-main-photo">
-            <img src="/shelf1.jpeg" alt="Supermarket aisle with electronic shelf labels" fetchpriority="high">
+            <img src="/shelf1.jpeg" [alt]="locale.t('photoAlt')" fetchpriority="high">
             <figcaption><span>{{ locale.t('photoKicker') }}</span><strong>{{ locale.t('photoTitle') }}</strong></figcaption>
           </figure>
           <figure class="welcome-detail-photo">
-            <img src="/shelf2.jpeg" alt="Close view of electronic labels installed below retail products" loading="lazy">
+            <img src="/shelf2.jpeg" [alt]="locale.t('photoDetailAlt')" loading="lazy">
             <figcaption><span>{{ locale.t('photoDetail') }}</span><strong>{{ workspace.connections().length }} {{ locale.t('connectionsActive') }}</strong></figcaption>
           </figure>
         </section>
@@ -87,18 +108,18 @@
           <div class="state-art" aria-hidden="true"><div class="state-square"></div><div class="state-line"></div><div class="state-dot"></div></div>
           <div class="state-copy">
             <p class="eyebrow">{{ locale.t('accountStatus') }}</p>
-            <h2 id="account-state-title">{{ workspace.company()?.name ?? 'Loading demo company' }}</h2>
-            <p>{{ locale.t('demoDescription') }}</p>
-            <span class="pending-state"><span></span>{{ locale.t('demoActive') }}</span>
+            <h2 id="account-state-title">{{ workspace.company()?.name ?? locale.t('loadingCompany') }}</h2>
+            <p>{{ locale.t('companyHelp') }}</p>
+            <button class="secondary-action" type="button" [disabled]="workspace.loading()" (click)="setView('bindings')">{{ locale.t('chooseLabels') }}</button>
           </div>
           <span class="state-index mono">00 / 01</span>
         </section>
 
         <div class="lower-grid">
           <section class="data-panel">
-            <div class="panel-heading"><div><p class="eyebrow">{{ locale.t('catalog') }}</p><h2>{{ locale.t('workspaceData') }}</h2></div><span class="empty-tag">{{ locale.t('liveDemo') }}</span></div>
-            <div class="data-row"><span>{{ locale.t('products') }}</span><strong>{{ workspace.products().length }}</strong><small>{{ locale.t('inDemoCatalog') }}</small></div>
-            <div class="data-row"><span>{{ locale.t('labels') }}</span><strong>{{ workspace.labels().length }}</strong><small>{{ locale.t('acrossProviders') }}</small></div>
+            <div class="panel-heading"><div><p class="eyebrow">{{ locale.t('catalog') }}</p><h2>{{ locale.t('workspaceData') }}</h2></div><span class="empty-tag">{{ locale.t('catalogData') }}</span></div>
+            <div class="data-row"><span>{{ locale.t('products') }}</span><strong>{{ workspace.products().length }}</strong><small>{{ locale.t('catalogData') }}</small></div>
+            <div class="data-row"><span>{{ locale.t('labels') }}</span><strong>{{ workspace.labels().length }}</strong><small>{{ providers().length }} {{ locale.t('providerCount') }}</small></div>
             <div class="data-row"><span>{{ locale.t('bindingCount') }}</span><strong>{{ activeBindingCount() }}</strong><small>{{ locale.t('currentlyAssigned') }}</small></div>
           </section>
 
@@ -115,59 +136,62 @@
     } @else if (activeView() === 'products') {
       <section class="page-content list-page">
         <div class="heading-row"><div><p class="eyebrow">{{ workspace.company()?.name ?? locale.t('portal') }} / {{ locale.t('catalogEyebrow') }}</p><h1>{{ locale.t('products') }}</h1><p class="subheading">{{ locale.t('productDescription') }}</p></div><span class="empty-tag">{{ workspace.products().length }} {{ locale.t('products') }}</span></div>
-        @if (workspace.error()) { <p class="customer-error" role="alert">{{ workspace.error() }}</p> }
+        <ng-container [ngTemplateOutlet]="filters" />
         <section class="product-list" aria-label="Products">
-          @for (product of workspace.products(); track product.id) {
+          @for (product of filteredProducts().slice(0, displayLimit()); track product.id) {
             <article class="product-row">
               <span class="product-index mono">{{ product.sku }}</span>
               <div class="product-copy"><strong>{{ product.title }}</strong><span>{{ locale.t('gtin') }} {{ product.gtin }}</span></div>
-              <span class="product-price">{{ product.price ?? '—' }} <small>{{ product.currency ?? locale.t('currencyUnknown') }}</small></span>
+              <span class="product-price">{{ formatPrice(product) }}</span>
             </article>
           } @empty {
-            <div class="empty-inline">{{ locale.t('noProducts') }}</div>
+            @if (!workspace.loading()) { <div class="empty-inline">{{ locale.t(workspace.products().length ? 'noMatches' : 'noProducts') }}</div> }
           }
         </section>
+        @if (filteredProducts().length > displayLimit()) { <button class="secondary-action load-more" type="button" (click)="showMore()">{{ locale.t('showMore') }}</button> }
       </section>
     } @else if (activeView() === 'labels') {
       <section class="page-content list-page">
         <div class="heading-row"><div><p class="eyebrow">{{ workspace.company()?.name ?? locale.t('portal') }} / {{ locale.t('inventory') }}</p><h1>{{ locale.t('labels') }}</h1><p class="subheading">{{ locale.t('labelDescription') }}</p></div><span class="empty-tag">{{ workspace.labels().length }} {{ locale.t('labels') }}</span></div>
-        @if (workspace.error()) { <p class="customer-error" role="alert">{{ workspace.error() }}</p> }
+        <ng-container [ngTemplateOutlet]="filters" />
         <section class="label-list" aria-label="Electronic shelf labels">
-          @for (label of workspace.labels(); track label.id) {
+          @for (label of filteredLabels().slice(0, displayLimit()); track label.id) {
             <article class="label-row">
               <div class="label-code mono">{{ label.displayCode }}</div>
-              <div class="label-copy"><strong>{{ productTitle(label.boundProductId ?? label.suggestedProductId) }}</strong><span>{{ label.storeName ?? 'Demo store' }} · {{ label.connectionName }}</span></div>
+              <div class="label-copy"><strong>{{ productTitle(label.boundProductId ?? label.suggestedProductId) }}</strong><span>{{ label.storeName ?? locale.t('storeUnknown') }} · {{ label.connectionName }}</span></div>
               <span class="provider-chip" [class.provider-chip-coral]="label.providerCode === 'zkong2'">{{ label.providerName }}</span>
-              <span class="label-status" [class.label-status-bound]="label.bindingStatus === 'active'">{{ label.bindingStatus === 'active' ? locale.t('bound') : locale.t('available') }}</span>
+              <span class="label-status" [class.label-status-bound]="label.bindingStatus === 'active'">{{ locale.t(labelState(label)) }}</span>
             </article>
           } @empty {
-            <div class="empty-inline">{{ locale.t('noLabels') }}</div>
+            @if (!workspace.loading()) { <div class="empty-inline">{{ locale.t(workspace.labels().length ? 'noMatches' : 'noLabels') }}</div> }
           }
         </section>
+        @if (filteredLabels().length > displayLimit()) { <button class="secondary-action load-more" type="button" (click)="showMore()">{{ locale.t('showMore') }}</button> }
       </section>
     } @else {
       <section class="page-content list-page bindings-page">
         <div class="heading-row"><div><p class="eyebrow">{{ workspace.company()?.name ?? locale.t('portal') }} / {{ locale.t('operations') }}</p><h1>{{ locale.t('bindTitle') }}</h1><p class="subheading">{{ locale.t('bindDescription') }}</p></div></div>
-        @if (workspace.error()) { <p class="customer-error" role="alert">{{ workspace.error() }}</p> }
         @if (bindNotice()) { <p class="customer-notice" role="status">{{ bindNotice() }}</p> }
         <section class="scan-capture-grid" aria-label="Capture product and label barcodes">
           <article class="scan-capture-card">
             <div class="capture-heading"><span>{{ locale.t('product') }}</span><strong>{{ scannedProductCode() ? locale.t('productCaptured') : locale.t('captureProduct') }}</strong></div>
             <label for="capture-product-code">{{ locale.t('manualHint') }}</label>
-            <input id="capture-product-code" type="text" inputmode="text" autocomplete="off" [value]="scannedProductCode()" (input)="captureCode('product', $any($event.target).value)">
-            <button type="button" class="scan-button" (click)="openScanner('product')"><svg lucideScanLine [size]="16" aria-hidden="true"></svg>{{ locale.t('scanProduct') }}</button>
+            <input #productCode id="capture-product-code" type="text" inputmode="text" autocomplete="off" [disabled]="workspace.busy() || workspace.loading()" [value]="scannedProductCode()" (change)="captureCode('product', productCode.value)" (keydown.enter)="captureCode('product', productCode.value)">
+            <button type="button" class="scan-button" [disabled]="workspace.busy() || workspace.loading()" (click)="openScanner('product')"><svg lucideScanLine [size]="16" aria-hidden="true"></svg>{{ locale.t('scanProduct') }}</button>
           </article>
           <article class="scan-capture-card">
             <div class="capture-heading"><span>{{ locale.t('labels') }}</span><strong>{{ scannedLabelCode() ? locale.t('labelCaptured') : locale.t('captureLabel') }}</strong></div>
             <label for="capture-label-code">{{ locale.t('manualHint') }}</label>
-            <input id="capture-label-code" type="text" inputmode="text" autocomplete="off" [value]="scannedLabelCode()" (input)="captureCode('label', $any($event.target).value)">
-            <button type="button" class="scan-button" (click)="openScanner('label')"><svg lucideScanLine [size]="16" aria-hidden="true"></svg>{{ locale.t('scanLabel') }}</button>
+            <input #labelCode id="capture-label-code" type="text" inputmode="text" autocomplete="off" [disabled]="workspace.busy() || workspace.loading()" [value]="scannedLabelCode()" (change)="captureCode('label', labelCode.value)" (keydown.enter)="captureCode('label', labelCode.value)">
+            <button type="button" class="scan-button" [disabled]="workspace.busy() || workspace.loading()" (click)="openScanner('label')"><svg lucideScanLine [size]="16" aria-hidden="true"></svg>{{ locale.t('scanLabel') }}</button>
           </article>
         </section>
+        <ng-container [ngTemplateOutlet]="filters" />
         <section class="binding-panel">
           <div class="binding-controls">
             <label for="binding-product">{{ locale.t('product') }}</label>
-            <select id="binding-product" [value]="selectedProductId()" (change)="selectProduct($any($event.target).value)">
+            <select id="binding-product" [value]="selectedProductId()" [disabled]="workspace.busy() || workspace.loading()" (change)="selectProduct($any($event.target).value)">
+              <option value="">{{ locale.t('selectProduct') }}</option>
               @for (product of workspace.products(); track product.id) {
                 <option [value]="product.id">{{ product.title }} · {{ product.sku }}</option>
               }
@@ -175,28 +199,28 @@
             <span class="selection-count mono">{{ selectedLabelIds().length }} {{ locale.t('selected') }}</span>
           </div>
           <div class="binding-label-list">
-            @for (label of workspace.labels(); track label.id) {
-              <label class="binding-label-row" [class.binding-label-disabled]="label.bindingStatus === 'active' || !label.providerEnabled">
-                <input type="checkbox" [checked]="selectedLabelIds().includes(label.id)" [disabled]="workspace.busy() || label.bindingStatus === 'active' || !label.providerEnabled" (change)="toggleLabel(label.id, $any($event.target).checked)">
+            @for (label of filteredLabels().slice(0, displayLimit()); track label.id) {
+              <label class="binding-label-row" [class.binding-label-disabled]="!canBindLabel(label)">
+                <input type="checkbox" [checked]="selectedLabelIds().includes(label.id)" [disabled]="workspace.busy() || workspace.loading() || !canBindLabel(label)" (change)="toggleLabel(label.id, $any($event.target).checked)">
                 <span class="binding-label-code mono">{{ label.displayCode }}</span>
                 <span class="binding-label-copy"><strong>{{ productTitle(label.boundProductId ?? label.suggestedProductId) }}</strong><small>{{ label.connectionName }}</small></span>
                 <span class="provider-chip" [class.provider-chip-coral]="label.providerCode === 'zkong2'">{{ label.providerName }}</span>
-                @if (label.bindingStatus === 'active') {
-                  <span class="binding-status">BOUND</span>
-                } @else if (!label.providerEnabled) {
-                  <span class="binding-status binding-status-off">DISABLED</span>
+                @if (!canBindLabel(label)) {
+                  <span class="binding-status binding-status-off">{{ locale.t(labelState(label)) }}</span>
                 }
               </label>
             } @empty {
-              <div class="empty-inline">{{ locale.t('noAvailableLabels') }}</div>
+              @if (!workspace.loading()) { <div class="empty-inline">{{ locale.t(workspace.labels().length ? 'noMatches' : 'noAvailableLabels') }}</div> }
             }
           </div>
+          @if (filteredLabels().length > displayLimit()) { <button class="secondary-action load-more" type="button" (click)="showMore()">{{ locale.t('showMore') }}</button> }
+          <div class="selection-summary" role="status"><strong>{{ selectedLabelIds().length }} {{ locale.t('selected') }}</strong><span>{{ selectedConnections() }} {{ locale.t('selectedConnections') }}</span><button class="secondary-action" type="button" [disabled]="workspace.busy() || selectedLabelIds().length === 0" (click)="selectedLabelIds.set([])">{{ locale.t('clearSelection') }}</button></div>
           <div class="binding-footer">
             <span>{{ locale.t('destination') }}</span>
             @if (scannedLabelIsBound()) {
-              <button class="unbind-button unbind-scanned" type="button" [disabled]="workspace.busy()" (click)="unbindScannedLabel()">{{ locale.t('unbindScanned') }}</button>
+              <button class="unbind-button unbind-scanned" type="button" [attr.title]="scannedLabelCanUnbind() ? locale.t('unbindScanned') : locale.t('unbindUnavailable')" [disabled]="workspace.busy() || workspace.loading() || !scannedLabelCanUnbind()" (click)="unbindScannedLabel()">{{ locale.t('unbindScanned') }}</button>
             }
-            <button class="bind-button" type="button" [disabled]="workspace.busy() || selectedLabelIds().length === 0 || !selectedProductId()" (click)="submitBinding()"><svg lucideLink2 [size]="16" aria-hidden="true"></svg>{{ workspace.busy() ? locale.t('working') : locale.t('bindSelected') }}</button>
+            <button class="bind-button" type="button" [disabled]="workspace.busy() || workspace.loading() || selectedLabelIds().length === 0 || !selectedProductId()" (click)="submitBinding()"><svg lucideLink2 [size]="16" aria-hidden="true"></svg>{{ workspace.busy() ? locale.t('working') : locale.t('bindSelected') }}</button>
           </div>
         </section>
 
@@ -204,7 +228,7 @@
           <section class="result-panel">
             <div class="panel-heading"><div><p class="eyebrow">{{ locale.t('latestBatch') }}</p><h2>{{ locale.t('providerResults') }}</h2></div><span class="selection-count mono">{{ workspace.lastResults().length }} {{ locale.t('labels') }}</span></div>
             @for (result of workspace.lastResults(); track result.labelId) {
-              <div class="result-row"><span class="result-dot" [class.result-dot-fail]="result.status !== 'succeeded'"></span><span class="mono">{{ result.displayCode }}</span><span>{{ result.providerName }}</span><span>{{ result.status }}</span></div>
+              <div class="result-row"><span class="result-dot" [class.result-dot-fail]="result.status !== 'succeeded'"></span><span class="mono">{{ result.displayCode }}</span><span>{{ result.providerName }} · {{ result.connectionName }} @if (result.code) { · {{ result.code }} }</span><span>{{ locale.t(result.status) }}</span></div>
             }
           </section>
         }
@@ -214,7 +238,7 @@
             <div class="panel-heading"><div><p class="eyebrow">{{ locale.t('activeLinks') }}</p><h2>{{ locale.t('currentBindings') }}</h2></div><span class="selection-count mono">{{ activeBindingCount() }} ACTIVE</span></div>
             @for (label of workspace.labels(); track label.id) {
               @if (label.bindingStatus === 'active' && label.bindingId) {
-                <div class="result-row"><span class="result-dot"></span><span class="mono">{{ label.displayCode }}</span><span>{{ label.providerName }} · {{ productTitle(label.boundProductId) }}</span><button class="unbind-button" type="button" [attr.aria-label]="locale.t('unbind') + ' ' + label.displayCode" [disabled]="workspace.busy()" (click)="unbind(label.bindingId!)">{{ locale.t('unbind') }}</button></div>
+                <div class="result-row"><span class="result-dot"></span><span class="mono">{{ label.displayCode }}</span><span>{{ label.providerName }} · {{ label.connectionName }} · {{ productTitle(label.boundProductId) }}</span><button class="unbind-button" type="button" [attr.title]="canUnbindLabel(label) ? locale.t('unbind') : locale.t('unbindUnavailable')" [attr.aria-label]="locale.t('unbind') + ' ' + label.displayCode" [disabled]="workspace.busy() || workspace.loading() || !canUnbindLabel(label)" (click)="unbind(label.bindingId!)">{{ locale.t('unbind') }}</button></div>
               }
             }
           </section>

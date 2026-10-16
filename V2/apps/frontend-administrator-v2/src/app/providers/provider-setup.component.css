@@ -1,0 +1,14 @@
+:host { display: block; margin-bottom: 20px; }
+.setup-panel { padding: 16px 20px; border: 1px solid var(--v2-line); border-radius: var(--v2-radius); background: var(--v2-panel); }
+summary { min-height: 44px; align-content: center; color: var(--v2-green); font-weight: 700; cursor: pointer; }
+p { color: var(--v2-muted); font-size: 14px; line-height: 1.65; }
+fieldset { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; min-width: 0; margin: 0; padding: 0; border: 0; }
+label { display: grid; align-content: start; gap: 6px; min-width: 0; font-size: 14px; font-weight: 600; }
+input, select { width: 100%; min-width: 0; padding: 10px; color: var(--v2-ink); background: white; border: 1px solid #8a9c90; border-radius: 6px; }
+small { color: var(--v2-muted); font-size: 12px; font-weight: 400; }
+button { justify-self: start; padding: 10px 18px; color: white; background: var(--v2-green); border: 0; border-radius: 6px; font-weight: 600; }
+button:disabled { opacity: .6; }
+fieldset > :is(button, p) { grid-column: 1 / -1; }
+.setup-error { color: #8d382d; }
+.setup-success { color: var(--v2-green); }
+@media (max-width: 640px) { fieldset { grid-template-columns: 1fr; } }

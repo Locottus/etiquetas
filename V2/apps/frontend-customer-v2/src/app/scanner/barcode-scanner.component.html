@@ -1,4 +1,4 @@
-<section class="scanner-overlay" role="dialog" aria-modal="true" [attr.aria-label]="title()">
+<dialog #dialog class="scanner-overlay" [attr.aria-label]="title()" (cancel)="$event.preventDefault(); close()" (keydown.escape)="$event.preventDefault(); close()">
   <header><button type="button" class="close-button" [attr.aria-label]="locale.t('cameraClose')" (click)="close()">×</button><h2>{{ title() }}</h2></header>
   <div class="scanner-viewport">
     <video #preview playsinline muted autoplay></video>
@@ -12,4 +12,4 @@
     }
   </div>
   <footer><button type="button" (click)="close()">{{ locale.t('cameraClose') }}</button></footer>
-</section>
+</dialog>
