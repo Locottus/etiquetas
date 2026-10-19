@@ -38,6 +38,26 @@ function priceString(price) {
   return String(price);
 }
 
+const CUST_FEATURE_KEYS = Array.from({ length: 12 }, (_, i) => `custFeature${i + 1}`);
+
+// Same defaults as V1: the original price falls back to the price, the promotion text to the title.
+function buildItem(product, code, price) {
+  const features = product.custFeatures && typeof product.custFeatures === 'object' ? product.custFeatures : {};
+  const original = product.originalPrice === null || product.originalPrice === undefined ? price : priceString(product.originalPrice);
+  return {
+    attrCategory: text(product.attrCategory) || 'default',
+    attrName: text(product.attrName) || 'default',
+    barCode: code,
+    productCode: code,
+    productSku: text(product.sku) || code,
+    itemTitle: text(product.title) || code,
+    originalPrice: original,
+    price,
+    promotionText: text(product.promotionText) || text(product.title) || code,
+    ...Object.fromEntries(CUST_FEATURE_KEYS.filter((key) => text(features[key])).map((key) => [key, text(features[key])])),
+  };
+}
+
 function labelCode(label) {
   const code = text(label?.displayCode);
   if (!code) throw adapterError('ZKONG_LABEL_CODE_MISSING', 'Label displayCode is required.');
@@ -116,19 +136,9 @@ function createZkongAdapter({ loadCredentials, fetcher = fetch, cache = createTo
         body: {
           merchantId,
           storeId,
-          unitName: 1,
+          unitName: Number.isInteger(product.unitName) ? product.unitName : 1,
           ...(session.agencyId ? { agencyId: Number(session.agencyId) } : {}),
-          itemList: [{
-            attrCategory: 'default',
-            attrName: 'default',
-            barCode: code,
-            productCode: code,
-            productSku: text(product.sku) || code,
-            itemTitle: text(product.title) || code,
-            originalPrice: price,
-            price,
-            promotionText: text(product.title) || code,
-          }],
+          itemList: [buildItem(product, code, price)],
         },
       });
       return { externalId: code, connectionId: connection.id, simulated: false };
@@ -174,13 +184,24 @@ function createZkongAdapter({ loadCredentials, fetcher = fetch, cache = createTo
       const rows = await paginate(api(connection), maxPages, (page, size) => ({
         method: 'POST', path: '/zk/erp/item/list', query: { storeId, page, size }, body: { storeId, page, size },
       }));
+      const optional = (value) => text(value) || null;
+      const optionalPrice = (value) => (value === null || value === undefined || value === '' || !Number.isFinite(Number(value)) ? null : Number(value));
       return rows
-        .map((item) => ({
-          externalId: text(item.barCode ?? item.productCode),
-          sku: text(item.productSku ?? item.barCode),
-          title: text(item.itemTitle ?? item.name),
-          price: Number(item.price ?? item.originalPrice),
-        }))
+        .map((item) => {
+          const unit = Number(item.unitName);
+          return {
+            externalId: text(item.barCode ?? item.productCode),
+            sku: text(item.productSku ?? item.barCode),
+            title: text(item.itemTitle ?? item.name),
+            price: Number(item.price ?? item.originalPrice),
+            originalPrice: optionalPrice(item.originalPrice),
+            promotionText: optional(item.promotionText),
+            unitName: Number.isInteger(unit) ? unit : null,
+            attrCategory: optional(item.attrCategory),
+            attrName: optional(item.attrName),
+            custFeatures: Object.fromEntries(CUST_FEATURE_KEYS.filter((key) => text(item[key])).map((key) => [key, text(item[key])])),
+          };
+        })
         .filter((item) => item.externalId);
     },
     async listLabels({ connection, externalStoreId, maxPages }) {
@@ -270,7 +291,7 @@ function createZkongAdapter({ loadCredentials, fetcher = fetch, cache = createTo
       if (!file?.buffer?.length) throw adapterError('ZKONG_MEDIA_FILE_MISSING', 'An image file is required.');
       const session = await authenticate(connection);
       const payload = await api(connection)('POST', '/zk/itemPic/uploadItemPic', {
-        query: { ...(session.merchantId ? { merchantId: session.merchantId } : {}), barcode: code, picNum, storeId },
+        query: { ...(session.merchantId ? { merchantId: session.merchantId } : {}), barCode: code, picNum, storeId },
         multipart: { fieldName: 'multipartFile', buffer: file.buffer, contentType: file.contentType, filename: file.filename },
       });
       const data = payload.data;

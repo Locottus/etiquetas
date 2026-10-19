@@ -106,7 +106,9 @@ function createSimulatorBindingService({ database, registry, mode = 'demo', outb
       if (prior.rows[0]) return { result: { ...result, ...replay(prior.rows[0], productId) } };
 
       const productResult = await client.query(`
-        SELECT id::text, store_id::text AS "storeId", sku, gtin, title, price::float8 AS price, currency
+        SELECT id::text, store_id::text AS "storeId", sku, gtin, title, price::float8 AS price, currency,
+               original_price::float8 AS "originalPrice", promotion_text AS "promotionText", unit_name AS "unitName",
+               attr_category AS "attrCategory", attr_name AS "attrName", cust_features AS "custFeatures"
         FROM products WHERE id = $1::uuid AND company_id = $2::uuid AND status = 'active' FOR SHARE
       `, [productId, companyId]);
       const product = productResult.rows[0];

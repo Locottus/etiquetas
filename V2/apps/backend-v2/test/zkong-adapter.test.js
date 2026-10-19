@@ -161,6 +161,31 @@ test('publishProduct upserts the item with tenant ids from the ZKONG login', asy
   assert.equal(operations[0].body.agencyId, 7);
   assert.equal(operations[0].body.itemList[0].barCode, '7401234567890');
   assert.equal(operations[0].body.itemList[0].price, '12.5');
+  // Without extended data the item keeps the V1 defaults.
+  assert.equal(operations[0].body.unitName, 1);
+  assert.equal(operations[0].body.itemList[0].originalPrice, '12.5');
+  assert.equal(operations[0].body.itemList[0].promotionText, 'Leche');
+  assert.equal(operations[0].body.itemList[0].attrCategory, 'default');
+  assert.equal(operations[0].body.itemList[0].custFeature1, undefined);
+});
+
+test('publishProduct sends the extended product attributes', async () => {
+  const { adapter, connection, product, operations } = createOperationHarness();
+  await adapter.publishProduct({
+    connection, externalStoreId: '555',
+    product: {
+      ...product, originalPrice: 15, promotionText: 'Oferta', unitName: 3, attrCategory: 'lacteos', attrName: 'leche',
+      custFeatures: { custFeature1: 'Empresa', custFeature2: '', custFeature12: 'fin', other: 'x' },
+    },
+  });
+  const body = operations[0].body;
+  assert.equal(body.unitName, 3);
+  const item = body.itemList[0];
+  assert.deepEqual([item.originalPrice, item.price, item.promotionText, item.attrCategory, item.attrName], ['15', '12.5', 'Oferta', 'lacteos', 'leche']);
+  assert.equal(item.custFeature1, 'Empresa');
+  assert.equal(item.custFeature12, 'fin');
+  assert.equal('custFeature2' in item, false);
+  assert.equal('other' in item, false);
 });
 
 test('bindLabel binds then refreshes, and a failed refresh does not undo the binding', async () => {

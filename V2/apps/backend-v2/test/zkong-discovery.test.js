@@ -35,7 +35,17 @@ test('listProducts pages until a short page and maps item fields', async () => {
   const products = await adapter.listProducts({ connection, externalStoreId: '555' });
   assert.equal(products.length, 203);
   assert.equal(requests.length, 2);
-  assert.deepEqual(products[0], { externalId: 'B0', sku: 'S0', title: 'T0', price: 2.5 });
+  assert.deepEqual(products[0], {
+    externalId: 'B0', sku: 'S0', title: 'T0', price: 2.5, originalPrice: null, promotionText: null, unitName: null,
+    attrCategory: null, attrName: null, custFeatures: {},
+  });
+  const rich = adapterWith({ '/zk/erp/item/list': () => [{
+    barCode: 'R1', itemTitle: 'Rico', price: '3', originalPrice: '4.5', promotionText: 'Oferta', unitName: 2,
+    attrCategory: 'cat', attrName: 'nom', custFeature1: 'a', custFeature12: 'z', custFeature3: '  ',
+  }] });
+  const [full] = await rich.adapter.listProducts({ connection, externalStoreId: '555' });
+  assert.deepEqual([full.originalPrice, full.promotionText, full.unitName, full.attrCategory, full.attrName], [4.5, 'Oferta', 2, 'cat', 'nom']);
+  assert.deepEqual(full.custFeatures, { custFeature1: 'a', custFeature12: 'z' });
   const capped = adapterWith({ '/zk/erp/item/list': () => page(200) });
   assert.equal((await capped.adapter.listProducts({ connection, externalStoreId: '555', maxPages: 2 })).length, 400);
 });
@@ -81,6 +91,9 @@ test('uploadProductImage sends multipart with the merchant and returns the media
   assert.deepEqual(result, { mediaPath: '/pic/a.png', externalStoreId: '555', barCode: 'B1', picNum: 1 });
   assert.equal(seen.url.pathname, '/zk/itemPic/uploadItemPic');
   assert.equal(seen.url.searchParams.get('merchantId'), '9');
+  // ZKONG rejects the lowercase `barcode` name with code 11111.
+  assert.equal(seen.url.searchParams.get('barCode'), 'B1');
+  assert.equal(seen.url.searchParams.get('barcode'), null);
   assert.equal(seen.headers['Content-Type'], undefined);
   assert.equal(seen.file.size, 3);
   await assert.rejects(adapter.uploadProductImage({ connection, externalStoreId: '555', barCode: 'B1', file: { buffer: Buffer.alloc(0) } }), { code: 'ZKONG_MEDIA_FILE_MISSING' });

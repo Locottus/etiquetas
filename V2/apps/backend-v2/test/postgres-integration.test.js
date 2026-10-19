@@ -349,6 +349,45 @@ test('PostgreSQL integration', { skip: url ? false : 'V2_TEST_DATABASE_URL not s
     await assert.rejects(service.updateProductPrice({ companyId: randomUUID(), productId, price: 5 }), { code: 'PRODUCT_NOT_FOUND' });
   });
 
+  await t.test('extended product fields are published with price updates and persisted by the store import', async () => {
+    const { createProvisioningService } = require('../src/production/provisioning.service');
+    const storeId = randomUUID();
+    const productId = randomUUID();
+    const code = `EX-${productId.slice(0, 8)}`;
+    await pool.query('INSERT INTO stores (id, company_id, code, name) VALUES ($1, $2, $3, $3)', [storeId, companyId, `ex-${storeId.slice(0, 8)}`]);
+    await pool.query(
+      'INSERT INTO esl_store_mappings (id, company_id, connection_id, store_id, external_id) VALUES ($1, $2, $3, $4, $5)',
+      [randomUUID(), companyId, connectionId, storeId, `ex-${storeId}`],
+    );
+    await pool.query(
+      `INSERT INTO products (id, company_id, store_id, sku, gtin, title, price, original_price, promotion_text, unit_name, attr_category, attr_name, cust_features)
+       VALUES ($1, $2, $3, $4, $4, $4, 1, 9.5, 'Oferta', 2, 'cat', 'nom', $5::jsonb)`,
+      [productId, companyId, storeId, code, JSON.stringify({ custFeature1: 'Empresa' })],
+    );
+    const published = [];
+    const adapter = {
+      adapterKey: 'zkong', simulated: false, capabilities: {},
+      publishProduct: async (request) => { published.push(request.product); },
+      listProducts: async () => [{
+        externalId: code, sku: code, title: 'Importado', price: 3, originalPrice: 4, promotionText: 'Promo', unitName: 1,
+        attrCategory: 'c2', attrName: 'n2', custFeatures: { custFeature2: 'Tienda' },
+      }],
+      listLabels: async () => [],
+    };
+    const service = createProvisioningService({ prisma, secretStore: createSecretStore({ prisma, environment: env }), registry: { list: () => [adapter] } });
+
+    await service.updateProductPrice({ companyId, productId, price: 7 });
+    assert.deepEqual(
+      [published[0].originalPrice, published[0].promotionText, published[0].unitName, published[0].attrCategory, published[0].attrName, published[0].custFeatures],
+      [9.5, 'Oferta', 2, 'cat', 'nom', { custFeature1: 'Empresa' }],
+    );
+
+    await service.importStore({ companyId, connectionId, storeId });
+    const row = (await pool.query('SELECT title, original_price, promotion_text, unit_name, attr_category, attr_name, cust_features FROM products WHERE id = $1', [productId])).rows[0];
+    assert.deepEqual([row.title, Number(row.original_price), row.promotion_text, row.unit_name, row.attr_category, row.attr_name], ['Importado', 4, 'Promo', 1, 'c2', 'n2']);
+    assert.deepEqual(row.cust_features, { custFeature2: 'Tienda' });
+  });
+
   await t.test('Prisma secret store encrypts and scopes secrets in the real schema', async () => {
     const store = createSecretStore({ prisma, environment: env });
     assert.deepEqual(await store.save({ connectionId, companyId, secret: { password: 'pw' } }), { secretVersion: 2 });

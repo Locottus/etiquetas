@@ -361,7 +361,12 @@ function createProvisioningService({ prisma, secretStore, registry }) {
       try {
         await adapter.publishProduct({
           connection: context(connection), externalStoreId: mapping.external_id,
-          product: { id: product.id, gtin: product.gtin, sku: product.sku, title: product.title, price },
+          product: {
+            id: product.id, gtin: product.gtin, sku: product.sku, title: product.title, price,
+            originalPrice: product.original_price === null ? null : Number(product.original_price),
+            promotionText: product.promotion_text, unitName: product.unit_name,
+            attrCategory: product.attr_category, attrName: product.attr_name, custFeatures: product.cust_features,
+          },
         });
         const bindings = await prisma.productLabelBindings.findMany({ where: { product_id: product.id, company_id: companyId, status: 'active' } });
         const labels = bindings.length
@@ -409,14 +414,18 @@ function createProvisioningService({ prisma, secretStore, registry }) {
         const found = await prisma.products.findFirst({
           where: { company_id: companyId, store_id: storeId, OR: [{ gtin: item.externalId }, { sku: item.externalId }] },
         });
+        const extended = {
+          original_price: item.originalPrice ?? null, promotion_text: item.promotionText ?? null, unit_name: item.unitName ?? null,
+          attr_category: item.attrCategory ?? null, attr_name: item.attrName ?? null, cust_features: item.custFeatures ?? {},
+        };
         if (found) {
-          await prisma.products.update({ where: { id: found.id }, data: { title: item.title, price: item.price, updated_at: new Date() } });
+          await prisma.products.update({ where: { id: found.id }, data: { title: item.title, price: item.price, ...extended, updated_at: new Date() } });
           productIdByExternal.set(item.externalId, found.id);
           stats.products.updated += 1;
         } else {
           const id = randomUUID();
           await prisma.products.create({
-            data: { id, company_id: companyId, store_id: storeId, sku: item.sku || item.externalId, gtin: item.externalId, title: item.title, price: item.price },
+            data: { id, company_id: companyId, store_id: storeId, sku: item.sku || item.externalId, gtin: item.externalId, title: item.title, price: item.price, ...extended },
           });
           productIdByExternal.set(item.externalId, id);
           stats.products.created += 1;

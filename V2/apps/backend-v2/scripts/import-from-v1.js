@@ -13,6 +13,7 @@ const { Pool } = require('pg');
 const { createSecretStore } = require('../src/adapters/connection-secrets');
 const { pool: v2 } = require('../src/db/pool');
 const { getPrisma } = require('../src/db/prisma');
+const { ARTICULO_EXTENDED_COLUMNS, extendedFromArticulo } = require('./articulo-fields');
 
 const apply = process.argv.includes('--apply');
 const BATCH = 1000;
@@ -76,7 +77,7 @@ async function main() {
 
         for (const tienda of pending) {
           const articulos = (await v1.query(
-            'SELECT id, product_code, product_sku, bar_code, item_title, price FROM articulo WHERE empresa_id = $1 AND zkong_store_id = $2 AND activo',
+            `SELECT id, product_code, product_sku, bar_code, item_title, price, ${ARTICULO_EXTENDED_COLUMNS.join(', ')} FROM articulo WHERE empresa_id = $1 AND zkong_store_id = $2 AND activo`,
             [empresa.id, String(tienda.zkong_store_id)],
           )).rows;
           const etiquetas = (await v1.query(
@@ -106,14 +107,18 @@ async function main() {
             existing.add(gtin);
             const id = randomUUID();
             productIdByArticulo.set(articulo.id, id);
-            fresh.push({ id, sku: articulo.product_sku || articulo.product_code, gtin, title: articulo.item_title.slice(0, 260), price: money(articulo.price) });
+            fresh.push({ id, sku: articulo.product_sku || articulo.product_code, gtin, title: articulo.item_title.slice(0, 260), price: money(articulo.price), ...extendedFromArticulo(articulo) });
           }
           for (let i = 0; i < fresh.length; i += BATCH) {
             const part = fresh.slice(i, i + BATCH);
             await run(
-              `INSERT INTO products (id, company_id, store_id, sku, gtin, title, price)
-               SELECT id, $1::uuid, $2::uuid, sku, gtin, title, price FROM unnest($3::uuid[], $4::text[], $5::text[], $6::text[], $7::numeric[]) AS t(id, sku, gtin, title, price)`,
-              [companyId, store.id, part.map((p) => p.id), part.map((p) => p.sku), part.map((p) => p.gtin), part.map((p) => p.title), part.map((p) => p.price)],
+              `INSERT INTO products (id, company_id, store_id, sku, gtin, title, price, original_price, promotion_text, unit_name, attr_category, attr_name, cust_features)
+               SELECT id, $1::uuid, $2::uuid, sku, gtin, title, price, original_price, promotion_text, unit_name, attr_category, attr_name, cust_features
+               FROM unnest($3::uuid[], $4::text[], $5::text[], $6::text[], $7::numeric[], $8::numeric[], $9::text[], $10::int[], $11::text[], $12::text[], $13::jsonb[])
+                 AS t(id, sku, gtin, title, price, original_price, promotion_text, unit_name, attr_category, attr_name, cust_features)`,
+              [companyId, store.id, part.map((p) => p.id), part.map((p) => p.sku), part.map((p) => p.gtin), part.map((p) => p.title), part.map((p) => p.price),
+                part.map((p) => p.originalPrice), part.map((p) => p.promotionText), part.map((p) => p.unitName), part.map((p) => p.attrCategory),
+                part.map((p) => p.attrName), part.map((p) => JSON.stringify(p.custFeatures))],
             );
           }
           for (const etiqueta of etiquetas) {
