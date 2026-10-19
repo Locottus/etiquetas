@@ -14,7 +14,7 @@ VALUES (
   'zkong',
   'ZKONG',
   'zkong',
-  '1.0.0',
+  '1.1.0',
   '{
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
@@ -44,6 +44,7 @@ VALUES (
     "products": true,
     "labels": true,
     "bindings": true,
+    "unbinding": true,
     "refresh": true,
     "templates": true,
     "accessPoints": true,

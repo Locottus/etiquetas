@@ -186,8 +186,111 @@ The provider dispatcher is an application-layer broker, not a generic pass-throu
   provider contract/sandbox tests and real PostgreSQL integration/concurrency tests. Current
   regressions use strict in-memory DB fakes, never a configured/live database.
 
-## ZKONG migration target
-V1 behavior has **not** been connected to the V2 `zkong` simulator. A future real adapter must
+## ZKONG real adapter (live-validated)
+Authentication was ported from V1's Python helper to Node (`src/adapters/zkong/zkong-auth.js`):
+RSA-encrypted password, `https://*.zkong.com` host allowlist, timeouts, token cache. The real
+adapter (`adapterKey: zkong`, `simulated: false`) lives in `src/adapters/production-registry.js`,
+separate from the demo registry. It declares `authentication`, `preflight`, `products`, `bindings`
+and `unbinding` (the seed in `infrastructure/db/seeds/001_zkong_provider.sql` must grant the same
+keys, otherwise the effective capability is denied). Read-only discovery methods `listStores`,
+`listProducts` (`erp/item/list`) and `listLabels` (`bind/findBinds`, bound tags only) feed
+onboarding; templates, access points and media stay denied until ported.
+Operations take `{ connection, externalStoreId, product, label, idempotencyKey }` where
+`externalStoreId` is the numeric ZKONG store id and `label.displayCode` is the price-tag code.
+`publishProduct` upserts via `batchImportItem`; `bindLabel` calls `bindItemPriceTag` then a
+best-effort refresh; `unbindLabel` calls `batchUnbind`. Timeouts/5xx set `outcomeUnknown` (the
+broker must keep the reservation), an expired token re-authenticates once, and an
+already-bound answer surfaces as `ZKONG_ALREADY_BOUND` instead of being assumed successful.
+Login, store discovery, import, bind and unbind were exercised live against `esl-eu.zkong.com`
+through the V2 API backed by the RDS `esl_v2` schema.
+
+### Production mode
+With `V2_DEMO_MODE=false` and `V2_SECRET_ENCRYPTION_KEY` set, `createApp` builds the real registry
+over a Prisma-backed secret store (`src/db/prisma.js` reuses the verified-TLS `pg` pool through
+`@prisma/adapter-pg`; the schema is `prisma/schema.prisma`, regenerate with `prisma db pull` +
+`prisma generate`; the Docker build runs `prisma generate`). `server.js` refuses to start without a
+32+ character `V2_JWT_SECRET` and a valid encryption key, and refuses demo mode when
+`NODE_ENV=production`.
+
+- Customer routes (`/customer/workspace`, `/customer/bindings`, `/customer/bindings/:id/unbind`)
+  are shared with the demo router (`mode: 'production'`), drive only non-simulated adapters and
+  pass the connection context to the adapter. Platform-admin "support mode" on customer routes is
+  off unless `V2_ALLOW_ADMIN_SUPPORT_MODE=true`.
+- Platform-admin onboarding (`src/production/provisioning.*`), all under `/api/v2/admin`:
+  `POST /companies`, `POST /companies/:id/connections` (encrypts the password, tests login),
+  `PUT .../connections/:id/secret` (rotate), `POST .../test`, `GET .../external-stores`,
+  `POST .../stores` (map a ZKONG store to a local store), `POST .../import` (products and bound
+  labels, optional `maxPages`), `GET .../connections` (secret-free list) and
+  `PUT .../connections/:id/credentials` (account, baseUrl, optional password; a blank password keeps
+  the stored one; re-tests the login and audits as `credentials_updated`), `POST /companies/:id/reconcile`.
+  Responses never include secrets; changes are audited in `esl_connection_audit_logs`.
+- Registering new ECL providers: `GET /admin/adapters` lists installed real adapters and
+  `POST /admin/providers {code, displayName, adapterKey}` creates the provider row (capabilities
+  come from the adapter; unknown adapters are refused with `ADAPTER_NOT_INSTALLED`, duplicates with
+  `PROVIDER_ALREADY_EXISTS`). `PATCH /admin/providers/:id` enables or disables it. A new vendor
+  still needs its adapter coded and added to `production-registry.js`
+  (see `PROVIDER_ONBOARDING_TEMPLATE.md`); the API cannot install code.
+- Admin UI: Angular "Conexiones de proveedor" (`/#/admin/provider-connections`) is the credential
+  maintenance screen (like V1 provider settings): company, connections list, account / base URL /
+  password (never shown; blank keeps the stored one), test, discovery, mapping, import, reconcile.
+- Credentials: `esl_connections.secret_ciphertext` (AES-256-GCM, key `V2_SECRET_ENCRYPTION_KEY`,
+  AAD = connection id, `secret_ref = db:aes-256-gcm:v1`). CLI alternative:
+  `ZKONG_ACCOUNT=... ZKONG_PASSWORD=... npm run zkong:connect -- <companyId> "<name>"`.
+  Key rotation: set the new key in `V2_SECRET_ENCRYPTION_KEY`, keep the old one in
+  `V2_SECRET_ENCRYPTION_KEY_PREVIOUS`, run `npm run secrets:rotate`, then drop the previous key.
+- Reconciliation: bind/unbind calls that end in `OPERATION_OUTCOME_UNKNOWN` are compared with the
+  provider state (`listLabels`) by `src/production/reconciliation.service.js`: confirmed, released,
+  or left `unresolved` for manual review. A worker runs it every `V2_RECONCILE_INTERVAL_MS`
+  (default 300000, `0` disables) and the admin endpoint triggers it on demand.
+- Operations: CORS is open to every origin by default (bearer-token auth, no cookies); `V2_CORS_ORIGINS`
+  (comma-separated exact origins) restricts it,
+  `GET /api/v2/metrics` (Prometheus text, requires `Authorization: Bearer $V2_METRICS_TOKEN`, 404
+  when unset), `V2_ALLOW_ADMIN_SUPPORT_MODE`.
+- Tests: `npm test` (unit, strict fakes) plus `test/postgres-integration.test.js`, which runs when
+  `V2_TEST_DATABASE_URL` points to a disposable PostgreSQL (it creates and drops its own schema).
+  Live check against real ZKONG and the configured DB:
+  `node --env-file=../../.env scripts/e2e-live-zkong.js <companyCode> <labelCode> <productSku>`
+  (bind, unbind, rebind; 19 steps; leaves the label in its original state).
+- Known gaps: no durable outbox/queue (calls are synchronous with reconciliation as the safety net),
+  ZKONG templates/access points/media are not ported, and V1 data is imported per store through the
+  import endpoint rather than a bulk migration script.
+
+
+## Price updates
+`PUT /admin/companies/:companyId/products/:productId/price` `{price}` saves the price, republishes the item
+(`batchImportItem` upsert) and forces a redraw of the bound labels (`updateForceByBarCodes`). The DB write comes
+first; if the provider call fails the response reports `providerSync: failed|refresh_failed` with the error code and
+the same call can be repeated (it is idempotent). Live-validated on a physical label (change, verify at ZKONG,
+restore). Only admin access exists today; there is no customer-facing price edit or bulk price import.
+
+## Templates and media
+`esl_templates` (migration 008) mirrors the provider's template catalogue per mapped store:
+`POST …/connections/:cid/templates/sync` `{storeId}` upserts and disables vanished templates; `GET /admin/companies/:id/templates`.
+Live-validated (Aldana 6 templates, Damas 4). **Assigning a template to a label (bindMulti) is not ported.**
+`esl_media` (migration 009) records product-image uploads: `POST …/connections/:cid/media/product-image`
+`{storeId, barCode, picNum?, contentType, dataBase64}` accepts only PNG/JPEG (checked by magic bytes, ≤512 KB),
+forwards multipart to ZKONG `/zk/itemPic/uploadItemPic` and stores only the returned path, hash and size;
+`GET /admin/companies/:id/media`. Covered by unit and real-PostgreSQL tests; **not exercised live** because the
+upload mutates a real product's picture at ZKONG and cannot be undone. Video/LCD content is not ported.
+
+## Access points (read-only, live-validated)
+`esl_access_points` (migration 007) mirrors the provider's gateways per mapped store. Admin API:
+`POST /admin/companies/:id/connections/:cid/access-points/sync` `{storeId}` upserts by MAC and marks vanished
+ones offline; `GET /admin/companies/:id/access-points?storeId=` lists them. Requires the `accessPoints`
+capability on both the provider row and the adapter. Validated live against ZKONG (Aldana `base1` online,
+Damas `Damas1` offline). Assigning labels to access points is not ported.
+
+## Durable outbox (opt-in)
+With `V2_ASYNC_OPERATIONS=true`, bind/unbind reserve the binding and insert an `esl_outbox` row in one
+transaction and return `OPERATION_QUEUED`. A worker (`V2_OUTBOX_INTERVAL_MS`, default 2000) claims rows with
+`FOR UPDATE SKIP LOCKED` and a lease. Delivery is **at-most-once**: only pre-send retryable failures (HTTP 429)
+are retried with exponential backoff (max 5 attempts, then `dead`); timeouts, 5xx and expired leases are never
+replayed and go to reconciliation as unknown outcomes. A per-connection circuit breaker (3 failures, 30 s)
+defers rows without consuming attempts. Events feed `esl_v2_outbox_events_total`. Live-validated against ZKONG
+(20/20 e2e steps in async mode). Default remains synchronous.
+
+## ZKONG migration target (remaining)
+The remaining V1 operations are **not** connected to V2. The real adapter must
 implement the provider's supported authentication protocol and pass its sandbox/contract and
 security gates before activation. No V1 bridge, credentials or physical network calls are enabled
 by this work.

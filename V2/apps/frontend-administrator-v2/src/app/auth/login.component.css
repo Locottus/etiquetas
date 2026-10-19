@@ -29,7 +29,7 @@ form input:focus { outline: 2px solid #a9d2b5; border-color: var(--v2-green); }
 .auth-aside > .aside-detail { position: absolute; z-index: 4; top: 30px; right: 30px; bottom: auto; width: clamp(120px, 18vw, 220px); aspect-ratio: 16 / 10; object-fit: cover; border: 3px solid white; border-radius: 4px; box-shadow: 0 10px 30px rgb(0 0 0 / 25%); }
 .auth-aside .aside-index { position: absolute; top: 34px; right: auto; left: 38px; color: #e4eccb; font-size: 10px; }
 .auth-aside > p { margin-bottom: 12px; color: #e3ef9d; font: 9px 'Space Mono', monospace; }
-.auth-aside h2 { margin: 0; font-size: clamp(27px, 3.6vw, 48px); font-weight: 500; line-height: 1.12; }
+.auth-aside h2 { margin: 0; font-size: clamp(27px, 3.6vw, 48px); font-weight: 500; line-height: 1.12; white-space: pre-line; }
 .aside-line { width: 46px; height: 3px; margin: 24px 0 14px; background: var(--v2-lime); }
 .auth-aside small { color: #c0d2c4; font: 9px 'Space Mono', monospace; }
 .mono { font-family: 'Space Mono', monospace; }

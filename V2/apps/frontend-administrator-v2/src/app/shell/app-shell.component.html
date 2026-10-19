@@ -32,6 +32,12 @@
       <button type="button" [attr.aria-current]="activeView() === 'connections' ? 'page' : null" [class.current]="activeView() === 'connections'" (click)="setView('connections')">
         <svg lucideCable [size]="17" aria-hidden="true"></svg><span>{{ locale.t('connections') }}</span>
       </button>
+      <button type="button" [attr.aria-current]="activeView() === 'providerConnections' ? 'page' : null" [class.current]="activeView() === 'providerConnections'" (click)="setView('providerConnections')">
+        <svg lucideCable [size]="17" aria-hidden="true"></svg><span>{{ locale.t('providerConnections') }}</span>
+      </button>
+      <button type="button" [attr.aria-current]="activeView() === 'accessPoints' ? 'page' : null" [class.current]="activeView() === 'accessPoints'" (click)="setView('accessPoints')"><svg lucideBoxes [size]="17" aria-hidden="true"></svg><span>Access points</span></button>
+      <button type="button" [attr.aria-current]="activeView() === 'providerTemplates' ? 'page' : null" [class.current]="activeView() === 'providerTemplates'" (click)="setView('providerTemplates')"><svg lucideBoxes [size]="17" aria-hidden="true"></svg><span>Plantillas</span></button>
+      <button type="button" [attr.aria-current]="activeView() === 'providerMedia' ? 'page' : null" [class.current]="activeView() === 'providerMedia'" (click)="setView('providerMedia')"><svg lucideBoxes [size]="17" aria-hidden="true"></svg><span>Media</span></button>
       <button type="button" [attr.aria-current]="activeView() === 'routing' ? 'page' : null" [class.current]="activeView() === 'routing'" (click)="setView('routing')">
         <svg lucideScanLine [size]="17" aria-hidden="true"></svg><span>{{ locale.t('routing') }}</span>
       </button>
@@ -59,7 +65,7 @@
         </button>
       </div>
     </header>
-    @if (activeView() !== 'users') {
+    @if (activeView() !== 'users' && activeView() !== 'providerConnections' && activeView() !== 'accessPoints' && activeView() !== 'providerTemplates' && activeView() !== 'providerMedia') {
       @if (demo.error()) { <div class="workspace-feedback error-feedback" role="alert"><span>{{ demo.error() }}</span><button class="secondary-action" type="button" [disabled]="demo.loading() || demo.saving()" (click)="refresh()">{{ locale.t('retry') }}</button></div> }
       <div aria-live="polite" aria-atomic="true">
         @if (demo.loading() || demo.saving()) { <p class="workspace-feedback" role="status">{{ locale.t(demo.saving() ? 'saving' : 'loading') }}</p> }
@@ -78,6 +84,14 @@
 
     @if (activeView() === 'users') {
       <app-users />
+    } @else if (activeView() === 'providerConnections') {
+      <app-provider-connections />
+    } @else if (activeView() === 'accessPoints') {
+      <app-access-points />
+    } @else if (activeView() === 'providerTemplates') {
+      <app-provider-templates />
+    } @else if (activeView() === 'providerMedia') {
+      <app-provider-media />
     } @else if (activeView() === 'overview') {
       <section class="page-content">
         <div class="page-title-row">

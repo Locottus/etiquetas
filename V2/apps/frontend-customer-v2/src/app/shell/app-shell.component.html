@@ -228,7 +228,7 @@
           <section class="result-panel">
             <div class="panel-heading"><div><p class="eyebrow">{{ locale.t('latestBatch') }}</p><h2>{{ locale.t('providerResults') }}</h2></div><span class="selection-count mono">{{ workspace.lastResults().length }} {{ locale.t('labels') }}</span></div>
             @for (result of workspace.lastResults(); track result.labelId) {
-              <div class="result-row"><span class="result-dot" [class.result-dot-fail]="result.status !== 'succeeded'"></span><span class="mono">{{ result.displayCode }}</span><span>{{ result.providerName }} · {{ result.connectionName }} @if (result.code) { · {{ result.code }} }</span><span>{{ locale.t(result.status) }}</span></div>
+              <div class="result-row"><span class="result-dot" [class.result-dot-fail]="result.status !== 'succeeded' && result.status !== 'pending'" [class.result-dot-pending]="result.status === 'pending'"></span><span class="mono">{{ result.displayCode }}</span><span>{{ result.providerName }} · {{ result.connectionName }} @if (result.code) { · {{ result.code }} }</span><span>{{ locale.t(result.status) }}</span></div>
             }
           </section>
         }

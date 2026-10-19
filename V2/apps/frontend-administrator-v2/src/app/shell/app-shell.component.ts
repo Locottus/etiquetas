@@ -18,7 +18,23 @@ import { LocalizationService } from '../core/localization.service';
 import { UsersComponent } from '../users/users.component';
 import { ProviderSetupComponent } from '../providers/provider-setup.component';
 
-type AdminView = 'overview' | 'companies' | 'providers' | 'connections' | 'routing' | 'operations' | 'users';
+import { ProviderConnectionsComponent } from '../provider-connections/provider-connections.component';
+
+import { AccessPointsComponent } from '../provider-resources/access-points.component';
+import { ProviderTemplatesComponent } from '../provider-resources/provider-templates.component';
+import { ProviderMediaComponent } from '../provider-resources/provider-media.component';
+
+const adminRoutes = {
+  providerConnections: '#/admin/provider-connections',
+  accessPoints: '#/admin/access-points',
+  providerTemplates: '#/admin/templates',
+  providerMedia: '#/admin/media'
+};
+function routedView(): AdminView {
+  return (Object.entries(adminRoutes).find(([, path]) => path === window.location.hash)?.[0] as AdminView) ?? 'overview';
+}
+
+type AdminView = 'accessPoints' | 'providerTemplates' | 'providerMedia' | 'providerConnections' | 'overview' | 'companies' | 'providers' | 'connections' | 'routing' | 'operations' | 'users';
 
 @Component({
   selector: 'app-root',
@@ -34,7 +50,11 @@ type AdminView = 'overview' | 'companies' | 'providers' | 'connections' | 'routi
     LucideScanLine,
     LoginComponent,
     UsersComponent,
-    ProviderSetupComponent
+    ProviderSetupComponent,
+    ProviderConnectionsComponent,
+    AccessPointsComponent,
+    ProviderTemplatesComponent,
+    ProviderMediaComponent
   ],
   templateUrl: './app-shell.component.html',
   styleUrl: './app-shell.component.css'
@@ -44,7 +64,7 @@ export class AppShellComponent {
   readonly demo: DemoAdminService;
   readonly auth: V2AuthService;
   readonly locale = inject(LocalizationService);
-  readonly activeView = signal<AdminView>('overview');
+  readonly activeView = signal<AdminView>(routedView());
   readonly mobileMenuOpen = signal(false);
   readonly searchQuery = signal('');
   readonly providerFilter = signal('');
@@ -89,8 +109,15 @@ export class AppShellComponent {
   setView(view: AdminView): void {
     this.focusContent = true;
     this.activeView.set(view);
+    window.history.replaceState(null, '', adminRoutes[view as keyof typeof adminRoutes] ?? window.location.pathname + window.location.search);
     this.mobileMenuOpen.set(false);
     this.clearFilters();
+  }
+
+  @HostListener('window:hashchange')
+  onRouteChange(): void {
+    const view = routedView();
+    if (view !== 'overview' || this.activeView() in adminRoutes) this.setView(view);
   }
 
   closeNavigation(): void {

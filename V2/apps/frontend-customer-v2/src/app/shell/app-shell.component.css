@@ -144,6 +144,7 @@ h1 { margin-bottom: 6px; font-size: clamp(27px, 3vw, 35px); font-weight: 600; li
 .result-row .mono { color: var(--v2-ink); font-size: 9px; }
 .result-dot { width: 7px; height: 7px; background: #378753; border-radius: 50%; }
 .result-dot-fail { background: var(--v2-coral); }
+.result-dot-pending { background: #d49a49; }
 .unbind-button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 11px; color: #96533f; background: white; border: 1px solid #e8c7bb; border-radius: 3px; font-size: 10px; cursor: pointer; }
 .unbind-button:disabled { opacity: 0.5; cursor: wait; }
 .unbind-scanned { min-height: 38px; padding: 0 10px; font-size: 10px; }

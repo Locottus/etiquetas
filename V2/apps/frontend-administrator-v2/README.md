@@ -2,6 +2,44 @@
 
 Admin CRM UI for ESL provider lifecycle by company.
 
+## Real ZKONG onboarding (implemented)
+
+Platform administrators can open **Conexiones de proveedor / Provider connections** in the admin navigation or use `/#/admin/provider-connections`. This uses the existing view-based shell, with a hash URL for direct access (no Angular Router dependency).
+
+Select or create a company, create a named ZKONG connection, inspect its test result, discover external stores, map an enabled store, and import. Optionally limit imports to 1?200 pages. Import summaries show all product, label and binding counts. Select any saved connection to load its account and base URL in **ZKONG credentials**. Save changes through `PUT /api/v2/admin/companies/:companyId/connections/:connectionId/credentials` and inspect its test result, or test the connection separately. Leave the password empty to retain the saved secret; a supplied password replaces it. Reconciliation runs for the selected company and reports checked, confirmed, released and unresolved counts; it requires the backend company reconciliation endpoint.
+
+Requests use the existing Bearer interceptor. Passwords are masked, cleared immediately on submission and on failure/destruction, and never persisted or displayed in summaries. Only problem codes are shown, not sensitive upstream details. Pending operations lock the forms; failed actions can be retried. ES/EN strings use the localization service; other languages fall back to English.
+
+Selecting a company loads its saved connections through `GET /api/v2/admin/companies/:companyId/connections`. The table shows name, provider, account, base URL, status and last test. Connections are reloaded after creation, credential saving and testing; the affected connection stays selected. Passwords are never returned or prefilled. Store discovery/import results remain page-local and reset when selecting another company or connection.
+
+The remaining architecture sections below describe the broader target workflow, not additional implemented endpoints.
+
+## Provider resources (implemented)
+
+The existing authenticated admin shell adds three menu entries and directly addressable hash routes:
+
+- **Access points**: `/#/admin/access-points`. Choose company, connection and mapped store. View provider identifiers, MAC, model, serial, online/offline badge, operational state and timestamps. Synchronization reports synced and marked-offline counts and refreshes the table.
+- **Plantillas**: `/#/admin/templates`. The same selection, read-only template inventory, size/enabled filters, and synchronization counts. Assignment to labels is not available yet.
+- **Media**: `/#/admin/media`. List product media and upload a product image. The visible warning explains that uploads change the real provider product image. Barcode format is `^[A-Za-z0-9._:-]{1,80}# frontend-administrator-v2
+
+Admin CRM UI for ESL provider lifecycle by company.
+
+## Real ZKONG onboarding (implemented)
+
+Platform administrators can open **Conexiones de proveedor / Provider connections** in the admin navigation or use `/#/admin/provider-connections`. This uses the existing view-based shell, with a hash URL for direct access (no Angular Router dependency).
+
+Select or create a company, create a named ZKONG connection, inspect its test result, discover external stores, map an enabled store, and import. Optionally limit imports to 1?200 pages. Import summaries show all product, label and binding counts. Select any saved connection to load its account and base URL in **ZKONG credentials**. Save changes through `PUT /api/v2/admin/companies/:companyId/connections/:connectionId/credentials` and inspect its test result, or test the connection separately. Leave the password empty to retain the saved secret; a supplied password replaces it. Reconciliation runs for the selected company and reports checked, confirmed, released and unresolved counts; it requires the backend company reconciliation endpoint.
+
+Requests use the existing Bearer interceptor. Passwords are masked, cleared immediately on submission and on failure/destruction, and never persisted or displayed in summaries. Only problem codes are shown, not sensitive upstream details. Pending operations lock the forms; failed actions can be retried. ES/EN strings use the localization service; other languages fall back to English.
+
+Selecting a company loads its saved connections through `GET /api/v2/admin/companies/:companyId/connections`. The table shows name, provider, account, base URL, status and last test. Connections are reloaded after creation, credential saving and testing; the affected connection stays selected. Passwords are never returned or prefilled. Store discovery/import results remain page-local and reset when selecting another company or connection.
+
+The remaining architecture sections below describe the broader target workflow, not additional implemented endpoints.
+
+; optional image number is an integer from 1 to 10. Only nonempty PNG/JPEG files of at most 512 KiB (524288 bytes) are accepted client-side. Uploads are JSON with raw base64, without a data-URL prefix. The server remains authoritative for image validation.
+
+All three screens reuse company/connection discovery, expose only stores with a non-null mapping, and use the existing Bearer interceptor. Store list queries are scoped by company/store and displayed rows are restricted to the selected connection. Changing selection clears dependent results. Loading, empty, error and retry states are available. Media problem codes are translated into Spanish messages; provider details and image contents are never rendered. Upload file selection is cleared after success or failure.
+
 ## Core features
 - Multiple company-scoped provider connections, including multiple accounts of one manufacturer.
 - Dynamic provider configuration forms from JSON schema.

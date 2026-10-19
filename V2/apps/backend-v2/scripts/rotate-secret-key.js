@@ -1,0 +1,17 @@
+'use strict';
+
+const { createSecretStore } = require('../src/adapters/connection-secrets');
+const { getPrisma } = require('../src/db/prisma');
+const { pool } = require('../src/db/pool');
+
+// Usage: set V2_SECRET_ENCRYPTION_KEY to the NEW key and V2_SECRET_ENCRYPTION_KEY_PREVIOUS to the old one.
+async function main() {
+  if (!process.env.V2_SECRET_ENCRYPTION_KEY_PREVIOUS) {
+    throw new Error('Set V2_SECRET_ENCRYPTION_KEY_PREVIOUS to the key being retired.');
+  }
+  const result = await createSecretStore({ prisma: getPrisma() }).reencryptAll();
+  console.log(`Secrets re-encrypted: ${result.rotated}, already current: ${result.current}.`);
+  console.log('Now remove V2_SECRET_ENCRYPTION_KEY_PREVIOUS from the environment.');
+}
+
+main().catch((error) => { console.error(error.message); process.exitCode = 1; }).finally(() => pool?.end());

@@ -1,0 +1,215 @@
+'use strict';
+
+const { randomUUID } = require('node:crypto');
+const { Router } = require('express');
+const { createProblemDetails } = require('@esl-v2/shared-contracts');
+const { normalizeBaseUrl } = require('../adapters/zkong/zkong-auth');
+const { ProvisioningError } = require('./provisioning.service');
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const EXTERNAL_ID = /^[A-Za-z0-9._:-]{1,80}$/;
+
+function problem(request, response, status, code, title, detail) {
+  const body = createProblemDetails({ status, code, title, detail, instance: request.originalUrl, correlationId: request.correlationId });
+  response.status(status).type('application/problem+json').json(body);
+}
+
+const isText = (value, max) => typeof value === 'string' && value.trim().length > 0 && value.length <= max;
+
+function validateConfig(config) {
+  if (!config || typeof config !== 'object' || !isText(config.account, 200)) return 'config.account is required.';
+  if (config.baseUrl !== undefined) {
+    try { normalizeBaseUrl(config.baseUrl); } catch { return 'config.baseUrl is not an allowed ZKONG endpoint.'; }
+  }
+  return null;
+}
+
+// Platform-admin onboarding API for real provider connections. Responses never include secrets.
+function createProvisioningRouter({ service, reconciliation, database, authenticate, authorizeAdmin }) {
+  const router = Router();
+  router.use(authenticate, authorizeAdmin);
+  for (const name of ['companyId', 'connectionId']) {
+    router.param(name, (request, response, next, value) => (UUID.test(value) ? next() : problem(request, response, 400, 'INVALID_REQUEST', 'Invalid resource ID')));
+  }
+
+  const actor = (request) => ({ id: request.auth.sub, role: request.auth.role });
+  const handle = (fn) => async (request, response, next) => {
+    try {
+      await fn(request, response);
+    } catch (error) {
+      if (error instanceof ProvisioningError) return problem(request, response, error.status, error.code, error.message);
+      if (typeof error?.code === 'string' && error.code.startsWith('ZKONG_')) {
+        return problem(request, response, 502, error.code, 'Provider request failed', error.message);
+      }
+      next(error);
+    }
+  };
+
+  router.get('/adapters', handle(async (request, response) => {
+    response.json({ adapters: service.listAdapters() });
+  }));
+
+  router.post('/providers', handle(async (request, response) => {
+    const { code, displayName, adapterKey } = request.body ?? {};
+    if (typeof code !== 'string' || !/^[a-z][a-z0-9_-]{1,59}$/.test(code) || !isText(displayName, 140) || !isText(adapterKey, 60)) {
+      return problem(request, response, 400, 'INVALID_REQUEST', 'Invalid provider request', 'Use a valid code, displayName and installed adapterKey.');
+    }
+    response.status(201).json(await service.registerProvider({ code, displayName: displayName.trim(), adapterKey, actor: actor(request) }));
+  }));
+
+  router.post('/companies', handle(async (request, response) => {
+    const { code, name } = request.body ?? {};
+    if (!isText(code, 80) || !/^[A-Za-z0-9._-]+$/.test(code) || !isText(name, 180)) {
+      return problem(request, response, 400, 'INVALID_REQUEST', 'code and name are required');
+    }
+    const result = await database.query(
+      "INSERT INTO companies (id, code, name) VALUES ($1::uuid, $2, $3) ON CONFLICT (code) DO NOTHING RETURNING id::text, code, name",
+      [randomUUID(), code, name.trim()]
+    );
+    if (!result.rows[0]) return problem(request, response, 409, 'COMPANY_CODE_TAKEN', 'Company code already exists');
+    response.status(201).json(result.rows[0]);
+  }));
+
+  router.post('/companies/:companyId/connections', handle(async (request, response) => {
+    const { providerCode, name, config, password } = request.body ?? {};
+    const configError = validateConfig(config);
+    if (!isText(providerCode, 60) || !isText(name, 180) || !isText(password, 500) || configError) {
+      return problem(request, response, 400, 'INVALID_REQUEST', 'Invalid connection request', configError ?? undefined);
+    }
+    const result = await service.createConnection({
+      companyId: request.params.companyId, providerCode, name: name.trim(), config, password,
+      actor: actor(request), correlationId: request.correlationId,
+    });
+    response.status(201).json(result);
+  }));
+
+  router.get('/companies/:companyId/connections', handle(async (request, response) => {
+    response.json({ connections: await service.listConnections({ companyId: request.params.companyId }) });
+  }));
+
+  router.put('/companies/:companyId/connections/:connectionId/credentials', handle(async (request, response) => {
+    const { account, baseUrl, password } = request.body ?? {};
+    const invalid = (account !== undefined && !isText(account, 200))
+      || (password !== undefined && password !== '' && !isText(password, 500))
+      || (baseUrl !== undefined && baseUrl !== '' && validateConfig({ account: 'x', baseUrl }));
+    if (invalid || (account === undefined && baseUrl === undefined && !password)) {
+      return problem(request, response, 400, 'INVALID_REQUEST', 'Invalid credentials request');
+    }
+    response.json(await service.updateCredentials({
+      companyId: request.params.companyId, connectionId: request.params.connectionId,
+      account, baseUrl, password: password || undefined, actor: actor(request), correlationId: request.correlationId,
+    }));
+  }));
+
+  router.put('/companies/:companyId/connections/:connectionId/secret', handle(async (request, response) => {
+    if (!isText(request.body?.password, 500)) return problem(request, response, 400, 'INVALID_REQUEST', 'password is required');
+    response.json(await service.rotateSecret({
+      companyId: request.params.companyId, connectionId: request.params.connectionId,
+      password: request.body.password, actor: actor(request), correlationId: request.correlationId,
+    }));
+  }));
+
+  router.post('/companies/:companyId/connections/:connectionId/test', handle(async (request, response) => {
+    response.json(await service.testConnection({ companyId: request.params.companyId, connectionId: request.params.connectionId }));
+  }));
+
+  router.get('/companies/:companyId/connections/:connectionId/external-stores', handle(async (request, response) => {
+    response.json({ stores: await service.discoverStores({ companyId: request.params.companyId, connectionId: request.params.connectionId }) });
+  }));
+
+  router.post('/companies/:companyId/connections/:connectionId/stores', handle(async (request, response) => {
+    const { externalStoreId, name } = request.body ?? {};
+    if (typeof externalStoreId !== 'string' || !EXTERNAL_ID.test(externalStoreId) || (name !== undefined && !isText(name, 180))) {
+      return problem(request, response, 400, 'INVALID_REQUEST', 'Invalid store mapping request');
+    }
+    response.status(201).json(await service.mapStore({
+      companyId: request.params.companyId, connectionId: request.params.connectionId, externalStoreId, name,
+      actor: actor(request), correlationId: request.correlationId,
+    }));
+  }));
+
+  router.post('/companies/:companyId/connections/:connectionId/import', handle(async (request, response) => {
+    const { storeId, maxPages } = request.body ?? {};
+    if (typeof storeId !== 'string' || !UUID.test(storeId) ||
+        (maxPages !== undefined && (!Number.isInteger(maxPages) || maxPages < 1 || maxPages > 200))) {
+      return problem(request, response, 400, 'INVALID_REQUEST', 'Invalid import request');
+    }
+    response.json(await service.importStore({
+      companyId: request.params.companyId, connectionId: request.params.connectionId, storeId, maxPages,
+      actor: actor(request), correlationId: request.correlationId,
+    }));
+  }));
+
+  router.get('/companies/:companyId/access-points', handle(async (request, response) => {
+    const { storeId } = request.query;
+    if (storeId !== undefined && (typeof storeId !== 'string' || !UUID.test(storeId))) {
+      return problem(request, response, 400, 'INVALID_REQUEST', 'Invalid storeId');
+    }
+    response.json({ accessPoints: await service.listAccessPoints({ companyId: request.params.companyId, storeId }) });
+  }));
+
+  router.post('/companies/:companyId/connections/:connectionId/access-points/sync', handle(async (request, response) => {
+    const { storeId } = request.body ?? {};
+    if (typeof storeId !== 'string' || !UUID.test(storeId)) return problem(request, response, 400, 'INVALID_REQUEST', 'Invalid sync request');
+    response.json(await service.syncAccessPoints({
+      companyId: request.params.companyId, connectionId: request.params.connectionId, storeId,
+      actor: actor(request), correlationId: request.correlationId,
+    }));
+  }));
+
+  router.get('/companies/:companyId/templates', handle(async (request, response) => {
+    const { storeId } = request.query;
+    if (storeId !== undefined && (typeof storeId !== 'string' || !UUID.test(storeId))) {
+      return problem(request, response, 400, 'INVALID_REQUEST', 'Invalid storeId');
+    }
+    response.json({ templates: await service.listTemplates({ companyId: request.params.companyId, storeId }) });
+  }));
+
+  router.post('/companies/:companyId/connections/:connectionId/templates/sync', handle(async (request, response) => {
+    const { storeId } = request.body ?? {};
+    if (typeof storeId !== 'string' || !UUID.test(storeId)) return problem(request, response, 400, 'INVALID_REQUEST', 'Invalid sync request');
+    response.json(await service.syncTemplates({
+      companyId: request.params.companyId, connectionId: request.params.connectionId, storeId,
+      actor: actor(request), correlationId: request.correlationId,
+    }));
+  }));
+
+  router.get('/companies/:companyId/media', handle(async (request, response) => {
+    const { storeId } = request.query;
+    if (storeId !== undefined && (typeof storeId !== 'string' || !UUID.test(storeId))) {
+      return problem(request, response, 400, 'INVALID_REQUEST', 'Invalid storeId');
+    }
+    response.json({ media: await service.listMedia({ companyId: request.params.companyId, storeId }) });
+  }));
+
+  router.post('/companies/:companyId/connections/:connectionId/media/product-image', handle(async (request, response) => {
+    const { storeId, barCode, picNum, contentType, dataBase64 } = request.body ?? {};
+    if (typeof storeId !== 'string' || !UUID.test(storeId) || typeof barCode !== 'string' || !EXTERNAL_ID.test(barCode) ||
+        (picNum !== undefined && (!Number.isInteger(picNum) || picNum < 1 || picNum > 10)) ||
+        typeof contentType !== 'string' || typeof dataBase64 !== 'string') {
+      return problem(request, response, 400, 'INVALID_REQUEST', 'Invalid media upload request');
+    }
+    response.status(201).json(await service.uploadProductImage({
+      companyId: request.params.companyId, connectionId: request.params.connectionId, storeId, barCode, picNum: picNum ?? 1,
+      contentType, dataBase64, actor: actor(request), correlationId: request.correlationId,
+    }));
+  }));
+
+  router.put('/companies/:companyId/products/:productId/price', handle(async (request, response) => {
+    const { price } = request.body ?? {};
+    if (!UUID.test(request.params.productId)) return problem(request, response, 400, 'INVALID_REQUEST', 'Invalid product ID');
+    response.json(await service.updateProductPrice({
+      companyId: request.params.companyId, productId: request.params.productId, price,
+      actor: actor(request), correlationId: request.correlationId,
+    }));
+  }));
+
+  router.post('/companies/:companyId/reconcile', handle(async (request, response) => {
+    if (!reconciliation) return problem(request, response, 501, 'NOT_IMPLEMENTED', 'Reconciliation is not configured');
+    response.json(await reconciliation.reconcile({ companyId: request.params.companyId }));
+  }));
+
+  return router;
+}
+
+module.exports = { createProvisioningRouter };

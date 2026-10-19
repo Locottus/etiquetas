@@ -1,0 +1,367 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["driverAdapters"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("PRISMA_INTROSPECTION_URL")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
+model AppUsers {
+  id                              String                            @id @db.Uuid
+  email                           String                            @db.VarChar(254)
+  password_hash                   String                            @db.VarChar(255)
+  display_name                    String                            @db.VarChar(180)
+  role                            String                            @db.VarChar(40)
+  company_id                      String?                           @db.Uuid
+  active                          Boolean                           @default(true)
+  valid_from                      DateTime                          @default(now()) @db.Timestamptz(6)
+  valid_until                     DateTime?                         @db.Timestamptz(6)
+  last_login_at                   DateTime?                         @db.Timestamptz(6)
+  created_at                      DateTime                          @default(now()) @db.Timestamptz(6)
+  updated_at                      DateTime                          @default(now()) @db.Timestamptz(6)
+  Companies                       Companies?                        @relation(fields: [company_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  PlatformAdminCustomerAccessLogs PlatformAdminCustomerAccessLogs[]
+
+  @@index([company_id, role], map: "ix_app_users_company_role")
+  @@map("app_users")
+}
+
+model Companies {
+  id                              String                            @id @db.Uuid
+  code                            String                            @unique @db.VarChar(80)
+  name                            String                            @db.VarChar(180)
+  status                          String                            @default("active") @db.VarChar(30)
+  created_at                      DateTime                          @default(now()) @db.Timestamptz(6)
+  updated_at                      DateTime                          @default(now()) @db.Timestamptz(6)
+  AppUsers                        AppUsers[]
+  EslConnectionAuditLogs          EslConnectionAuditLogs[]
+  EslConnections                  EslConnections[]
+  EslOperationLogs                EslOperationLogs[]
+  EslResourceMappings             EslResourceMappings[]
+  EslStoreMappings                EslStoreMappings[]
+  Labels                          Labels[]
+  PlatformAdminCustomerAccessLogs PlatformAdminCustomerAccessLogs[]
+  ProductLabelBindings            ProductLabelBindings[]
+  Products                        Products[]
+  Stores                          Stores[]
+
+  @@map("companies")
+}
+
+model EslConnectionAuditLogs {
+  id              String         @id @db.Uuid
+  connection_id   String         @db.Uuid
+  company_id      String         @db.Uuid
+  event_type      String         @db.VarChar(60)
+  actor_user_id   String?        @db.Uuid
+  actor_role      String?        @db.VarChar(60)
+  before_snapshot Json?
+  after_snapshot  Json?
+  ip_address      String?        @db.VarChar(64)
+  user_agent      String?
+  correlation_id  String         @db.VarChar(120)
+  created_at      DateTime       @default(now()) @db.Timestamptz(6)
+  Companies       Companies      @relation(fields: [company_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  EslConnections  EslConnections @relation(fields: [connection_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([company_id, created_at(sort: Desc)], map: "ix_esl_connection_audit_logs_company_time")
+  @@map("esl_connection_audit_logs")
+}
+
+model EslConnections {
+  id                     String                   @id @db.Uuid
+  company_id             String                   @db.Uuid
+  provider_id            String                   @db.Uuid
+  name                   String                   @db.VarChar(180)
+  status                 String                   @db.VarChar(30)
+  config                 Json                     @default("{}")
+  secret_ref             String?                  @db.VarChar(255)
+  secret_ciphertext      String?
+  secret_version         Int                      @default(1)
+  capability_overrides   Json                     @default("{}")
+  last_test_at           DateTime?                @db.Timestamptz(6)
+  last_test_status       String?                  @db.VarChar(30)
+  last_error_code        String?                  @db.VarChar(80)
+  last_sync_at           DateTime?                @db.Timestamptz(6)
+  created_by             String?                  @db.Uuid
+  updated_by             String?                  @db.Uuid
+  created_at             DateTime                 @default(now()) @db.Timestamptz(6)
+  updated_at             DateTime                 @default(now()) @db.Timestamptz(6)
+  EslConnectionAuditLogs EslConnectionAuditLogs[]
+  Companies              Companies                @relation(fields: [company_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  EslProviders           EslProviders             @relation(fields: [provider_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  EslOperationLogs       EslOperationLogs[]
+  EslResourceMappings    EslResourceMappings[]
+  EslStoreMappings       EslStoreMappings[]
+  Labels                 Labels[]
+  ProductLabelBindings   ProductLabelBindings[]
+
+  @@unique([company_id, provider_id, name])
+  @@unique([id, company_id])
+  @@index([company_id, status], map: "ix_esl_connections_company_status")
+  @@map("esl_connections")
+}
+
+model EslOperationLogs {
+  id               String         @id @db.Uuid
+  connection_id    String         @db.Uuid
+  company_id       String         @db.Uuid
+  operation_type   String         @db.VarChar(60)
+  resource_type    String         @db.VarChar(40)
+  local_id         String?        @db.Uuid
+  idempotency_key  String?        @db.VarChar(120)
+  correlation_id   String         @db.VarChar(120)
+  status           String         @db.VarChar(30)
+  attempt          Int            @default(1)
+  duration_ms      Int?
+  provider_code    String?        @db.VarChar(60)
+  normalized_code  String?        @db.VarChar(80)
+  message          String?
+  redacted_payload Json?
+  started_at       DateTime       @db.Timestamptz(6)
+  completed_at     DateTime?      @db.Timestamptz(6)
+  next_retry_at    DateTime?      @db.Timestamptz(6)
+  created_at       DateTime       @default(now()) @db.Timestamptz(6)
+  Companies        Companies      @relation(fields: [company_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  EslConnections   EslConnections @relation(fields: [connection_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([company_id, created_at(sort: Desc)], map: "ix_esl_operation_logs_company_time")
+  @@index([connection_id, status, created_at(sort: Desc)], map: "ix_esl_operation_logs_connection_status")
+  @@map("esl_operation_logs")
+}
+
+model EslProviders {
+  id              String           @id @db.Uuid
+  code            String           @unique @db.VarChar(60)
+  display_name    String           @db.VarChar(140)
+  adapter_key     String           @unique @db.VarChar(100)
+  adapter_version String           @db.VarChar(40)
+  config_schema   Json
+  secret_schema   Json             @default("{}")
+  capabilities    Json
+  active          Boolean          @default(true)
+  created_at      DateTime         @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime         @default(now()) @db.Timestamptz(6)
+  EslConnections  EslConnections[]
+
+  @@map("esl_providers")
+}
+
+model EslResourceMappings {
+  id                String         @id @db.Uuid
+  company_id        String         @db.Uuid
+  connection_id     String         @db.Uuid
+  resource_type     String         @db.VarChar(40)
+  local_id          String         @db.Uuid
+  external_id       String         @db.VarChar(180)
+  external_store_id String?        @db.VarChar(180)
+  metadata          Json           @default("{}")
+  last_seen_at      DateTime?      @db.Timestamptz(6)
+  created_at        DateTime       @default(now()) @db.Timestamptz(6)
+  updated_at        DateTime       @default(now()) @db.Timestamptz(6)
+  Companies         Companies      @relation(fields: [company_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  EslConnections    EslConnections @relation(fields: [connection_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([connection_id, resource_type, external_id, external_store_id])
+  @@unique([connection_id, resource_type, local_id])
+  @@map("esl_resource_mappings")
+}
+
+model EslStoreMappings {
+  id                 String         @id @db.Uuid
+  company_id         String         @db.Uuid
+  connection_id      String         @db.Uuid
+  store_id           String         @db.Uuid
+  external_id        String         @db.VarChar(180)
+  external_parent_id String?        @db.VarChar(180)
+  status             String         @default("active") @db.VarChar(30)
+  metadata           Json           @default("{}")
+  last_sync_at       DateTime?      @db.Timestamptz(6)
+  created_at         DateTime       @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime       @default(now()) @db.Timestamptz(6)
+  Companies          Companies      @relation(fields: [company_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  EslConnections     EslConnections @relation(fields: [connection_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction)
+  Stores             Stores         @relation(fields: [store_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([connection_id, external_id])
+  @@unique([connection_id, store_id])
+  @@map("esl_store_mappings")
+}
+
+model Labels {
+  id                   String                 @id @db.Uuid
+  company_id           String                 @db.Uuid
+  connection_id        String                 @db.Uuid
+  store_id             String?                @db.Uuid
+  display_code         String                 @db.VarChar(140)
+  status               String                 @default("pending") @db.VarChar(30)
+  created_at           DateTime               @default(now()) @db.Timestamptz(6)
+  updated_at           DateTime               @default(now()) @db.Timestamptz(6)
+  Companies            Companies              @relation(fields: [company_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  EslConnections       EslConnections         @relation(fields: [connection_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction)
+  Stores               Stores?                @relation(fields: [store_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction)
+  ProductLabelBindings ProductLabelBindings[]
+
+  @@unique([connection_id, display_code])
+  @@unique([id, connection_id])
+  @@unique([id, company_id], map: "uq_labels_id_company")
+  @@index([company_id, connection_id, status], map: "ix_labels_company_connection_status")
+  @@map("labels")
+}
+
+model PlatformAdminCustomerAccessLogs {
+  id              String    @id @db.Uuid
+  actor_user_id   String    @db.Uuid
+  company_id      String    @db.Uuid
+  event_type      String    @db.VarChar(60)
+  http_method     String    @db.VarChar(10)
+  request_path    String
+  resource_type   String?   @db.VarChar(60)
+  resource_id     String?   @db.VarChar(180)
+  request_details Json      @default("{}")
+  response_status Int?      @db.SmallInt
+  correlation_id  String    @db.VarChar(120)
+  ip_address      String?   @db.VarChar(64)
+  user_agent      String?
+  created_at      DateTime  @default(now()) @db.Timestamptz(6)
+  AppUsers        AppUsers  @relation(fields: [actor_user_id], references: [id], onUpdate: NoAction)
+  Companies       Companies @relation(fields: [company_id], references: [id], onUpdate: NoAction)
+
+  @@index([actor_user_id, created_at(sort: Desc)], map: "ix_platform_admin_customer_access_actor_time")
+  @@index([company_id, created_at(sort: Desc)], map: "ix_platform_admin_customer_access_company_time")
+  @@map("platform_admin_customer_access_logs")
+}
+
+model ProductLabelBindings {
+  id                String         @id @db.Uuid
+  company_id        String         @db.Uuid
+  connection_id     String         @db.Uuid
+  label_id          String         @db.Uuid
+  product_id        String         @db.Uuid
+  template_local_id String?        @db.Uuid
+  status            String         @default("pending") @db.VarChar(30)
+  bound_by          String?        @db.Uuid
+  bound_at          DateTime?      @db.Timestamptz(6)
+  unbound_at        DateTime?      @db.Timestamptz(6)
+  last_operation_id String?        @db.Uuid
+  last_error_code   String?        @db.VarChar(80)
+  metadata          Json           @default("{}")
+  created_at        DateTime       @default(now()) @db.Timestamptz(6)
+  updated_at        DateTime       @default(now()) @db.Timestamptz(6)
+  Labels            Labels         @relation(fields: [label_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_product_label_bindings_label_company")
+  Companies         Companies      @relation(fields: [company_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  EslConnections    EslConnections @relation(fields: [connection_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction)
+  Products          Products       @relation(fields: [product_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([company_id, product_id, status], map: "ix_product_label_bindings_product")
+  @@map("product_label_bindings")
+}
+
+model Products {
+  id                   String                 @id @db.Uuid
+  company_id           String                 @db.Uuid
+  store_id             String?                @db.Uuid
+  sku                  String?                @db.VarChar(120)
+  gtin                 String?                @db.VarChar(40)
+  title                String                 @db.VarChar(260)
+  price                Decimal?               @db.Decimal(14, 4)
+  currency             String?                @db.VarChar(10)
+  status               String                 @default("active") @db.VarChar(30)
+  created_at           DateTime               @default(now()) @db.Timestamptz(6)
+  updated_at           DateTime               @default(now()) @db.Timestamptz(6)
+  ProductLabelBindings ProductLabelBindings[]
+  Companies            Companies              @relation(fields: [company_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  Stores               Stores?                @relation(fields: [store_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([id, company_id])
+  @@map("products")
+}
+
+model Stores {
+  id               String             @id @db.Uuid
+  company_id       String             @db.Uuid
+  code             String?            @db.VarChar(80)
+  name             String             @db.VarChar(180)
+  status           String             @default("active") @db.VarChar(30)
+  created_at       DateTime           @default(now()) @db.Timestamptz(6)
+  updated_at       DateTime           @default(now()) @db.Timestamptz(6)
+  EslStoreMappings EslStoreMappings[]
+  Labels           Labels[]
+  Products         Products[]
+  Companies        Companies          @relation(fields: [company_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([company_id, code])
+  @@unique([id, company_id])
+  @@map("stores")
+}
+
+model EslAccessPoints {
+  id            String    @id @db.Uuid
+  company_id    String    @db.Uuid
+  connection_id String    @db.Uuid
+  store_id      String    @db.Uuid
+  external_id   String?   @db.VarChar(180)
+  mac           String    @db.VarChar(40)
+  name          String?   @db.VarChar(180)
+  model         String?   @db.VarChar(120)
+  serial_number String?   @db.VarChar(120)
+  online        Boolean   @default(false)
+  operstate     Int?
+  comment       String?
+  payload       Json      @default("{}")
+  last_seen_at  DateTime? @db.Timestamptz(6)
+  synced_at     DateTime  @default(now()) @db.Timestamptz(6)
+  created_at    DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@unique([connection_id, store_id, mac])
+  @@index([company_id, store_id], map: "ix_esl_access_points_company")
+  @@map("esl_access_points")
+}
+
+model EslTemplates {
+  id            String   @id @db.Uuid
+  company_id    String   @db.Uuid
+  connection_id String   @db.Uuid
+  store_id      String   @db.Uuid
+  external_id   String   @db.VarChar(180)
+  name          String?  @db.VarChar(180)
+  scene_number  Int?
+  hardware_type String?  @db.VarChar(60)
+  size          String?  @db.VarChar(60)
+  resolution    String?  @db.VarChar(60)
+  attr_category String?  @db.VarChar(120)
+  attr_name     String?  @db.VarChar(120)
+  item_count    Int?
+  enabled       Boolean  @default(true)
+  payload       Json     @default("{}")
+  synced_at     DateTime @default(now()) @db.Timestamptz(6)
+  created_at    DateTime @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([connection_id, store_id, external_id])
+  @@index([company_id, store_id], map: "ix_esl_templates_company")
+  @@map("esl_templates")
+}
+
+model EslMedia {
+  id            String   @id @db.Uuid
+  company_id    String   @db.Uuid
+  connection_id String   @db.Uuid
+  store_id      String   @db.Uuid
+  kind          String   @db.VarChar(40)
+  product_code  String?  @db.VarChar(180)
+  media_path    String?
+  content_type  String   @db.VarChar(60)
+  size_bytes    Int
+  sha256        String   @db.Char(64)
+  uploaded_by   String?  @db.Uuid
+  created_at    DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([company_id, store_id, created_at(sort: Desc)], map: "ix_esl_media_company")
+  @@map("esl_media")
+}

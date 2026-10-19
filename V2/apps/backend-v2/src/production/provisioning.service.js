@@ -1,0 +1,460 @@
+'use strict';
+
+const { randomUUID, createHash } = require('node:crypto');
+
+class ProvisioningError extends Error {
+  constructor(status, code, message) {
+    super(message);
+    this.name = 'ProvisioningError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
+const IMPORT_PRODUCT_CAP = 20000;
+// The global JSON body limit is 1 MB, so base64 uploads must stay well below it.
+const MEDIA_MAX_BYTES = 512 * 1024;
+
+function detectImageType(buffer) {
+  if (buffer.length > 8 && buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+  if (buffer.length > 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return 'image/jpeg';
+  return null;
+}
+
+// Onboards real provider connections: credentials, store mapping and catalogue/label import.
+// All reads and writes are scoped by company_id; secrets never leave the secret store.
+function createProvisioningService({ prisma, secretStore, registry }) {
+  const adapterFor = (adapterKey) => {
+    const adapter = registry.list().find((item) => item.adapterKey === adapterKey && item.simulated !== true);
+    if (!adapter) throw new ProvisioningError(409, 'ADAPTER_NOT_INSTALLED', 'No real adapter is installed for this provider.');
+    return adapter;
+  };
+
+  async function loadConnection(companyId, connectionId) {
+    const connection = await prisma.eslConnections.findUnique({
+      where: { id_company_id: { id: connectionId, company_id: companyId } },
+      include: { EslProviders: true },
+    });
+    if (!connection) throw new ProvisioningError(404, 'CONNECTION_NOT_FOUND', 'Connection not found.');
+    return connection;
+  }
+
+  const context = (connection) => ({
+    id: connection.id, companyId: connection.company_id, secretVersion: connection.secret_version, config: connection.config ?? {},
+  });
+
+  const audit = (connection, { eventType, actor, correlationId, after }) => prisma.eslConnectionAuditLogs.create({
+    data: {
+      id: randomUUID(), connection_id: connection.id, company_id: connection.company_id, event_type: eventType,
+      actor_user_id: actor?.id ?? null, actor_role: actor?.role ?? null, after_snapshot: after ?? null,
+      correlation_id: correlationId ?? 'system',
+    },
+  });
+
+  async function runTest(connection) {
+    const adapter = adapterFor(connection.EslProviders.adapter_key);
+    const result = await adapter.testConnection({ connection: context(connection) });
+    const ready = result.status === 'ready';
+    await prisma.eslConnections.update({
+      where: { id_company_id: { id: connection.id, company_id: connection.company_id } },
+      data: {
+        status: ready ? 'active' : 'action_required',
+        last_test_at: new Date(), last_test_status: result.status, last_error_code: ready ? null : result.errorCode ?? 'TEST_FAILED',
+      },
+    });
+    return { status: result.status, errorCode: result.errorCode ?? null };
+  }
+
+  return Object.freeze({
+    listAdapters() {
+      return registry.list().filter((item) => item.simulated !== true).map(({ adapterKey, version, capabilities }) => ({
+        adapterKey, version, capabilities,
+      }));
+    },
+
+    // Registers a provider row for an installed real adapter; capabilities come from the adapter itself.
+    async registerProvider({ code, displayName, adapterKey, actor }) {
+      const adapter = adapterFor(adapterKey);
+      try {
+        const provider = await prisma.eslProviders.create({
+          data: {
+            id: randomUUID(), code, display_name: displayName, adapter_key: adapter.adapterKey,
+            adapter_version: adapter.version ?? '1.0.0',
+            config_schema: adapter.configSchema ?? { type: 'object', additionalProperties: false },
+            secret_schema: adapter.secretSchema ?? { type: 'object', additionalProperties: false },
+            capabilities: adapter.capabilities, active: true,
+          },
+        });
+        return { id: provider.id, code, displayName, adapterKey: adapter.adapterKey, capabilities: adapter.capabilities, enabled: true, registeredBy: actor?.id ?? null };
+      } catch (error) {
+        if (error?.code === 'P2002') throw new ProvisioningError(409, 'PROVIDER_ALREADY_EXISTS', 'Provider code is already registered.');
+        throw error;
+      }
+    },
+    async createConnection({ companyId, providerCode, name, config = {}, password, actor, correlationId }) {
+      const provider = await prisma.eslProviders.findUnique({ where: { code: providerCode } });
+      if (!provider || !provider.active) throw new ProvisioningError(404, 'PROVIDER_NOT_FOUND', 'Provider not found or disabled.');
+      adapterFor(provider.adapter_key);
+      const company = await prisma.companies.findFirst({ where: { id: companyId, status: 'active' } });
+      if (!company) throw new ProvisioningError(404, 'COMPANY_NOT_FOUND', 'Company not found.');
+
+      const id = randomUUID();
+      try {
+        await prisma.eslConnections.create({
+          data: { id, company_id: companyId, provider_id: provider.id, name, status: 'pending', config, created_by: actor?.id ?? null },
+        });
+      } catch (error) {
+        if (error?.code === 'P2002') throw new ProvisioningError(409, 'CONNECTION_NAME_TAKEN', 'A connection with this name already exists.');
+        throw error;
+      }
+      await secretStore.save({ connectionId: id, companyId, secret: { password }, updatedBy: actor?.id });
+      const connection = await loadConnection(companyId, id);
+      const test = await runTest(connection);
+      await audit(connection, { eventType: 'connection_created', actor, correlationId, after: { name, status: test.status } });
+      return { id, name, test };
+    },
+
+    async rotateSecret({ companyId, connectionId, password, actor, correlationId }) {
+      const existing = await loadConnection(companyId, connectionId);
+      const { secretVersion } = await secretStore.save({ connectionId, companyId, secret: { password }, updatedBy: actor?.id });
+      const connection = await loadConnection(companyId, connectionId);
+      const test = await runTest(connection);
+      await audit(existing, { eventType: 'secret_rotated', actor, correlationId, after: { secretVersion, status: test.status } });
+      return { secretVersion, test };
+    },
+
+    // Secret-free view for the admin maintenance screen (the V1 "provider settings" equivalent).
+    async listConnections({ companyId }) {
+      const rows = await prisma.eslConnections.findMany({
+        where: { company_id: companyId }, include: { EslProviders: true }, orderBy: { created_at: 'asc' },
+      });
+      return rows.map((row) => ({
+        id: row.id, name: row.name, providerCode: row.EslProviders.code, status: row.status,
+        account: row.config?.account ?? null, baseUrl: row.config?.baseUrl ?? null,
+        secretVersion: row.secret_version, lastTestAt: row.last_test_at, lastTestStatus: row.last_test_status,
+        lastErrorCode: row.last_error_code,
+      }));
+    },
+
+    // Updates account/baseUrl and, optionally, the password. A blank password keeps the stored one but
+    // still bumps the secret version so cached provider tokens for the old account are discarded.
+    async updateCredentials({ companyId, connectionId, account, baseUrl, password, actor, correlationId }) {
+      const existing = await loadConnection(companyId, connectionId);
+      const config = { ...(existing.config ?? {}) };
+      if (account !== undefined) config.account = account;
+      if (baseUrl !== undefined) { if (baseUrl) config.baseUrl = baseUrl; else delete config.baseUrl; }
+      let secret = password ? { password } : await secretStore.load({ connectionId, companyId });
+      if (!secret) throw new ProvisioningError(409, 'SECRET_MISSING', 'No stored password; provide one.');
+      await prisma.eslConnections.update({
+        where: { id_company_id: { id: connectionId, company_id: companyId } }, data: { config, updated_at: new Date() },
+      });
+      const { secretVersion } = await secretStore.save({ connectionId, companyId, secret, updatedBy: actor?.id });
+      secret = null;
+      const test = await runTest(await loadConnection(companyId, connectionId));
+      await audit(existing, {
+        eventType: 'credentials_updated', actor, correlationId,
+        after: { account: config.account, baseUrl: config.baseUrl ?? null, passwordChanged: Boolean(password), secretVersion, status: test.status },
+      });
+      return { secretVersion, test };
+    },
+
+    async testConnection({ companyId, connectionId }) {
+      return runTest(await loadConnection(companyId, connectionId));
+    },
+
+    async discoverStores({ companyId, connectionId }) {
+      const connection = await loadConnection(companyId, connectionId);
+      const stores = await adapterFor(connection.EslProviders.adapter_key).listStores({ connection: context(connection) });
+      const mappings = await prisma.eslStoreMappings.findMany({ where: { connection_id: connectionId, company_id: companyId } });
+      const mapped = new Map(mappings.map((mapping) => [mapping.external_id, mapping.store_id]));
+      return stores.map((store) => ({ ...store, storeId: mapped.get(store.externalId) ?? null }));
+    },
+
+    async mapStore({ companyId, connectionId, externalStoreId, name, actor, correlationId }) {
+      const connection = await loadConnection(companyId, connectionId);
+      const discovered = await adapterFor(connection.EslProviders.adapter_key).listStores({ connection: context(connection) });
+      const external = discovered.find((store) => store.externalId === externalStoreId);
+      if (!external) throw new ProvisioningError(404, 'EXTERNAL_STORE_NOT_FOUND', 'The provider does not expose this store.');
+
+      const existing = await prisma.eslStoreMappings.findFirst({
+        where: { connection_id: connectionId, company_id: companyId, external_id: externalStoreId },
+      });
+      if (existing) {
+        await prisma.eslStoreMappings.update({ where: { id: existing.id }, data: { status: 'active', updated_at: new Date() } });
+        return { storeId: existing.store_id, externalStoreId };
+      }
+      const code = `${connection.EslProviders.code}-${externalStoreId}`.slice(0, 80);
+      const store = await prisma.stores.upsert({
+        where: { company_id_code: { company_id: companyId, code } },
+        update: {},
+        create: { id: randomUUID(), company_id: companyId, code, name: name || external.name },
+      });
+      await prisma.eslStoreMappings.create({
+        data: { id: randomUUID(), company_id: companyId, connection_id: connectionId, store_id: store.id, external_id: externalStoreId },
+      });
+      await audit(connection, { eventType: 'store_mapped', actor, correlationId, after: { storeId: store.id, externalStoreId } });
+      return { storeId: store.id, externalStoreId };
+    },
+
+    // Mirrors the provider's access points for a mapped store (read-only; marks missing ones offline).
+    async syncAccessPoints({ companyId, connectionId, storeId, actor, correlationId }) {
+      const connection = await loadConnection(companyId, connectionId);
+      const adapter = adapterFor(connection.EslProviders.adapter_key);
+      if (typeof adapter.listAccessPoints !== 'function' || adapter.capabilities?.accessPoints !== true) {
+        throw new ProvisioningError(409, 'CAPABILITY_NOT_SUPPORTED', 'This provider does not expose access points.');
+      }
+      const mapping = await prisma.eslStoreMappings.findFirst({
+        where: { connection_id: connectionId, company_id: companyId, store_id: storeId, status: 'active' },
+      });
+      if (!mapping) throw new ProvisioningError(409, 'STORE_MAPPING_MISSING', 'Map the store to the connection first.');
+
+      const remote = await adapter.listAccessPoints({ connection: context(connection), externalStoreId: mapping.external_id });
+      const now = new Date();
+      for (const ap of remote) {
+        const data = {
+          external_id: ap.externalId, name: ap.name, model: ap.model, serial_number: ap.serialNumber, online: ap.online,
+          operstate: ap.operstate, comment: ap.comment, payload: ap.raw ?? {}, synced_at: now, updated_at: now,
+          ...(ap.online ? { last_seen_at: now } : {}),
+        };
+        await prisma.eslAccessPoints.upsert({
+          where: { connection_id_store_id_mac: { connection_id: connectionId, store_id: storeId, mac: ap.mac } },
+          update: data,
+          create: { id: randomUUID(), company_id: companyId, connection_id: connectionId, store_id: storeId, mac: ap.mac, last_seen_at: ap.online ? now : null, ...data },
+        });
+      }
+      const macs = remote.map((ap) => ap.mac);
+      const stale = await prisma.eslAccessPoints.updateMany({
+        where: { company_id: companyId, connection_id: connectionId, store_id: storeId, mac: { notIn: macs }, online: true },
+        data: { online: false, updated_at: now },
+      });
+      await audit(connection, { eventType: 'access_points_synced', actor, correlationId, after: { storeId, count: remote.length, markedOffline: stale.count } });
+      return { synced: remote.length, markedOffline: stale.count };
+    },
+
+    async listAccessPoints({ companyId, storeId }) {
+      const rows = await prisma.eslAccessPoints.findMany({
+        where: { company_id: companyId, ...(storeId ? { store_id: storeId } : {}) },
+        orderBy: [{ name: 'asc' }, { mac: 'asc' }],
+      });
+      return rows.map((row) => ({
+        id: row.id, connectionId: row.connection_id, storeId: row.store_id, externalId: row.external_id, mac: row.mac, name: row.name,
+        model: row.model, serialNumber: row.serial_number, online: row.online, operstate: row.operstate, comment: row.comment,
+        lastSeenAt: row.last_seen_at, syncedAt: row.synced_at,
+      }));
+    },
+
+    // Mirrors the provider's template catalogue for a mapped store (read-only; vanished ones are disabled).
+    async syncTemplates({ companyId, connectionId, storeId, actor, correlationId }) {
+      const connection = await loadConnection(companyId, connectionId);
+      const adapter = adapterFor(connection.EslProviders.adapter_key);
+      if (typeof adapter.listTemplates !== 'function' || adapter.capabilities?.templates !== true) {
+        throw new ProvisioningError(409, 'CAPABILITY_NOT_SUPPORTED', 'This provider does not expose templates.');
+      }
+      const mapping = await prisma.eslStoreMappings.findFirst({
+        where: { connection_id: connectionId, company_id: companyId, store_id: storeId, status: 'active' },
+      });
+      if (!mapping) throw new ProvisioningError(409, 'STORE_MAPPING_MISSING', 'Map the store to the connection first.');
+
+      const remote = await adapter.listTemplates({ connection: context(connection), externalStoreId: mapping.external_id });
+      const now = new Date();
+      for (const template of remote) {
+        const data = {
+          name: template.name, scene_number: template.sceneNumber, hardware_type: template.hardwareType, size: template.size,
+          resolution: template.resolution, attr_category: template.attrCategory, attr_name: template.attrName,
+          item_count: template.itemCount, enabled: template.enabled, payload: template.raw ?? {}, synced_at: now, updated_at: now,
+        };
+        await prisma.eslTemplates.upsert({
+          where: { connection_id_store_id_external_id: { connection_id: connectionId, store_id: storeId, external_id: template.externalId } },
+          update: data,
+          create: { id: randomUUID(), company_id: companyId, connection_id: connectionId, store_id: storeId, external_id: template.externalId, ...data },
+        });
+      }
+      const stale = await prisma.eslTemplates.updateMany({
+        where: { company_id: companyId, connection_id: connectionId, store_id: storeId, external_id: { notIn: remote.map((t) => t.externalId) }, enabled: true },
+        data: { enabled: false, updated_at: now },
+      });
+      await audit(connection, { eventType: 'templates_synced', actor, correlationId, after: { storeId, count: remote.length, disabled: stale.count } });
+      return { synced: remote.length, disabled: stale.count };
+    },
+
+    async listTemplates({ companyId, storeId }) {
+      const rows = await prisma.eslTemplates.findMany({
+        where: { company_id: companyId, ...(storeId ? { store_id: storeId } : {}) },
+        orderBy: [{ name: 'asc' }, { external_id: 'asc' }],
+      });
+      return rows.map((row) => ({
+        id: row.id, connectionId: row.connection_id, storeId: row.store_id, externalId: row.external_id, name: row.name,
+        sceneNumber: row.scene_number, hardwareType: row.hardware_type, size: row.size, resolution: row.resolution,
+        attrCategory: row.attr_category, attrName: row.attr_name, itemCount: row.item_count, enabled: row.enabled, syncedAt: row.synced_at,
+      }));
+    },
+
+    // Uploads a product picture to the provider and records only the returned reference.
+    async uploadProductImage({ companyId, connectionId, storeId, barCode, picNum, contentType, dataBase64, actor, correlationId }) {
+      if (typeof dataBase64 !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(dataBase64)) {
+        throw new ProvisioningError(400, 'MEDIA_INVALID', 'Image must be base64 encoded.');
+      }
+      const buffer = Buffer.from(dataBase64, 'base64');
+      if (buffer.length === 0 || buffer.length > MEDIA_MAX_BYTES) {
+        throw new ProvisioningError(413, 'MEDIA_TOO_LARGE', `Image must be between 1 byte and ${MEDIA_MAX_BYTES} bytes.`);
+      }
+      const detected = detectImageType(buffer);
+      if (!detected || detected !== contentType) {
+        throw new ProvisioningError(415, 'MEDIA_TYPE_UNSUPPORTED', 'Only PNG or JPEG images whose content matches the declared type are accepted.');
+      }
+
+      const connection = await loadConnection(companyId, connectionId);
+      const adapter = adapterFor(connection.EslProviders.adapter_key);
+      if (typeof adapter.uploadProductImage !== 'function' || adapter.capabilities?.media !== true) {
+        throw new ProvisioningError(409, 'CAPABILITY_NOT_SUPPORTED', 'This provider does not accept media uploads.');
+      }
+      const mapping = await prisma.eslStoreMappings.findFirst({
+        where: { connection_id: connectionId, company_id: companyId, store_id: storeId, status: 'active' },
+      });
+      if (!mapping) throw new ProvisioningError(409, 'STORE_MAPPING_MISSING', 'Map the store to the connection first.');
+
+      const result = await adapter.uploadProductImage({
+        connection: context(connection), externalStoreId: mapping.external_id, barCode, picNum,
+        file: { buffer, contentType: detected, filename: `${barCode}.${detected === 'image/png' ? 'png' : 'jpg'}` },
+      });
+      const media = await prisma.eslMedia.create({
+        data: {
+          id: randomUUID(), company_id: companyId, connection_id: connectionId, store_id: storeId, kind: 'product_image',
+          product_code: barCode, media_path: result.mediaPath, content_type: detected, size_bytes: buffer.length,
+          sha256: createHash('sha256').update(buffer).digest('hex'), uploaded_by: actor?.id ?? null,
+        },
+      });
+      await audit(connection, { eventType: 'media_uploaded', actor, correlationId, after: { mediaId: media.id, storeId, barCode, sizeBytes: buffer.length } });
+      return { id: media.id, mediaPath: result.mediaPath, contentType: detected, sizeBytes: buffer.length };
+    },
+
+    async listMedia({ companyId, storeId }) {
+      const rows = await prisma.eslMedia.findMany({
+        where: { company_id: companyId, ...(storeId ? { store_id: storeId } : {}) }, orderBy: { created_at: 'desc' }, take: 200,
+      });
+      return rows.map((row) => ({
+        id: row.id, connectionId: row.connection_id, storeId: row.store_id, kind: row.kind, productCode: row.product_code,
+        mediaPath: row.media_path, contentType: row.content_type, sizeBytes: row.size_bytes, createdAt: row.created_at,
+      }));
+    },
+
+    // The price is saved first; republishing (upsert) and refreshing the labels is idempotent, so a failed
+    // provider sync is reported and the same call can simply be repeated.
+    async updateProductPrice({ companyId, productId, price, actor, correlationId }) {
+      if (typeof price !== 'number' || !Number.isFinite(price) || price < 0 || price > 9999999) {
+        throw new ProvisioningError(400, 'INVALID_PRICE', 'Price must be a number between 0 and 9,999,999.');
+      }
+      const product = await prisma.products.findFirst({ where: { id: productId, company_id: companyId } });
+      if (!product) throw new ProvisioningError(404, 'PRODUCT_NOT_FOUND', 'Product not found.');
+      if (!product.store_id) throw new ProvisioningError(409, 'STORE_MAPPING_MISSING', 'The product has no store.');
+      const mapping = await prisma.eslStoreMappings.findFirst({
+        where: { company_id: companyId, store_id: product.store_id, status: 'active' },
+      });
+      if (!mapping) throw new ProvisioningError(409, 'STORE_MAPPING_MISSING', 'The product store is not mapped to a provider connection.');
+
+      const connection = await loadConnection(companyId, mapping.connection_id);
+      const adapter = adapterFor(connection.EslProviders.adapter_key);
+      const previous = product.price === null ? null : Number(product.price);
+      await prisma.products.update({ where: { id: product.id }, data: { price, updated_at: new Date() } });
+
+      const result = { productId: product.id, previousPrice: previous, price, providerSync: 'synced', refreshedLabels: 0, errorCode: null };
+      try {
+        await adapter.publishProduct({
+          connection: context(connection), externalStoreId: mapping.external_id,
+          product: { id: product.id, gtin: product.gtin, sku: product.sku, title: product.title, price },
+        });
+        const bindings = await prisma.productLabelBindings.findMany({ where: { product_id: product.id, company_id: companyId, status: 'active' } });
+        const labels = bindings.length
+          ? await prisma.labels.findMany({ where: { company_id: companyId, id: { in: bindings.map((binding) => binding.label_id) } } })
+          : [];
+        if (labels.length && typeof adapter.refreshLabels === 'function') {
+          try {
+            result.refreshedLabels = (await adapter.refreshLabels({
+              connection: context(connection), externalStoreId: mapping.external_id,
+              labels: labels.map((label) => ({ displayCode: label.display_code })),
+            })).refreshed;
+          } catch (error) {
+            result.providerSync = 'refresh_failed';
+            result.errorCode = error.code ?? 'REFRESH_FAILED';
+          }
+        }
+      } catch (error) {
+        result.providerSync = 'failed';
+        result.errorCode = error.code ?? 'PROVIDER_SYNC_FAILED';
+      }
+      await audit(connection, { eventType: 'product_price_updated', actor, correlationId, after: { productId: product.id, previous, price, providerSync: result.providerSync } });
+      return result;
+    },
+
+    // Mirrors the provider's catalogue and installed labels. Labels already bound at the provider are
+    // recorded as active bindings so they can be rebound or unbound through V2.
+    async importStore({ companyId, connectionId, storeId, maxPages, actor, correlationId }) {
+      const connection = await loadConnection(companyId, connectionId);
+      const mapping = await prisma.eslStoreMappings.findFirst({
+        where: { connection_id: connectionId, company_id: companyId, store_id: storeId, status: 'active' },
+      });
+      if (!mapping) throw new ProvisioningError(409, 'STORE_MAPPING_MISSING', 'Map the store to the connection before importing.');
+
+      const adapter = adapterFor(connection.EslProviders.adapter_key);
+      const request = { connection: context(connection), externalStoreId: mapping.external_id, maxPages };
+      const products = await adapter.listProducts(request);
+      const labels = await adapter.listLabels(request);
+      if (products.length > IMPORT_PRODUCT_CAP) throw new ProvisioningError(413, 'IMPORT_TOO_LARGE', 'Catalogue exceeds the import limit.');
+
+      const productIdByExternal = new Map();
+      const stats = { products: { created: 0, updated: 0, skipped: 0 }, labels: { created: 0, existing: 0 }, bindings: 0 };
+
+      for (const item of products) {
+        if (!item.title || !Number.isFinite(item.price) || item.price < 0) { stats.products.skipped += 1; continue; }
+        const found = await prisma.products.findFirst({
+          where: { company_id: companyId, store_id: storeId, OR: [{ gtin: item.externalId }, { sku: item.externalId }] },
+        });
+        if (found) {
+          await prisma.products.update({ where: { id: found.id }, data: { title: item.title, price: item.price, updated_at: new Date() } });
+          productIdByExternal.set(item.externalId, found.id);
+          stats.products.updated += 1;
+        } else {
+          const id = randomUUID();
+          await prisma.products.create({
+            data: { id, company_id: companyId, store_id: storeId, sku: item.sku || item.externalId, gtin: item.externalId, title: item.title, price: item.price },
+          });
+          productIdByExternal.set(item.externalId, id);
+          stats.products.created += 1;
+        }
+      }
+
+      for (const label of labels) {
+        const productId = label.productExternalId ? productIdByExternal.get(label.productExternalId) : null;
+        let row = await prisma.labels.findFirst({ where: { connection_id: connectionId, display_code: label.displayCode } });
+        if (row) {
+          stats.labels.existing += 1;
+        } else {
+          row = await prisma.labels.create({
+            data: { id: randomUUID(), company_id: companyId, connection_id: connectionId, store_id: storeId, display_code: label.displayCode, status: productId ? 'bound' : 'available' },
+          });
+          stats.labels.created += 1;
+        }
+        if (!productId) continue;
+        const active = await prisma.productLabelBindings.findFirst({ where: { label_id: row.id, status: { in: ['pending', 'active'] } } });
+        if (active) continue;
+        await prisma.productLabelBindings.create({
+          data: {
+            id: randomUUID(), company_id: companyId, connection_id: connectionId, label_id: row.id, product_id: productId,
+            status: 'active', bound_at: new Date(),
+            metadata: { imported: true, storeId, externalStoreId: mapping.external_id, externalLabelId: label.displayCode, displayCode: label.displayCode },
+          },
+        });
+        await prisma.labels.update({ where: { id: row.id }, data: { status: 'bound', updated_at: new Date() } });
+        stats.bindings += 1;
+      }
+
+      await prisma.eslConnections.update({
+        where: { id_company_id: { id: connectionId, company_id: companyId } }, data: { last_sync_at: new Date() },
+      });
+      await audit(connection, { eventType: 'store_imported', actor, correlationId, after: stats });
+      return stats;
+    },
+  });
+}
+
+module.exports = { ProvisioningError, createProvisioningService };

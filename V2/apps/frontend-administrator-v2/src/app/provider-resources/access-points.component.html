@@ -1,0 +1,22 @@
+﻿<section class="resource-page" [attr.aria-busy]="scope.busy()">
+  <h1>Access points</h1>
+  <app-provider-resource-selector />
+  @if (scope.storeId()) {
+    <div class="actions">
+      <button type="button" [disabled]="scope.busy()" (click)="sync()">Sincronizar</button>
+      <button type="button" [disabled]="scope.busy()" (click)="list.reload()">Recargar</button>
+    </div>
+    @if (list.message()) { <p role="status">{{ list.message() }}</p> }
+    @if (list.loaded() && !list.rows().length) { <p role="status">No hay access points para esta conexión y tienda.</p> }
+    @if (list.rows().length) {
+      <div class="table-scroll"><table>
+        <thead><tr><th>Nombre</th><th>ID externo</th><th>MAC</th><th>Modelo</th><th>Número de serie</th><th>Estado</th><th>Estado operativo</th><th>Comentario</th><th>Última detección</th><th>Sincronizado</th></tr></thead>
+        <tbody>@for (point of list.rows(); track point.id) {
+          <tr><td>{{ point.name ?? '—' }}</td><td>{{ point.externalId }}</td><td>{{ point.mac ?? '—' }}</td><td>{{ point.model ?? '—' }}</td><td>{{ point.serialNumber ?? '—' }}</td>
+          <td><span class="badge" [class.online]="point.online">{{ point.online ? 'En línea' : 'Fuera de línea' }}</span></td>
+          <td>{{ point.operstate ?? '—' }}</td><td>{{ point.comment ?? '—' }}</td><td>{{ point.lastSeenAt ?? '—' }}</td><td>{{ point.syncedAt ?? '—' }}</td></tr>
+        }</tbody>
+      </table></div>
+    }
+  } @else { <p>Selecciona empresa, conexión y tienda mapeada para consultar los access points.</p> }
+</section>

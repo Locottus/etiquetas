@@ -3,6 +3,7 @@
 const { app } = require('./app');
 const { pool } = require('./db/pool');
 const { initializeLocalDemoData } = require('./bootstrap/demo-data');
+const { assertProductionConfig } = require('./bootstrap/production-config');
 
 const port = Number.parseInt(process.env.PORT ?? '5000', 10);
 
@@ -11,16 +12,55 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 }
 
 let server;
+let reconcileTimer;
+let outboxTimer;
 
 async function start() {
   if (!pool || !app.locals.authService) {
     throw new Error('Database configuration (V2_DB_HOST or DATABASE_URL) and V2_JWT_SECRET are required to start backend-v2.');
   }
 
+  assertProductionConfig();
   if (process.env.V2_DEMO_MODE === 'true') {
     await initializeLocalDemoData(pool);
   }
   await app.locals.authService.bootstrapUsers();
+
+  // Durable outbox worker (only when V2_ASYNC_OPERATIONS=true); drains queued bind/unbind jobs.
+  const outboxInterval = Number.parseInt(process.env.V2_OUTBOX_INTERVAL_MS ?? '2000', 10);
+  if (app.locals.outbox && outboxInterval > 0) {
+    let draining = false;
+    outboxTimer = setInterval(async () => {
+      if (draining) return;
+      draining = true;
+      try { while (await app.locals.outbox.processBatch() > 0); } catch (error) {
+        console.error('Outbox drain failed', { name: error.name, code: error.code });
+      } finally { draining = false; }
+    }, outboxInterval);
+    outboxTimer.unref();
+  }
+
+  // Background reconciliation of unknown outcomes; disabled with V2_RECONCILE_INTERVAL_MS=0.
+  const interval = Number.parseInt(process.env.V2_RECONCILE_INTERVAL_MS ?? '300000', 10);
+  if (app.locals.reconciliation && interval > 0) {
+    let running = false;
+    reconcileTimer = setInterval(async () => {
+      if (running) return;
+      running = true;
+      try {
+        const totals = await app.locals.reconciliation.reconcileAll();
+        for (const [outcome, count] of Object.entries(totals)) {
+          if (count) app.locals.metrics.inc('esl_v2_reconciliation_total', { outcome }, count);
+        }
+        if (totals.unresolved) console.warn('Reconciliation left unresolved operations', totals);
+      } catch (error) {
+        console.error('Reconciliation run failed', { name: error.name, code: error.code });
+      } finally {
+        running = false;
+      }
+    }, interval);
+    reconcileTimer.unref();
+  }
 
   server = app.listen(port, () => {
     console.log(`ESL CRM V2 API listening on port ${port}`);
@@ -33,6 +73,8 @@ start().catch((error) => {
 });
 
 async function shutdown() {
+  clearInterval(reconcileTimer);
+  clearInterval(outboxTimer);
   if (!server) {
     if (pool) await pool.end();
     process.exit(0);

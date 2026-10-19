@@ -1,0 +1,304 @@
+'use strict';
+
+const { createTokenCache, login } = require('./zkong-auth');
+const { zkongRequest } = require('./zkong-client');
+
+const ADAPTER_VERSION = '1.1.0';
+const DEFAULT_AUTH_TTL_MS = 600000;
+const DEFAULT_TIMEOUT_MS = 25000;
+
+function adapterError(code, message) {
+  const error = new Error(message);
+  error.code = code;
+  return error;
+}
+
+const text = (value) => (value === null || value === undefined ? '' : String(value).trim());
+
+function numericStoreId(externalStoreId) {
+  const value = text(externalStoreId);
+  if (!/^\d{1,18}$/.test(value)) {
+    throw adapterError('ZKONG_STORE_ID_INVALID', 'ZKONG externalStoreId must be a numeric store id.');
+  }
+  return Number(value);
+}
+
+// The same canonical key is used to publish an item and to bind it, so no provider id needs persisting.
+function itemCode(product) {
+  const code = text(product?.gtin) || text(product?.sku) || text(product?.id);
+  if (!code) throw adapterError('ZKONG_PRODUCT_CODE_MISSING', 'Product needs a gtin, sku or id to be published to ZKONG.');
+  return code;
+}
+
+function priceString(price) {
+  const value = Number(price);
+  if (price === null || price === undefined || price === '' || !Number.isFinite(value) || value < 0) {
+    throw adapterError('ZKONG_PRODUCT_PRICE_INVALID', 'Product price must be a non-negative number.');
+  }
+  return String(price);
+}
+
+function labelCode(label) {
+  const code = text(label?.displayCode);
+  if (!code) throw adapterError('ZKONG_LABEL_CODE_MISSING', 'Label displayCode is required.');
+  return code;
+}
+
+// Walks ZKONG's page-based listings until a short page, a reported last page, or maxPages.
+async function paginate(call, maxPages = 50, buildRequest, size = 200) {
+  const rows = [];
+  for (let page = 1; page <= maxPages; page += 1) {
+    const { method, path, query, body } = buildRequest(page, size);
+    const payload = await call(method, path, { query, body });
+    const data = payload.data;
+    const list = Array.isArray(data?.list) ? data.list : Array.isArray(data) ? data : [];
+    rows.push(...list);
+    const totalPages = Number(data?.totalPage ?? data?.pageCount ?? data?.pages ?? 0);
+    if (totalPages > 0 ? page >= totalPages : list.length < size) break;
+  }
+  return rows;
+}
+
+// Context contract: { connection: { id, companyId, secretVersion, config }, externalStoreId, product, label, idempotencyKey }.
+function createZkongAdapter({ loadCredentials, fetcher = fetch, cache = createTokenCache() } = {}) {
+  if (typeof loadCredentials !== 'function') throw new TypeError('createZkongAdapter requires loadCredentials.');
+
+  async function authenticate(connection, { force = false } = {}) {
+    const config = connection?.config ?? {};
+    const key = `${connection.id}:${connection.secretVersion ?? 0}`;
+    if (force) cache.invalidate(key);
+    return cache.get(key, config.authCacheTtlMs ?? DEFAULT_AUTH_TTL_MS, async () => {
+      const secret = await loadCredentials(connection);
+      if (!secret?.password) throw adapterError('ZKONG_CREDENTIALS_MISSING', 'ZKONG credentials are not configured for this connection.');
+      return login({
+        account: config.account,
+        password: secret.password,
+        baseUrl: config.baseUrl,
+        language: config.language,
+        timeoutMs: config.requestTimeoutMs,
+        fetcher,
+      });
+    });
+  }
+
+  function api(connection) {
+    if (!connection?.id) throw adapterError('ZKONG_CONNECTION_MISSING', 'A connection is required for ZKONG operations.');
+    return (method, path, options) => zkongRequest({
+      authenticate, connection, fetcher, timeoutMs: connection.config?.requestTimeoutMs ?? DEFAULT_TIMEOUT_MS,
+    }, method, path, options);
+  }
+
+  return Object.freeze({
+    adapterKey: 'zkong',
+    version: ADAPTER_VERSION,
+    simulated: false,
+    capabilities: Object.freeze({ authentication: true, preflight: true, products: true, bindings: true, unbinding: true, accessPoints: true, templates: true, media: true }),
+    authenticate,
+    externalProductId: itemCode,
+    async testConnection({ connection }) {
+      try {
+        const session = await authenticate(connection, { force: true });
+        return { status: 'ready', simulated: false, providerCode: 'zkong', agencyId: session.agencyId, merchantId: session.merchantId };
+      } catch (error) {
+        return { status: 'action_required', simulated: false, providerCode: 'zkong', errorCode: error.code || 'ZKONG_AUTH_FAILED' };
+      }
+    },
+    // batchImportItem is an upsert, so republishing the same product is safe to retry.
+    async publishProduct({ connection, externalStoreId, product }) {
+      const storeId = numericStoreId(externalStoreId);
+      const code = itemCode(product);
+      const price = priceString(product.price);
+      const session = await authenticate(connection);
+      const merchantId = Number(session.merchantId);
+      if (!Number.isFinite(merchantId)) throw adapterError('ZKONG_MERCHANT_MISSING', 'ZKONG login did not return a merchantId.');
+
+      await api(connection)('POST', '/zk/item/batchImportItem', {
+        body: {
+          merchantId,
+          storeId,
+          unitName: 1,
+          ...(session.agencyId ? { agencyId: Number(session.agencyId) } : {}),
+          itemList: [{
+            attrCategory: 'default',
+            attrName: 'default',
+            barCode: code,
+            productCode: code,
+            productSku: text(product.sku) || code,
+            itemTitle: text(product.title) || code,
+            originalPrice: price,
+            price,
+            promotionText: text(product.title) || code,
+          }],
+        },
+      });
+      return { externalId: code, connectionId: connection.id, simulated: false };
+    },
+    async bindLabel({ connection, externalStoreId, product, label, idempotencyKey }) {
+      const storeId = numericStoreId(externalStoreId);
+      const call = api(connection);
+      const priceTagCode = labelCode(label);
+      const itemBarCode = itemCode(product);
+
+      await call('POST', '/zk/bind/bindItemPriceTag/1', { body: { storeId, itemBarCode, priceTagCode, shelfNum: '' } });
+
+      // The binding is committed; a failed refresh only delays the screen update.
+      let refreshed = true;
+      try {
+        await call('POST', '/zk/bind/updateForceByBarCodes', { body: { storeId, barCodeList: [priceTagCode] } });
+      } catch {
+        refreshed = false;
+      }
+      return {
+        status: 'bound',
+        externalOperationId: `zkong:bind:${idempotencyKey}`,
+        externalLabelCode: priceTagCode,
+        externalProductCode: itemBarCode,
+        connectionId: connection.id,
+        refreshed,
+        simulated: false,
+      };
+    },
+    // Read-only discovery used to onboard a connection: stores, catalogue items and installed labels.
+    async listStores({ connection }) {
+      const payload = await api(connection)('GET', '/zk/store/storeList');
+      return (Array.isArray(payload.data) ? payload.data : [])
+        .filter((store) => store?.storeId !== undefined && store?.storeId !== null)
+        .map((store) => ({
+          externalId: String(store.storeId),
+          name: text(store.storeName ?? store.name) || String(store.storeId),
+          enabled: Number(store.status ?? 1) === 1,
+        }));
+    },
+    async listProducts({ connection, externalStoreId, maxPages }) {
+      const storeId = numericStoreId(externalStoreId);
+      const rows = await paginate(api(connection), maxPages, (page, size) => ({
+        method: 'POST', path: '/zk/erp/item/list', query: { storeId, page, size }, body: { storeId, page, size },
+      }));
+      return rows
+        .map((item) => ({
+          externalId: text(item.barCode ?? item.productCode),
+          sku: text(item.productSku ?? item.barCode),
+          title: text(item.itemTitle ?? item.name),
+          price: Number(item.price ?? item.originalPrice),
+        }))
+        .filter((item) => item.externalId);
+    },
+    async listLabels({ connection, externalStoreId, maxPages }) {
+      const storeId = numericStoreId(externalStoreId);
+      const rows = await paginate(api(connection), maxPages, (page, size) => ({
+        method: 'POST', path: `/zk/bind/findBinds/${page}/${size}`, body: { storeId },
+      }));
+      return rows
+        .map((bind) => {
+          const item = Array.isArray(bind.itemBindInfos) ? bind.itemBindInfos[0] : null;
+          return {
+            displayCode: text(bind.priceTagCode ?? bind.eslBarcode),
+            productExternalId: text(item?.itemBarCode ?? bind.itemBarCode) || null,
+            productTitle: text(item?.itemTitle ?? bind.itemTitle) || null,
+          };
+        })
+        .filter((label) => label.displayCode);
+    },
+    // Read-only gateway inventory. ZKONG expects the paging in the query string of a POST.
+    async listAccessPoints({ connection, externalStoreId, maxPages }) {
+      const storeId = numericStoreId(externalStoreId);
+      const rows = await paginate(api(connection), maxPages, (page, size) => ({
+        method: 'POST', path: '/zk/erp/ap/list', query: { storeId, page, size },
+      }), 100);
+      const seen = new Set();
+      return rows.flatMap((ap) => {
+        const mac = text(ap.mac ?? ap.Mac).toUpperCase().replace(/[^A-F0-9]/g, '');
+        if (!mac || seen.has(mac)) return [];
+        seen.add(mac);
+        const online = Number(ap.online);
+        const operstate = Number(ap.operstate);
+        return [{
+          mac,
+          externalId: text(ap.id) || null,
+          name: text(ap.apName) || null,
+          model: text(ap.model) || null,
+          serialNumber: text(ap.sn) || null,
+          online: Number.isFinite(online) && online !== 0,
+          operstate: Number.isFinite(operstate) ? Math.trunc(operstate) : null,
+          comment: text(ap.comment) || null,
+          raw: ap,
+        }];
+      });
+    },
+    // Read-only template catalogue. ZKONG pages from 0 and returns { content, totalPages }.
+    async listTemplates({ connection, externalStoreId, maxPages = 20 }) {
+      const storeId = numericStoreId(externalStoreId);
+      const call = api(connection);
+      const size = 100;
+      const rows = [];
+      for (let page = 0; page < maxPages; page += 1) {
+        const payload = await call('POST', `/zk/template/list/${page}/${size}`, { body: { storeId } });
+        const content = Array.isArray(payload.data?.content) ? payload.data.content : [];
+        rows.push(...content);
+        const totalPages = Number(payload.data?.totalPages ?? 0);
+        if (content.length === 0 || (totalPages > 0 ? page + 1 >= totalPages : content.length < size)) break;
+      }
+      const seen = new Set();
+      return rows.flatMap((template) => {
+        const externalId = text(template.id ?? template.templateId);
+        if (!externalId || seen.has(externalId)) return [];
+        seen.add(externalId);
+        const sceneNumber = Number(template.sceneNumber);
+        const itemCount = Number(template.itemNum);
+        const flag = template.isEnable ?? template.flag;
+        return [{
+          externalId,
+          name: text(template.templateName ?? template.templateNumber) || null,
+          sceneNumber: Number.isFinite(sceneNumber) ? Math.trunc(sceneNumber) : null,
+          hardwareType: text(template.hardwareType) || null,
+          size: text(template.size) || null,
+          resolution: text(template.resolution) || null,
+          attrCategory: text(template.attrCategory) || null,
+          attrName: text(template.attrName) || null,
+          itemCount: Number.isFinite(itemCount) ? Math.trunc(itemCount) : null,
+          enabled: flag === undefined || flag === null ? true : Number(flag) !== 0,
+          raw: template,
+        }];
+      });
+    },
+    // Uploads a product picture (PNG/JPEG already validated by the caller) and returns ZKONG's media path.
+    // Not idempotent at the provider: a timeout carries outcomeUnknown and must not be blindly retried.
+    async uploadProductImage({ connection, externalStoreId, barCode, picNum = 1, file }) {
+      const storeId = numericStoreId(externalStoreId);
+      const code = text(barCode);
+      if (!code) throw adapterError('ZKONG_PRODUCT_CODE_MISSING', 'barCode is required.');
+      if (!file?.buffer?.length) throw adapterError('ZKONG_MEDIA_FILE_MISSING', 'An image file is required.');
+      const session = await authenticate(connection);
+      const payload = await api(connection)('POST', '/zk/itemPic/uploadItemPic', {
+        query: { ...(session.merchantId ? { merchantId: session.merchantId } : {}), barcode: code, picNum, storeId },
+        multipart: { fieldName: 'multipartFile', buffer: file.buffer, contentType: file.contentType, filename: file.filename },
+      });
+      const data = payload.data;
+      const mediaPath = typeof data === 'string' ? data
+        : text(data?.mediaPath ?? data?.path ?? data?.filePath ?? data?.url) || null;
+      return { mediaPath, externalStoreId: String(storeId), barCode: code, picNum };
+    },
+    // Forces the physical labels to redraw. Idempotent, so safe to repeat.
+    async refreshLabels({ connection, externalStoreId, labels }) {
+      const storeId = numericStoreId(externalStoreId);
+      const barCodeList = (labels ?? []).map(labelCode);
+      if (barCodeList.length === 0) return { refreshed: 0 };
+      await api(connection)('POST', '/zk/bind/updateForceByBarCodes', { body: { storeId, barCodeList } });
+      return { refreshed: barCodeList.length };
+    },
+    async unbindLabel({ connection, externalStoreId, label, idempotencyKey }) {
+      const storeId = numericStoreId(externalStoreId);
+      const priceTagCode = labelCode(label);
+      await api(connection)('POST', '/zk/bind/batchUnbind', { body: { storeId, tagItemBinds: [{ eslBarcode: priceTagCode }] } });
+      return {
+        status: 'unbound',
+        externalOperationId: `zkong:unbind:${idempotencyKey}`,
+        externalLabelCode: priceTagCode,
+        connectionId: connection.id,
+        simulated: false,
+      };
+    },
+  });
+}
+
+module.exports = { ADAPTER_VERSION, createZkongAdapter };

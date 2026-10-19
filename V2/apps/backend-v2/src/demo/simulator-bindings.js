@@ -20,8 +20,13 @@ async function transaction(database, execute) {
   } finally { client.release(); }
 }
 
-function createSimulatorBindingService({ database, registry }) {
-  const adapterFor = (row) => registry.list().find((adapter) => adapter.adapterKey === row.adapterKey && adapter.simulated === true);
+// mode 'demo' only ever drives simulators; 'production' only ever drives real adapters.
+function createSimulatorBindingService({ database, registry, mode = 'demo', outbox = false }) {
+  const wantSimulated = mode !== 'production';
+  const adapterFor = (row) => registry.list().find((adapter) => adapter.adapterKey === row.adapterKey && (adapter.simulated === true) === wantSimulated);
+  const connectionContext = (row) => ({
+    id: row.connectionId, companyId: row.companyId, secretVersion: row.secretVersion, config: row.connectionConfig ?? {},
+  });
   const replay = (operation, productId) => {
     const payload = operation.redacted_payload ?? {};
     if (productId && payload.productId !== productId) {
@@ -39,6 +44,14 @@ function createSimulatorBindingService({ database, registry }) {
         idempotency_key, correlation_id, status, redacted_payload, started_at, provider_code
       ) VALUES ($1::uuid, $2::uuid, $3::uuid, $4, 'binding', $5::uuid, $6, $7, 'pending', $8::jsonb, NOW(), $9)
     `, [operationId, companyId, connectionId, type, localId, key, correlationId, JSON.stringify(payload), providerCode]);
+  }
+
+  // Written in the reservation transaction so a queued operation can never exist without its reservation.
+  async function enqueue(client, { companyId, connectionId, operationId, kind, payload }) {
+    await client.query(`
+      INSERT INTO esl_outbox (id, company_id, connection_id, operation_id, kind, payload)
+      VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6::jsonb)
+    `, [randomUUID(), companyId, connectionId, operationId, kind, JSON.stringify(payload)]);
   }
 
   async function unknown(operationId, error, correlationId) {
@@ -64,6 +77,7 @@ function createSimulatorBindingService({ database, registry }) {
                provider.code AS "providerCode", provider.display_name AS "providerName",
                provider.capabilities AS "providerCapabilities", connection.capability_overrides AS "capabilityOverrides",
                mapping.external_id AS "externalStoreId",
+               connection.config AS "connectionConfig", connection.secret_version AS "secretVersion",
                identity.external_id AS "externalLabelId"
         FROM labels AS label
         JOIN esl_connections AS connection ON connection.id = label.connection_id AND connection.company_id = label.company_id
@@ -79,6 +93,7 @@ function createSimulatorBindingService({ database, registry }) {
         FOR SHARE OF connection, provider
       `, [labelId, companyId]);
       const label = found.rows[0];
+      if (label) label.companyId = companyId;
       if (!label) return { result: { labelId, status: 'rejected', code: 'LABEL_NOT_FOUND' } };
       const result = {
         labelId, displayCode: label.displayCode, connectionId: label.connectionId,
@@ -116,7 +131,7 @@ function createSimulatorBindingService({ database, registry }) {
       // may establish this identity from its own current inventory, never from another connection.
       const externalLabelId = label.externalLabelId ?? label.displayCode;
       const metadata = {
-        simulated: true, storeId: label.storeId, externalStoreId: label.externalStoreId,
+        simulated: wantSimulated, storeId: label.storeId, externalStoreId: label.externalStoreId,
         externalLabelId, displayCode: label.displayCode,
       };
       await client.query(`
@@ -126,13 +141,27 @@ function createSimulatorBindingService({ database, registry }) {
       `, [bindingId, companyId, label.connectionId, labelId, productId, operationId, JSON.stringify(metadata)]);
       await logReservation(client, { operationId, companyId, connectionId: label.connectionId, type: 'bind',
         providerCode: label.providerCode, localId: bindingId, key, correlationId, payload: { productId, labelId, bindingId, ...metadata } });
+      if (outbox) {
+        await enqueue(client, {
+          companyId, connectionId: label.connectionId, operationId, kind: 'bind',
+          payload: {
+            kind: 'bind', companyId, productId, labelId, bindingId, operationId, key, correlationId, metadata, product,
+            adapterKey: label.adapterKey, result,
+            connection: { connectionId: label.connectionId, companyId, secretVersion: label.secretVersion, connectionConfig: label.connectionConfig },
+          },
+        });
+      }
       return { label, product, adapter, bindingId, operationId, key, metadata, result };
     });
     if (!reservation.operationId) return reservation.result;
+    if (outbox) return { ...reservation.result, bindingId: reservation.bindingId, status: 'pending', code: 'OPERATION_QUEUED' };
+    return executeBind({ companyId, productId, labelId, correlationId, ...reservation });
+  }
 
-    const { label, product, adapter, bindingId, operationId, metadata, result } = reservation;
+  async function executeBind({ companyId, productId, labelId, correlationId, label, product, adapter, bindingId, operationId, key, metadata, result, deferRetryable = false }) {
     try {
       const mapped = await adapter.publishProduct({
+        connection: connectionContext(label),
         companyId, connectionId: label.connectionId, externalStoreId: metadata.externalStoreId,
         product, idempotencyKey: key,
       });
@@ -140,12 +169,13 @@ function createSimulatorBindingService({ database, registry }) {
       await database.query(`
         INSERT INTO esl_resource_mappings (
           id, company_id, connection_id, resource_type, local_id, external_id, external_store_id, metadata
-        ) VALUES ($1::uuid, $2::uuid, $3::uuid, 'product', $4::uuid, $5, $6, '{"simulated":true}'::jsonb)
+        ) VALUES ($1::uuid, $2::uuid, $3::uuid, 'product', $4::uuid, $5, $6, $7::jsonb)
         ON CONFLICT (connection_id, resource_type, local_id) DO UPDATE SET
           external_id = EXCLUDED.external_id, external_store_id = EXCLUDED.external_store_id, updated_at = NOW()
-      `, [randomUUID(), companyId, label.connectionId, productId, mapped.externalId, metadata.externalStoreId]);
+      `, [randomUUID(), companyId, label.connectionId, productId,       mapped.externalId, metadata.externalStoreId, JSON.stringify({ simulated: wantSimulated })]);
       const outcome = await adapter.bindLabel({
-        companyId, connectionId: label.connectionId, externalStoreId: metadata.externalStoreId,
+              connection: connectionContext(label),
+              companyId, connectionId: label.connectionId, externalStoreId: metadata.externalStoreId,
         label: { id: labelId, displayCode: metadata.externalLabelId }, product, idempotencyKey: key,
       });
       if (outcome?.status !== 'bound') throw new Error('Binding outcome not confirmed');
@@ -167,6 +197,7 @@ function createSimulatorBindingService({ database, registry }) {
       });
       return { ...result, bindingId, status: 'succeeded' };
     } catch (error) {
+      if (deferRetryable && error.retryable && !error.outcomeUnknown) throw error;
       await unknown(operationId, error, correlationId);
       return { ...result, bindingId, status: 'pending', code: 'OPERATION_OUTCOME_UNKNOWN' };
     }
@@ -182,8 +213,9 @@ function createSimulatorBindingService({ database, registry }) {
                connection.status AS "connectionStatus", provider.adapter_key AS "adapterKey",
                provider.code AS "providerCode",
                provider.active AS "providerEnabled", provider.capabilities AS "providerCapabilities",
-               connection.capability_overrides AS "capabilityOverrides", mapping.external_id AS "externalStoreId"
-        FROM product_label_bindings AS binding
+               connection.capability_overrides AS "capabilityOverrides",                mapping.external_id AS "externalStoreId",
+                              connection.config AS "connectionConfig", connection.secret_version AS "secretVersion"
+                       FROM product_label_bindings AS binding
         JOIN labels AS label ON label.id = binding.label_id AND label.company_id = binding.company_id
         JOIN esl_connections AS connection ON connection.id = binding.connection_id AND connection.company_id = binding.company_id
         JOIN esl_providers AS provider ON provider.id = connection.provider_id
@@ -228,12 +260,30 @@ function createSimulatorBindingService({ database, registry }) {
       `, [bindingId, JSON.stringify({ pendingUnbindId: operationId })]);
       await logReservation(client, { operationId, companyId, connectionId: binding.connectionId, type: 'unbind',
         providerCode: binding.providerCode, localId: bindingId, key, correlationId, payload: { bindingId, labelId: binding.labelId, externalStoreId } });
-      return { binding, adapter, operationId, externalStoreId, base };
+      binding.companyId = companyId;
+      if (outbox) {
+        await enqueue(client, {
+          companyId, connectionId: binding.connectionId, operationId, kind: 'unbind',
+          payload: {
+            kind: 'unbind', companyId, bindingId, operationId, key, correlationId, externalStoreId, base, adapterKey: binding.adapterKey,
+            binding: {
+              connectionId: binding.connectionId, companyId, labelId: binding.labelId, displayCode: binding.displayCode,
+              metadata: binding.metadata, secretVersion: binding.secretVersion, connectionConfig: binding.connectionConfig,
+            },
+          },
+        });
+      }
+      return { binding, adapter, operationId, externalStoreId, base, key };
     });
     if (!reservation.operationId) return reservation.result;
-    const { binding, adapter, operationId, externalStoreId, base } = reservation;
+    if (outbox) return { ...reservation.base, status: 'pending', code: 'OPERATION_QUEUED' };
+    return executeUnbind({ companyId, bindingId, correlationId, ...reservation });
+  }
+
+  async function executeUnbind({ companyId, bindingId, correlationId, binding, adapter, operationId, externalStoreId, base, key, deferRetryable = false }) {
     try {
       const outcome = await adapter.unbindLabel({
+        connection: connectionContext(binding),
         companyId, connectionId: binding.connectionId, externalStoreId,
         label: { id: binding.labelId, displayCode: binding.metadata?.externalLabelId ?? binding.displayCode }, idempotencyKey: key,
       });
@@ -259,12 +309,42 @@ function createSimulatorBindingService({ database, registry }) {
       });
       return { ...base, status: 'unbound' };
     } catch (error) {
+      if (deferRetryable && error.retryable && !error.outcomeUnknown) throw error;
       await unknown(operationId, error, correlationId);
       return { ...base, status: 'pending', code: 'OPERATION_OUTCOME_UNKNOWN' };
     }
   }
 
-  return { bind, unbind };
+  // Runs a queued operation from its outbox payload. Secret version and config are re-read so a credential
+  // change made while the job was queued is honoured. Rethrows only retryable errors that provably did not
+  // reach the provider; everything else is recorded as an unknown outcome for reconciliation.
+  async function executeQueued(payload) {
+    const fresh = (await database.query(
+      'SELECT secret_version AS "secretVersion", config AS "connectionConfig" FROM esl_connections WHERE id = $1::uuid AND company_id = $2::uuid',
+      [payload.kind === 'bind' ? payload.connection.connectionId : payload.binding.connectionId, payload.companyId],
+    )).rows[0];
+    const adapter = adapterFor({ adapterKey: payload.adapterKey });
+    if (!fresh || !adapter) {
+      await markUnknown(payload.operationId, { name: 'QueuedOperationError', code: 'PROVIDER_CONNECTION_INACTIVE' }, payload.correlationId);
+      return { status: 'pending', code: 'OPERATION_OUTCOME_UNKNOWN' };
+    }
+    if (payload.kind === 'bind') {
+      return executeBind({
+        companyId: payload.companyId, productId: payload.productId, labelId: payload.labelId, correlationId: payload.correlationId,
+        label: { ...payload.connection, ...fresh }, product: payload.product, adapter, bindingId: payload.bindingId,
+        operationId: payload.operationId, key: payload.key, metadata: payload.metadata, result: payload.result, deferRetryable: true,
+      });
+    }
+    return executeUnbind({
+      companyId: payload.companyId, bindingId: payload.bindingId, correlationId: payload.correlationId,
+      binding: { ...payload.binding, ...fresh }, adapter, operationId: payload.operationId, externalStoreId: payload.externalStoreId,
+      base: payload.base, key: payload.key, deferRetryable: true,
+    });
+  }
+
+  const markUnknown = (operationId, error, correlationId) => unknown(operationId, error, correlationId);
+
+  return { bind, unbind, executeQueued, markUnknown };
 }
 
 module.exports = { createSimulatorBindingService, transaction };

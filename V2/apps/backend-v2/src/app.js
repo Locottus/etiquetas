@@ -7,6 +7,16 @@ const helmet = require('helmet');
 const { pool } = require('./db/pool');
 const { demoProviderRegistry } = require('./adapters/simulated-providers');
 const { createDemoRouter } = require('./demo/demo.routes');
+const { createDefaultProductionRegistry } = require('./bootstrap/default-production-registry');
+const { createProvisioningRouter } = require('./production/provisioning.routes');
+const { createProvisioningService } = require('./production/provisioning.service');
+const { createSecretStore } = require('./adapters/connection-secrets');
+const { getPrisma } = require('./db/prisma');
+const { createCors } = require('./security/cors');
+const { createMetrics } = require('./observability/metrics');
+const { createReconciliationService } = require('./production/reconciliation.service');
+const { createOutboxWorker } = require('./production/outbox.worker');
+const { createSimulatorBindingService } = require('./demo/simulator-bindings');
 const { createAuthService } = require('./auth/auth.service');
 const { createAuthRouter } = require('./auth/auth.routes');
 const { createAuthenticationMiddleware, requireRoles } = require('./auth/auth.middleware');
@@ -17,13 +27,18 @@ function createApp({
   database = pool,
   demoMode = process.env.V2_DEMO_MODE === 'true',
   providerRegistry = demoProviderRegistry,
+  productionRegistry = createDefaultProductionRegistry({ database, demoMode }),
   jwtSecret = process.env.V2_JWT_SECRET,
   jwtExpiresIn = process.env.V2_JWT_EXPIRES_IN ?? '8h',
 } = {}) {
   const app = express();
-
+  const metrics = createMetrics();
+  app.locals.metrics = metrics;
+  app.get('/api/v2/metrics', metrics.handler(process.env.V2_METRICS_TOKEN));
   app.disable('x-powered-by');
   app.use(helmet());
+  app.use(createCors());
+  app.use(metrics.middleware);
   app.use(express.json({ limit: '1mb' }));
   app.use((request, response, next) => {
     const suppliedId = request.get('x-correlation-id');
@@ -91,6 +106,42 @@ function createApp({
       authenticate,
       authorizeAdmin: requireRoles('platform_admin'),
       authorizeCustomer: requireRoles('customer'),
+    }));
+  } else if (productionRegistry) {
+    if (!authService || !authenticate) {
+      throw new Error('V2_JWT_SECRET is required to serve production routes.');
+    }
+
+    const reconciliation = createReconciliationService({ database, registry: productionRegistry });
+    app.locals.reconciliation = reconciliation;
+    app.use('/api/v2/admin', createProvisioningRouter({
+      database,
+      reconciliation,
+      service: createProvisioningService({
+        prisma: getPrisma(),
+        secretStore: createSecretStore({ prisma: getPrisma() }),
+        registry: productionRegistry,
+      }),
+      authenticate,
+      authorizeAdmin: requireRoles('platform_admin'),
+    }));
+    const asyncOperations = process.env.V2_ASYNC_OPERATIONS === 'true';
+    const bindingService = createSimulatorBindingService({ database, registry: productionRegistry, mode: 'production', outbox: asyncOperations });
+    if (asyncOperations) {
+      app.locals.outbox = createOutboxWorker({
+        database, bindings: bindingService,
+        onEvent: (event) => metrics.inc('esl_v2_outbox_events_total', { event }),
+      });
+    }
+    app.use('/api/v2', createDemoRouter({
+      database,
+      registry: productionRegistry,
+      bindingService,
+      authenticate,
+      authorizeAdmin: requireRoles('platform_admin'),
+      authorizeCustomer: requireRoles('customer'),
+      mode: 'production',
+      allowSupportMode: process.env.V2_ALLOW_ADMIN_SUPPORT_MODE === 'true',
     }));
   }
 

@@ -36,9 +36,11 @@ function supportAuditDetails(request) {
   return bindingMatch ? { bindingId: bindingMatch[1] } : {};
 }
 
-function createDemoRouter({ database, registry, authenticate, authorizeAdmin, authorizeCustomer }) {
+function createDemoRouter({ database, registry, authenticate, authorizeAdmin, authorizeCustomer, mode = 'demo', allowSupportMode = mode === 'demo', bindingService = null }) {
   const router = Router();
-  const bindings = createSimulatorBindingService({ database, registry });
+  const production = mode === 'production';
+  const drivable = (adapter) => (adapter.simulated === true) !== production;
+  const bindings = bindingService ?? createSimulatorBindingService({ database, registry, mode });
   for (const name of ['providerId', 'labelId', 'bindingId']) {
     router.param(name, (request, response, next, value) => {
       if (!UUID_PATTERN.test(value)) return sendProblem(response, request, 400, 'INVALID_REQUEST', 'Invalid resource ID');
@@ -48,7 +50,7 @@ function createDemoRouter({ database, registry, authenticate, authorizeAdmin, au
 
   router.use('/admin', authenticate, authorizeAdmin);
   router.use('/customer', authenticate, (request, response, next) => {
-    if (request.auth?.role === 'platform_admin') return next();
+    if (allowSupportMode && request.auth?.role === 'platform_admin') return next();
     return authorizeCustomer(request, response, next);
   });
   router.use('/customer', async (request, response, next) => {
@@ -119,7 +121,9 @@ function createDemoRouter({ database, registry, authenticate, authorizeAdmin, au
     }
   });
 
-  installSimulatorOnboarding(router, { database, registry, sendProblem, companyCode: DEMO_COMPANY_CODE, uuidPattern: UUID_PATTERN });
+  if (!production) {
+    installSimulatorOnboarding(router, { database, registry, sendProblem, companyCode: DEMO_COMPANY_CODE, uuidPattern: UUID_PATTERN });
+  }
 
   router.get('/admin/summary', async (request, response, next) => {
     try {
@@ -166,14 +170,14 @@ function createDemoRouter({ database, registry, authenticate, authorizeAdmin, au
       `);
       const installedAdapters = new Set(registry.list().map((adapter) => adapter.adapterKey));
       const simulatedAdapters = new Set(
-        registry.list().filter((adapter) => adapter.simulated).map((adapter) => adapter.adapterKey)
+        registry.list().filter(drivable).map((adapter) => adapter.adapterKey)
       );
 
       response.json({
         providers: result.rows.map((provider) => ({
           ...provider,
           adapterInstalled: installedAdapters.has(provider.adapterKey),
-          simulated: simulatedAdapters.has(provider.adapterKey),
+          simulated: !production && simulatedAdapters.has(provider.adapterKey),
         })),
       });
     } catch (error) {
@@ -196,7 +200,7 @@ function createDemoRouter({ database, registry, authenticate, authorizeAdmin, au
         return sendProblem(response, request, 404, 'PROVIDER_NOT_FOUND', 'Provider not found');
       }
 
-      const installed = registry.list().some((adapter) => adapter.adapterKey === current.rows[0].adapter_key && adapter.simulated === true);
+      const installed = registry.list().some((adapter) => adapter.adapterKey === current.rows[0].adapter_key && drivable(adapter));
       if (active && !installed) {
         return sendProblem(response, request, 409, 'ADAPTER_NOT_INSTALLED', 'Adapter not installed');
       }
@@ -332,7 +336,7 @@ function createDemoRouter({ database, registry, authenticate, authorizeAdmin, au
         WHERE connection.id = $1::uuid AND connection.company_id = $2::uuid
       `, [connectionId, label.companyId]);
       const target = targetResult.rows[0];
-      const adapterInstalled = target && registry.list().some((adapter) => adapter.adapterKey === target.adapter_key && adapter.simulated === true);
+      const adapterInstalled = target && registry.list().some((adapter) => adapter.adapterKey === target.adapter_key && drivable(adapter));
       if (!target || target.status !== 'active' || !target.active || !adapterInstalled) {
         await client.query('ROLLBACK');
         inTransaction = false;
@@ -448,7 +452,7 @@ function createDemoRouter({ database, registry, authenticate, authorizeAdmin, au
         company,
         connections: connections.rows.map(({ adapterKey, capabilityOverrides, ...connection }) => {
           const capabilities = effectiveCapabilities(
-            registry.list().find((adapter) => adapter.adapterKey === adapterKey && adapter.simulated === true),
+            registry.list().find((adapter) => adapter.adapterKey === adapterKey && drivable(adapter)),
             connection.capabilities, capabilityOverrides);
           const active = connection.status === 'active' && connection.providerEnabled === true;
           return {

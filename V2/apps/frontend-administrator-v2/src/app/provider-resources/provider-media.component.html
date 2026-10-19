@@ -1,0 +1,30 @@
+﻿<section class="resource-page" [attr.aria-busy]="scope.busy()">
+  <h1>Media</h1>
+  <p class="warning"><strong>Atención:</strong> la subida modifica la imagen real del producto en el proveedor.</p>
+  <app-provider-resource-selector />
+  @if (scope.storeId()) {
+    <button type="button" [disabled]="scope.busy()" (click)="list.reload()">Recargar listado</button>
+    <h2>Subir imagen de producto</h2>
+    <p>PNG o JPEG, máximo 512 KB. El código de barras admite de 1 a 80 letras, números o caracteres . _ : -.</p>
+    <form [formGroup]="form" (ngSubmit)="upload()">
+      <fieldset [disabled]="scope.busy()">
+        <label>Código de barras<input formControlName="barCode" maxlength="80" required></label>
+        <label>Número de imagen (opcional, 1–10)<input formControlName="picNum" type="number" min="1" max="10" step="1"></label>
+        <label>Archivo PNG o JPEG<input #fileInput type="file" accept="image/png,image/jpeg" (change)="chooseFile($event)"></label>
+        <button type="submit" [disabled]="form.invalid || !file()">Subir imagen</button>
+      </fieldset>
+      @if (form.touched && form.invalid) { <p class="error" role="alert">Revisa el código de barras y el número de imagen.</p> }
+      @if (fileError()) { <p class="error" role="alert">{{ fileError() }}</p> }
+    </form>
+    @if (list.message()) { <p role="status">{{ list.message() }}</p> }
+    @if (list.loaded() && !list.rows().length) { <p role="status">No hay archivos media para esta conexión y tienda.</p> }
+    @if (list.rows().length) {
+      <div class="table-scroll"><table>
+        <thead><tr><th>Tipo</th><th>Código de producto</th><th>Ruta</th><th>Formato</th><th>Tamaño (bytes)</th><th>Creado</th></tr></thead>
+        <tbody>@for (item of list.rows(); track item.id) {
+          <tr><td>{{ item.kind }}</td><td>{{ item.productCode }}</td><td>{{ item.mediaPath }}</td><td>{{ item.contentType }}</td><td>{{ item.sizeBytes }}</td><td>{{ item.createdAt }}</td></tr>
+        }</tbody>
+      </table></div>
+    }
+  } @else { <p>Selecciona empresa, conexión y tienda mapeada para consultar y subir imágenes.</p> }
+</section>

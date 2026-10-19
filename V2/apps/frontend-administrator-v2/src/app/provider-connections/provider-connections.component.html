@@ -1,0 +1,134 @@
+﻿<section class="provider-page" [attr.aria-busy]="busy()">
+  <h1>{{ locale.t('providerConnections') }}</h1>
+  <p>{{ locale.t('pcHelp') }}</p>
+  @if (busy()) { <p role="status">{{ locale.t('loading') }}</p> }
+  @if (error()) { <p class="setup-error" role="alert">{{ error() }}</p> }
+
+  <section class="setup-panel">
+    <h2>{{ locale.t('pcCompany') }}</h2>
+    <fieldset [disabled]="busy()">
+      <label>{{ locale.t('selectCompany') }}
+        <select [value]="companyId()" (change)="selectCompany($any($event.target).value)">
+          <option value="">{{ locale.t('selectOption') }}</option>
+          @for (company of companies(); track company.id) { <option [value]="company.id">{{ company.name }} ({{ company.code }})</option> }
+        </select>
+      </label>
+      <button type="button" (click)="loadCompanies()">{{ locale.t('refresh') }}</button>
+    </fieldset>
+    <form [formGroup]="companyForm" (ngSubmit)="createCompany()">
+      <fieldset [disabled]="busy()">
+        <label>{{ locale.t('pcCompanyCode') }}<input formControlName="code" maxlength="80" required></label>
+        <label>{{ locale.t('pcCompanyName') }}<input formControlName="name" maxlength="180" required></label>
+        <button type="submit" [disabled]="companyForm.invalid">{{ locale.t('pcCreateCompany') }}</button>
+      </fieldset>
+    </form>
+  </section>
+
+  @if (companyId()) {
+    <section class="setup-panel">
+      <h2>{{ locale.t('pcSavedConnections') }}</h2>
+      <button type="button" [disabled]="busy()" (click)="loadConnections()">{{ locale.t('refresh') }}</button>
+      @if (!connections().length && !busy()) { <p role="status">{{ locale.t('pcNoConnections') }}</p> }
+      <div class="connection-list">
+        <table>
+          <thead><tr>
+            <th>{{ locale.t('connectionName') }}</th><th>{{ locale.t('pcProvider') }}</th>
+            <th>{{ locale.t('pcAccount') }}</th><th>{{ locale.t('pcBaseUrl') }}</th>
+            <th>{{ locale.t('pcStatus') }}</th><th>{{ locale.t('pcLastTest') }}</th>
+          </tr></thead>
+          <tbody>
+            @for (item of connections(); track item.id) {
+              <tr [class.selected]="connection()?.id === item.id">
+                <td><button type="button" [disabled]="busy()" [attr.aria-pressed]="connection()?.id === item.id" (click)="selectConnection(item.id)">{{ item.name }}</button></td>
+                <td>{{ item.providerCode }}</td><td>{{ item.account ?? '-' }}</td><td>{{ item.baseUrl ?? '-' }}</td>
+                <td>{{ item.status }}</td><td>{{ item.lastTestAt ?? locale.t('pcNeverTested') }} &middot; {{ item.lastTestStatus ? locale.t(item.lastTestStatus === 'ready' ? 'pcReady' : 'pcActionRequired') : '-' }} @if (item.lastErrorCode) { ({{ item.lastErrorCode }}) }</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+    <section class="setup-panel">
+      <h2>{{ locale.t('pcCreateConnection') }} · ZKONG</h2>
+      <form [formGroup]="connectionForm" (ngSubmit)="createConnection()">
+        <fieldset [disabled]="busy()">
+          <label>{{ locale.t('connectionName') }}<input formControlName="name" maxlength="180" required></label>
+          <label>{{ locale.t('pcAccount') }}<input formControlName="account" maxlength="200" autocomplete="off" required></label>
+          <label>{{ locale.t('pcBaseUrl') }}<input formControlName="baseUrl" type="url" placeholder="https://…"></label>
+          <label>{{ locale.t('pcPassword') }}<input formControlName="password" type="password" maxlength="500" autocomplete="new-password" required></label>
+          <button type="submit" [disabled]="connectionForm.invalid">{{ locale.t('pcCreateConnection') }}</button>
+        </fieldset>
+      </form>
+    </section>
+
+    @if (connection(); as current) {
+      <section class="setup-panel">
+        <h2>{{ current.name }}</h2>
+        <p>{{ locale.t('pcConnectionId') }}: {{ current.id }}</p>
+        <div aria-live="polite">
+          @if (testResult(); as result) {
+            <p>{{ locale.t('pcTestResult') }}: <strong>{{ locale.t(result.status === 'ready' ? 'pcReady' : 'pcActionRequired') }}</strong>
+              @if (result.errorCode) { <span> ({{ result.errorCode }})</span> }
+            </p>
+          }
+          @if (secretVersion() !== null) { <p>{{ locale.t('pcSecretVersion') }}: {{ secretVersion() }}</p> }
+        </div>
+        <div class="actions">
+          <button type="button" [disabled]="busy()" (click)="test()">{{ locale.t('pcRetest') }}</button>
+          <button type="button" [disabled]="busy()" (click)="discover()">{{ locale.t('pcDiscover') }}</button>
+        </div>
+        @if (current.providerCode === 'zkong') {
+          <h3>{{ locale.t('pcCredentials') }}</h3>
+          <form [formGroup]="credentialsForm" (ngSubmit)="saveCredentials()">
+            <fieldset [disabled]="busy()">
+              <label>{{ locale.t('pcAccount') }}<input formControlName="account" maxlength="200" autocomplete="off" required></label>
+              <label>{{ locale.t('pcBaseUrl') }}<input formControlName="baseUrl" type="url" placeholder="https://?"></label>
+              <label>{{ locale.t('pcPassword') }}<input formControlName="password" type="password" maxlength="500" autocomplete="new-password" [placeholder]="locale.t('pcKeepPassword')"></label>
+              <button type="submit" [disabled]="credentialsForm.invalid">{{ locale.t('pcSaveCredentials') }}</button>
+            </fieldset>
+          </form>
+        }
+      </section>
+      @if (discovered()) {
+        <section class="setup-panel">
+          <h2>{{ locale.t('pcStores') }}</h2>
+          @if (!stores().length) { <p role="status">{{ locale.t('pcNoStores') }}</p> }
+          <fieldset [disabled]="busy()">
+            <label>{{ locale.t('pcExternalStore') }}
+              <select [value]="externalStoreId()" (change)="selectStore($any($event.target).value)">
+                <option value="">{{ locale.t('selectOption') }}</option>
+                @for (store of stores(); track store.externalId) {
+                  <option [value]="store.externalId" [disabled]="!store.enabled">{{ store.name }} ({{ store.externalId }}) · {{ locale.t(!store.enabled ? 'pcDisabled' : store.storeId ? 'pcMapped' : 'pcUnmapped') }}</option>
+                }
+              </select>
+            </label>
+            <button type="button" [disabled]="!selectedStore()?.enabled || !!selectedStore()?.storeId" (click)="mapStore()">{{ locale.t('pcMapStore') }}</button>
+          </fieldset>
+          @if (selectedStore()?.storeId) { <p>{{ locale.t('pcMapped') }}: {{ selectedStore()?.storeId }}</p> }
+          <form [formGroup]="importForm" (ngSubmit)="importStore()">
+            <fieldset [disabled]="busy()">
+              <label>{{ locale.t('pcMaxPages') }}<input formControlName="maxPages" type="number" min="1" max="200" step="1"></label>
+              <button type="submit" [disabled]="!selectedStore()?.enabled || !selectedStore()?.storeId || importForm.invalid">{{ locale.t('pcImport') }}</button>
+            </fieldset>
+          </form>
+          @if (importResult(); as result) {
+            <div role="status">
+              <h3>{{ locale.t('pcImportSummary') }}</h3>
+              <p>{{ locale.t('pcProducts') }}: {{ locale.t('pcCreated') }} {{ result.products.created }}, {{ locale.t('pcUpdated') }} {{ result.products.updated }}, {{ locale.t('pcSkipped') }} {{ result.products.skipped }}</p>
+              <p>{{ locale.t('pcLabels') }}: {{ locale.t('pcCreated') }} {{ result.labels.created }}, {{ locale.t('pcExisting') }} {{ result.labels.existing }}</p>
+              <p>{{ locale.t('pcBindings') }}: {{ result.bindings }}</p>
+            </div>
+          }
+        </section>
+      }
+    }
+    <section class="setup-panel">
+      <h2>{{ locale.t('pcReconcile') }}</h2>
+      <p>{{ locale.t('pcReconcileHelp') }}</p>
+      <button type="button" [disabled]="busy()" (click)="reconcile()">{{ locale.t('pcReconcile') }}</button>
+      @if (reconcileResult(); as result) {
+        <p role="status">{{ locale.t('pcChecked') }}: {{ result.checked }} · {{ locale.t('pcConfirmed') }}: {{ result.confirmed }} · {{ locale.t('pcReleased') }}: {{ result.released }} · {{ locale.t('pcUnresolved') }}: {{ result.unresolved }}</p>
+      }
+    </section>
+  }
+</section>

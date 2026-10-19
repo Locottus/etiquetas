@@ -237,3 +237,104 @@ CREATE TABLE IF NOT EXISTS esl_connection_audit_logs (
 
 CREATE INDEX IF NOT EXISTS ix_esl_connection_audit_logs_company_time
 ON esl_connection_audit_logs(company_id, created_at DESC);
+
+-- Durable outbox for provider operations (bind/unbind). Rows are created in the same transaction as the
+-- binding reservation and operation log, and drained by the outbox worker with SKIP LOCKED leases.
+-- Delivery is at-most-once: a lease that expires mid-call is handed to reconciliation, never replayed.
+CREATE TABLE IF NOT EXISTS esl_outbox (
+  id UUID PRIMARY KEY,
+  company_id UUID NOT NULL REFERENCES companies(id),
+  connection_id UUID NOT NULL,
+  operation_id UUID NOT NULL UNIQUE REFERENCES esl_operation_logs(id),
+  kind VARCHAR(40) NOT NULL,
+  payload JSONB NOT NULL,
+  status VARCHAR(20) NOT NULL DEFAULT 'queued',
+  attempts INTEGER NOT NULL DEFAULT 0,
+  max_attempts INTEGER NOT NULL DEFAULT 5,
+  next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  lease_until TIMESTAMPTZ,
+  last_error_code VARCHAR(80),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CHECK (status IN ('queued', 'leased', 'done', 'dead')),
+  FOREIGN KEY (connection_id, company_id) REFERENCES esl_connections(id, company_id)
+);
+
+CREATE INDEX IF NOT EXISTS ix_esl_outbox_drain ON esl_outbox(status, next_attempt_at);
+
+
+-- Read-only mirror of the provider's access points (gateways), synced per mapped store.
+CREATE TABLE IF NOT EXISTS esl_access_points (
+  id UUID PRIMARY KEY,
+  company_id UUID NOT NULL REFERENCES companies(id),
+  connection_id UUID NOT NULL,
+  store_id UUID NOT NULL,
+  external_id VARCHAR(180),
+  mac VARCHAR(40) NOT NULL,
+  name VARCHAR(180),
+  model VARCHAR(120),
+  serial_number VARCHAR(120),
+  online BOOLEAN NOT NULL DEFAULT FALSE,
+  operstate INTEGER,
+  comment TEXT,
+  payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+  last_seen_at TIMESTAMPTZ,
+  synced_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  FOREIGN KEY (connection_id, company_id) REFERENCES esl_connections(id, company_id),
+  FOREIGN KEY (store_id, company_id) REFERENCES stores(id, company_id),
+  UNIQUE (connection_id, store_id, mac)
+);
+
+CREATE INDEX IF NOT EXISTS ix_esl_access_points_company ON esl_access_points(company_id, store_id);
+
+
+-- Read-only mirror of the provider's label templates, synced per mapped store.
+CREATE TABLE IF NOT EXISTS esl_templates (
+  id UUID PRIMARY KEY,
+  company_id UUID NOT NULL REFERENCES companies(id),
+  connection_id UUID NOT NULL,
+  store_id UUID NOT NULL,
+  external_id VARCHAR(180) NOT NULL,
+  name VARCHAR(180),
+  scene_number INTEGER,
+  hardware_type VARCHAR(60),
+  size VARCHAR(60),
+  resolution VARCHAR(60),
+  attr_category VARCHAR(120),
+  attr_name VARCHAR(120),
+  item_count INTEGER,
+  enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+  synced_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  FOREIGN KEY (connection_id, company_id) REFERENCES esl_connections(id, company_id),
+  FOREIGN KEY (store_id, company_id) REFERENCES stores(id, company_id),
+  UNIQUE (connection_id, store_id, external_id)
+);
+
+CREATE INDEX IF NOT EXISTS ix_esl_templates_company ON esl_templates(company_id, store_id);
+
+
+-- References to media uploaded to a provider. Only the provider's path and file metadata are stored, never the bytes.
+CREATE TABLE IF NOT EXISTS esl_media (
+  id UUID PRIMARY KEY,
+  company_id UUID NOT NULL REFERENCES companies(id),
+  connection_id UUID NOT NULL,
+  store_id UUID NOT NULL,
+  kind VARCHAR(40) NOT NULL,
+  product_code VARCHAR(180),
+  media_path TEXT,
+  content_type VARCHAR(60) NOT NULL,
+  size_bytes INTEGER NOT NULL,
+  sha256 CHAR(64) NOT NULL,
+  uploaded_by UUID,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  FOREIGN KEY (connection_id, company_id) REFERENCES esl_connections(id, company_id),
+  FOREIGN KEY (store_id, company_id) REFERENCES stores(id, company_id)
+);
+
+CREATE INDEX IF NOT EXISTS ix_esl_media_company ON esl_media(company_id, store_id, created_at DESC);
+

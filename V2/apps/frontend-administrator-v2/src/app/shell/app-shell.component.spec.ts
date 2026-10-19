@@ -3,6 +3,8 @@ import { TestBed } from '@angular/core/testing';
 import { AppShellComponent } from './app-shell.component';
 import { BackendStatusService } from '../core/backend-status.service';
 import { DemoAdminService } from '../core/demo-admin.service';
+import { ProviderResourcesService } from '../core/provider-resources.service';
+import { ProviderConnectionsService } from '../core/provider-connections.service';
 import { V2AuthService } from '../auth/v2-auth.service';
 
 describe('AppShellComponent', () => {
@@ -10,6 +12,8 @@ describe('AppShellComponent', () => {
     await TestBed.configureTestingModule({
       imports: [AppShellComponent],
       providers: [
+        { provide: ProviderResourcesService, useValue: {} },
+        { provide: ProviderConnectionsService, useValue: { companies: vi.fn().mockResolvedValue({ companies: [] }) } },
         {
           provide: BackendStatusService,
           useValue: {
@@ -52,6 +56,31 @@ describe('AppShellComponent', () => {
         }
       ]
     }).compileComponents();
+  });
+
+  afterEach(() => window.history.replaceState(null, '', window.location.pathname));
+
+  it('opens the provider connection hash route inside the authenticated layout', async () => {
+    window.history.replaceState(null, '', '#/admin/provider-connections');
+    const fixture = TestBed.createComponent(AppShellComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(fixture.componentInstance.activeView()).toBe('providerConnections');
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('main app-provider-connections')).not.toBeNull();
+    expect(element.querySelector('[aria-current="page"]')?.textContent).toContain('Provider connections');
+    fixture.componentInstance.setView('connections');
+    expect(window.location.hash).toBe('');
+  });
+
+  it('routes to provider connections when the URL hash changes', () => {
+    const fixture = TestBed.createComponent(AppShellComponent);
+    window.history.replaceState(null, '', '#/admin/provider-connections');
+    fixture.componentInstance.onRouteChange();
+    expect(fixture.componentInstance.activeView()).toBe('providerConnections');
+    window.history.replaceState(null, '', window.location.pathname);
+    fixture.componentInstance.onRouteChange();
+    expect(fixture.componentInstance.activeView()).toBe('overview');
   });
 
   it('shows the platform overview and live service state', () => {
@@ -122,4 +151,35 @@ describe('AppShellComponent', () => {
     await component.confirmRoute(label);
     expect(demo.enrollAndRouteLabel).toHaveBeenCalledWith('label-1', 'connection-2', 'remote-identity');
   });
+  it.each([
+    ['accessPoints', '#/admin/access-points', 'app-access-points', 'Access points'],
+    ['providerTemplates', '#/admin/templates', 'app-provider-templates', 'Plantillas'],
+    ['providerMedia', '#/admin/media', 'app-provider-media', 'Media']
+  ] as const)('opens %s from its admin hash route and marks the navigation entry', async (view, hash, selector, label) => {
+    window.history.replaceState(null, '', hash);
+    const fixture = TestBed.createComponent(AppShellComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(fixture.componentInstance.activeView()).toBe(view);
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('main ' + selector)).not.toBeNull();
+    expect(element.querySelector('[aria-current="page"]')?.textContent).toContain(label);
+    fixture.componentInstance.setView('overview');
+    fixture.componentInstance.setView(view);
+    expect(window.location.hash).toBe(hash);
+  });
+
+  it('keeps resource pages behind the existing authenticated shell', () => {
+    vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }));
+    const auth = TestBed.inject(V2AuthService);
+    (auth.isAuthenticated as ReturnType<typeof signal<boolean>>).set(false);
+    const fixture = TestBed.createComponent(AppShellComponent);
+    fixture.componentInstance.setView('providerMedia');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-provider-media')).toBeNull();
+    expect(fixture.nativeElement.querySelector('app-admin-login')).not.toBeNull();
+    fixture.destroy();
+    vi.unstubAllGlobals();
+  });
+
 });
