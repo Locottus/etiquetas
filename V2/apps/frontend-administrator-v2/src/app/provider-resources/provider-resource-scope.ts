@@ -66,7 +66,14 @@ export class ProviderResourceScope {
           MEDIA_TOO_LARGE: 'La imagen supera el máximo de 512 KB.',
           MEDIA_INVALID: 'La imagen o los datos enviados no son válidos.',
           STORE_MAPPING_MISSING: 'La tienda no está mapeada en esta conexión.',
-          CAPABILITY_NOT_SUPPORTED: 'El proveedor no admite esta operación.'
+          CAPABILITY_NOT_SUPPORTED: 'El proveedor no admite esta operación.',
+          IMPORT_FILE_EMPTY: 'El archivo no tiene filas de datos.',
+          IMPORT_FILE_UNREADABLE: 'No se pudo leer el archivo. Usa un .xlsx, .xls o .csv válido.',
+          IMPORT_FILE_TOO_MANY_ROWS: 'El archivo supera el máximo de filas permitido. Divídelo en partes.',
+          IMPORT_FILE_MISSING_CODE: 'Falta la columna de código (gtin o sku).',
+          IMPORT_FILE_MISSING_TITLE: 'Falta la columna de nombre (title).',
+          IMPORT_FILE_MISSING_PRICE: 'Falta la columna de precio (price).',
+          IMPORT_FILE_MISSING_LABEL_CODE: 'Falta la columna de etiqueta (etiqueta o label).'
         };
         const message = code && messages[code] ? messages[code] : error instanceof HttpErrorResponse && error.status === 502
           ? 'El proveedor no pudo completar la operación.' : 'No se pudo completar la solicitud. Inténtalo de nuevo.';

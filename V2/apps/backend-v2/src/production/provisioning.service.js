@@ -2,6 +2,7 @@
 
 const { randomUUID, createHash } = require('node:crypto');
 const { productFingerprint, fromRow } = require('./product-fingerprint');
+const { SpreadsheetError, parseProductRows, parseLabelRows, MAX_ERRORS_REPORTED } = require('./spreadsheet-import');
 
 class ProvisioningError extends Error {
   constructor(status, code, message) {
@@ -13,6 +14,7 @@ class ProvisioningError extends Error {
 }
 
 const IMPORT_PRODUCT_CAP = 20000;
+const FILE_IMPORT_MAX_ROWS = Number(process.env.V2_IMPORT_MAX_ROWS) > 0 ? Number(process.env.V2_IMPORT_MAX_ROWS) : 5000;
 // The global JSON body limit is 1 MB, so base64 uploads must stay well below it.
 const MEDIA_MAX_BYTES = 512 * 1024;
 
@@ -43,6 +45,22 @@ function createProvisioningService({ prisma, secretStore, registry }) {
   const context = (connection) => ({
     id: connection.id, companyId: connection.company_id, secretVersion: connection.secret_version, config: connection.config ?? {},
   });
+
+  async function loadStoreTarget(companyId, connectionId, storeId) {
+    const connection = await loadConnection(companyId, connectionId);
+    const mapping = await prisma.eslStoreMappings.findFirst({
+      where: { connection_id: connectionId, company_id: companyId, store_id: storeId, status: 'active' },
+    });
+    if (!mapping) throw new ProvisioningError(409, 'STORE_MAPPING_MISSING', 'Map the store to the connection before importing.');
+    return { connection, mapping };
+  }
+
+  const fileGuard = (parse) => {
+    try { return parse(); } catch (error) {
+      if (error instanceof SpreadsheetError) throw new ProvisioningError(400, error.code, error.message);
+      throw error;
+    }
+  };
 
   // Remembers that the provider holds this exact product so binds can skip republishing it.
   // Best effort: a missing or conflicting mapping only means the next bind publishes first.
@@ -481,6 +499,125 @@ function createProvisioningService({ prisma, secretStore, registry }) {
       });
       await audit(connection, { eventType: 'store_imported', actor, correlationId, after: stats });
       return stats;
+    },
+
+    // Excel/CSV catalogue load (V1 parity). `commit: false` validates and classifies without writing.
+    // Valid rows are applied even when others fail; failures are listed per row. With `sync` the products
+    // are also published to the provider in batches and their fingerprints recorded for fast binds.
+    async importProductsFile({ companyId, connectionId, storeId, buffer, commit, sync, actor, correlationId }) {
+      const { connection, mapping } = await loadStoreTarget(companyId, connectionId, storeId);
+      const parsed = fileGuard(() => parseProductRows(buffer, { maxRows: FILE_IMPORT_MAX_ROWS }));
+      const codes = parsed.products.map((item) => item.code);
+      const existing = [];
+      for (let start = 0; start < codes.length; start += 1000) {
+        const chunk = codes.slice(start, start + 1000);
+        existing.push(...await prisma.products.findMany({
+          where: { company_id: companyId, store_id: storeId, OR: [{ gtin: { in: chunk } }, { sku: { in: chunk } }] },
+        }));
+      }
+      const byCode = new Map();
+      for (const row of existing) {
+        if (row.sku) byCode.set(row.sku, row);
+        if (row.gtin) byCode.set(row.gtin, row);
+      }
+      const summary = {
+        mode: commit ? 'commit' : 'preview', totalRows: parsed.totalRows, valid: parsed.products.length,
+        created: 0, updated: 0, unchanged: 0, errors: parsed.errors.length,
+        errorDetails: parsed.errors.slice(0, MAX_ERRORS_REPORTED),
+        sample: parsed.products.slice(0, 10).map((item) => ({ row: item.row, code: item.code, title: item.title, price: item.price, action: byCode.has(item.code) ? 'update' : 'create' })),
+        providerSync: { requested: Boolean(commit && sync), published: 0, failed: 0, errorCodes: [] },
+      };
+      const toPublish = [];
+      const toCreate = [];
+      for (const item of parsed.products) {
+        const found = byCode.get(item.code);
+        const fields = {
+          title: item.title, price: item.price, original_price: item.originalPrice, promotion_text: item.promotionText,
+          unit_name: item.unitName, attr_category: item.attrCategory, attr_name: item.attrName, cust_features: item.custFeatures,
+        };
+        if (found) {
+          const same = found.title === fields.title && Number(found.price) === fields.price
+            && (found.original_price === null ? null : Number(found.original_price)) === fields.original_price
+            && (found.promotion_text ?? null) === fields.promotion_text && (found.unit_name ?? null) === fields.unit_name
+            && (found.attr_category ?? null) === fields.attr_category && (found.attr_name ?? null) === fields.attr_name
+            && JSON.stringify(found.cust_features ?? {}) === JSON.stringify(fields.cust_features);
+          if (same) { summary.unchanged += 1; if (commit && sync) toPublish.push(fromRow(found)); continue; }
+          summary.updated += 1;
+          if (!commit) continue;
+          const data = { ...fields, updated_at: new Date() };
+          await prisma.products.update({ where: { id: found.id }, data });
+          toPublish.push(fromRow({ ...found, ...data }));
+        } else {
+          summary.created += 1;
+          if (!commit) continue;
+          const data = { id: randomUUID(), company_id: companyId, store_id: storeId, sku: item.sku, gtin: item.gtin, ...fields };
+          toCreate.push(data);
+          toPublish.push(fromRow(data));
+        }
+      }
+      if (commit) {
+        for (let start = 0; start < toCreate.length; start += 500) {
+          await prisma.products.createMany({ data: toCreate.slice(start, start + 500) });
+        }
+        if (sync && toPublish.length) {
+          const adapter = adapterFor(connection.EslProviders.adapter_key);
+          try {
+            const result = await adapter.publishProducts({ connection: context(connection), externalStoreId: mapping.external_id, products: toPublish });
+            const okCodes = new Set(result.published);
+            summary.providerSync.published = okCodes.size;
+            summary.providerSync.failed = result.failed.reduce((total, batch) => total + batch.externalIds.length, 0);
+            summary.providerSync.errorCodes = [...new Set(result.failed.map((batch) => batch.errorCode))];
+            for (const product of toPublish) {
+              const code = adapter.externalProductId(product);
+              if (okCodes.has(code)) await rememberPublished(connection, adapter, product, mapping.external_id, code);
+            }
+          } catch (error) {
+            summary.providerSync.failed = toPublish.length;
+            summary.providerSync.errorCodes = [error.code ?? 'PROVIDER_SYNC_FAILED'];
+          }
+        }
+        await audit(connection, {
+          eventType: 'products_file_imported', actor, correlationId,
+          after: { storeId, created: summary.created, updated: summary.updated, unchanged: summary.unchanged, errors: summary.errors, providerSync: summary.providerSync },
+        });
+      }
+      return summary;
+    },
+
+    // Excel/CSV label registration. Labels start as "available"; they must already exist in the provider account.
+    async importLabelsFile({ companyId, connectionId, storeId, buffer, commit, actor, correlationId }) {
+      const { connection } = await loadStoreTarget(companyId, connectionId, storeId);
+      const parsed = fileGuard(() => parseLabelRows(buffer, { maxRows: FILE_IMPORT_MAX_ROWS }));
+      const codes = parsed.labels.map((item) => item.displayCode);
+      const existing = new Set();
+      for (let start = 0; start < codes.length; start += 1000) {
+        const rows = await prisma.labels.findMany({
+          where: { connection_id: connectionId, display_code: { in: codes.slice(start, start + 1000) } }, select: { display_code: true },
+        });
+        rows.forEach((row) => existing.add(row.display_code));
+      }
+      const fresh = parsed.labels.filter((item) => !existing.has(item.displayCode));
+      const summary = {
+        mode: commit ? 'commit' : 'preview', totalRows: parsed.totalRows, valid: parsed.labels.length,
+        created: fresh.length, existing: parsed.labels.length - fresh.length, errors: parsed.errors.length,
+        errorDetails: parsed.errors.slice(0, MAX_ERRORS_REPORTED),
+        sample: parsed.labels.slice(0, 10).map((item) => ({ row: item.row, code: item.displayCode, action: existing.has(item.displayCode) ? 'existing' : 'create' })),
+      };
+      if (commit) {
+        for (let start = 0; start < fresh.length; start += 500) {
+          await prisma.labels.createMany({
+            data: fresh.slice(start, start + 500).map((item) => ({
+              id: randomUUID(), company_id: companyId, connection_id: connectionId, store_id: storeId, display_code: item.displayCode, status: 'available',
+            })),
+            skipDuplicates: true,
+          });
+        }
+        await audit(connection, {
+          eventType: 'labels_file_imported', actor, correlationId,
+          after: { storeId, created: summary.created, existing: summary.existing, errors: summary.errors },
+        });
+      }
+      return summary;
     },
   });
 }

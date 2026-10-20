@@ -1,0 +1,32 @@
+.lead { color: #4a5a50; max-width: 70ch; }
+.steps { display: flex; flex-wrap: wrap; gap: 8px 24px; list-style: none; padding: 0; margin: 16px 0; font-size: 14px; color: #5b6b61; }
+.steps li { display: flex; align-items: center; gap: 8px; }
+.steps span { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; border: 2px solid #8a9c90; font-weight: 700; font-size: 12px; }
+.steps li.done { color: #225c37; }
+.steps li.done span { background: #225c37; border-color: #225c37; color: white; }
+.steps li[aria-current='step'] { color: var(--v2-ink); font-weight: 700; }
+.steps li[aria-current='step'] span { border-color: var(--v2-green); }
+.kind-switch { display: inline-flex; border: 1px solid #8a9c90; border-radius: 8px; overflow: hidden; margin: 8px 0 12px; }
+.kind { background: white; color: var(--v2-ink); border-radius: 0; min-width: 120px; }
+.kind.active { background: var(--v2-green); color: white; }
+.hint { font-size: 13px; color: #5b6b61; }
+.secondary { background: white; color: var(--v2-ink); border: 1px solid #8a9c90; }
+.dropzone { margin: 16px 0; padding: 24px; text-align: center; border: 2px dashed #8a9c90; border-radius: 10px; background: #fafcfa; transition: background .15s, border-color .15s; }
+.dropzone.dragging { background: #e4f2e8; border-color: var(--v2-green); }
+.dropzone.disabled { opacity: .6; }
+.dropzone p { margin: 6px 0; }
+.file-picker { display: inline-block; padding: 10px 16px; border-radius: 6px; background: var(--v2-green); color: white; cursor: pointer; }
+.file-picker:focus-within { outline: 3px solid #1b4fd8; outline-offset: 2px; }
+.file-picker input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.file-name { font-weight: 600; }
+.banner { padding: 12px 16px; border-radius: 6px; border: 1px solid; }
+.banner.info { background: #eaf1fb; border-color: #9bb7e0; color: #1d3f73; }
+.banner.success { background: #e4f2e8; border-color: #8fc3a0; color: #1d4f2f; }
+.banner.warn { background: #fff6df; border-color: #9b6b17; color: #63450e; }
+.counters { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; margin: 16px 0; }
+.counters div { padding: 12px; border: 1px solid var(--v2-line); border-radius: 8px; }
+.counters dt { font-size: 12px; color: #5b6b61; }
+.counters dd { margin: 4px 0 0; font-size: 24px; font-weight: 700; }
+.counters .bad dd { color: #8d382d; }
+.check { display: flex; align-items: center; gap: 8px; margin: 16px 0; font-weight: 500; }
+button:focus-visible, .kind:focus-visible { outline: 3px solid #1b4fd8; outline-offset: 2px; }

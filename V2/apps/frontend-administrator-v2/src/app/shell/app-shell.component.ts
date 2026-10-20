@@ -23,8 +23,10 @@ import { ProviderConnectionsComponent } from '../provider-connections/provider-c
 import { AccessPointsComponent } from '../provider-resources/access-points.component';
 import { ProviderTemplatesComponent } from '../provider-resources/provider-templates.component';
 import { ProviderMediaComponent } from '../provider-resources/provider-media.component';
+import { ProviderImportComponent } from '../provider-resources/provider-import.component';
 
 const adminRoutes = {
+  providerImport: '#/admin/import',
   providerConnections: '#/admin/provider-connections',
   accessPoints: '#/admin/access-points',
   providerTemplates: '#/admin/templates',
@@ -34,7 +36,7 @@ function routedView(): AdminView {
   return (Object.entries(adminRoutes).find(([, path]) => path === window.location.hash)?.[0] as AdminView) ?? 'overview';
 }
 
-type AdminView = 'accessPoints' | 'providerTemplates' | 'providerMedia' | 'providerConnections' | 'overview' | 'companies' | 'providers' | 'connections' | 'routing' | 'operations' | 'users';
+type AdminView = 'providerImport' | 'accessPoints' | 'providerTemplates' | 'providerMedia' | 'providerConnections' | 'overview' | 'companies' | 'providers' | 'connections' | 'routing' | 'operations' | 'users';
 
 @Component({
   selector: 'app-root',
@@ -54,7 +56,8 @@ type AdminView = 'accessPoints' | 'providerTemplates' | 'providerMedia' | 'provi
     ProviderConnectionsComponent,
     AccessPointsComponent,
     ProviderTemplatesComponent,
-    ProviderMediaComponent
+    ProviderMediaComponent,
+    ProviderImportComponent
   ],
   templateUrl: './app-shell.component.html',
   styleUrl: './app-shell.component.css'

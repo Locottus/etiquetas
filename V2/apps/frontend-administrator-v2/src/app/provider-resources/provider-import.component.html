@@ -1,0 +1,100 @@
+<section class="resource-page" [attr.aria-busy]="scope.busy()">
+  <h1>Importar desde Excel</h1>
+  <p class="lead">Carga productos o etiquetas desde un archivo. Siempre verás una vista previa antes de guardar.</p>
+
+  <ol class="steps" aria-label="Pasos de la importación">
+    <li [class.done]="scope.storeId()" [attr.aria-current]="!scope.storeId() ? 'step' : null"><span>1</span> Tienda</li>
+    <li [class.done]="file()" [attr.aria-current]="scope.storeId() && !file() && !result() ? 'step' : null"><span>2</span> Archivo</li>
+    <li [class.done]="result()" [attr.aria-current]="preview() ? 'step' : null"><span>3</span> Revisar y confirmar</li>
+  </ol>
+
+  <h2>1. Elige la tienda destino</h2>
+  <app-provider-resource-selector />
+
+  @if (scope.storeId()) {
+    <h2>2. Elige qué importar y sube el archivo</h2>
+    <div class="kind-switch" role="radiogroup" aria-label="Tipo de importación">
+      <button type="button" role="radio" class="kind" [attr.aria-checked]="kind() === 'products'" [class.active]="kind() === 'products'"
+        [disabled]="scope.busy()" (click)="setKind('products')">Productos</button>
+      <button type="button" role="radio" class="kind" [attr.aria-checked]="kind() === 'labels'" [class.active]="kind() === 'labels'"
+        [disabled]="scope.busy()" (click)="setKind('labels')">Etiquetas</button>
+    </div>
+
+    @if (kind() === 'products') {
+      <p class="hint">Columnas: <strong>gtin o sku</strong>, <strong>nombre</strong>, <strong>precio</strong> (obligatorias); precio original, texto de promoción y unidad (opcionales). Los productos existentes se actualizan.</p>
+    } @else {
+      <p class="hint">Columna: <strong>etiqueta</strong> (código de la etiqueta). Las etiquetas deben existir en la cuenta ZKONG; aquí se registran como disponibles.</p>
+    }
+    <button type="button" class="secondary" (click)="downloadTemplate()">Descargar plantilla Excel</button>
+    @if (templateError()) { <p class="error" role="alert">{{ templateError() }}</p> }
+
+    <div class="dropzone" [class.dragging]="dragging()" [class.disabled]="scope.busy()"
+      (dragover)="onDragOver($event)" (dragleave)="dragging.set(false)" (drop)="onDrop($event)">
+      <p><strong>Arrastra tu archivo aquí</strong> o</p>
+      <label class="file-picker">Seleccionar archivo
+        <input #fileInput type="file" accept=".xlsx,.xls,.csv" [disabled]="scope.busy()" (change)="chooseFile($event)">
+      </label>
+      <p class="hint">.xlsx, .xls o .csv · máximo 10 MB</p>
+      @if (file()) { <p class="file-name">📄 {{ file()!.name }} ({{ (file()!.size / 1024).toFixed(1) }} KB)</p> }
+    </div>
+    @if (fileError()) { <p class="error" role="alert">{{ fileError() }}</p> }
+    <div aria-live="polite">@if (scope.busy()) { <p role="status">Procesando archivo…</p> }</div>
+
+    @if (preview(); as p) {
+      <h2>3. Revisa y confirma</h2>
+      <p class="banner info" role="status">Vista previa: todavía no se ha guardado nada.</p>
+      <dl class="counters">
+        <div><dt>Filas</dt><dd>{{ p.totalRows }}</dd></div>
+        <div><dt>Válidas</dt><dd>{{ p.valid }}</dd></div>
+        <div><dt>Nuevas</dt><dd>{{ p.created }}</dd></div>
+        @if (kind() === 'products') {
+          <div><dt>Actualizadas</dt><dd>{{ p.updated ?? 0 }}</dd></div>
+          <div><dt>Sin cambios</dt><dd>{{ p.unchanged ?? 0 }}</dd></div>
+        } @else { <div><dt>Ya existentes</dt><dd>{{ p.existing ?? 0 }}</dd></div> }
+        <div [class.bad]="p.errors"><dt>Con errores</dt><dd>{{ p.errors }}</dd></div>
+      </dl>
+
+      @if (p.sample.length) {
+        <h3>Primeras filas válidas</h3>
+        <div class="table-scroll"><table>
+          <thead><tr>@for (c of sampleColumns(); track c) { <th scope="col">{{ c }}</th> }</tr></thead>
+          <tbody>@for (row of p.sample; track $index) { <tr>@for (c of sampleColumns(); track c) { <td>{{ row[c] }}</td> }</tr> }</tbody>
+        </table></div>
+      }
+
+      @if (p.errorDetails.length) {
+        <h3>Filas con errores (no se importarán)</h3>
+        <div class="table-scroll"><table>
+          <thead><tr>          <th scope="col">Fila</th><th scope="col">Problema</th><th scope="col">Detalle</th></tr></thead>
+                    <tbody>@for (e of p.errorDetails; track $index) { <tr><td>{{ e.row }}</td><td>{{ rowError(e.code) }}</td><td>{{ e.message ?? '' }}</td></tr> }</tbody>
+        </table></div>
+        @if (p.errors > p.errorDetails.length) { <p class="hint">Se muestran los primeros {{ p.errorDetails.length }} errores.</p> }
+      }
+
+      @if (kind() === 'products') {
+        <label class="check"><input type="checkbox" [checked]="sync()" (change)="sync.set($any($event.target).checked)">
+          Enviar también a ZKONG ahora (las etiquetas vinculadas mostrarán el nuevo precio)</label>
+      }
+      <div class="actions">
+        <button type="button" [disabled]="scope.busy() || !p.valid" (click)="confirm()">
+          Confirmar importación de {{ p.valid }} {{ kind() === 'products' ? 'productos' : 'etiquetas' }}
+        </button>
+        <button type="button" class="secondary" [disabled]="scope.busy()" (click)="reset()">Cancelar</button>
+      </div>
+      @if (!p.valid) { <p class="error" role="alert">No hay filas válidas para importar. Corrige el archivo y vuelve a subirlo.</p> }
+    }
+
+    @if (result(); as r) {
+      <p class="banner success" role="status">
+        Importación completada: {{ r.created }} nuevas@if (kind() === 'products') {, {{ r.updated ?? 0 }} actualizadas, {{ r.unchanged ?? 0 }} sin cambios}.
+      </p>
+      @if (r.providerSync?.requested) {
+        <p class="banner" [class.success]="!r.providerSync!.failed" [class.warn]="r.providerSync!.failed" role="status">
+          ZKONG: {{ r.providerSync!.published }} enviados @if (r.providerSync!.failed) { · {{ r.providerSync!.failed }} fallidos ({{ r.providerSync!.errorCodes.join(', ') }}). Los datos locales se guardaron; vuelve a importar para reintentar. }
+        </p>
+      }
+      @if (r.errors) { <p class="hint">{{ r.errors }} filas con errores no se importaron.</p> }
+      <button type="button" class="secondary" (click)="reset()">Importar otro archivo</button>
+    }
+  } @else { <p>Selecciona empresa, conexión y tienda mapeada para importar.</p> }
+</section>

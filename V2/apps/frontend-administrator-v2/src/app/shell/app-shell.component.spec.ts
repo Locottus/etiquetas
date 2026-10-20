@@ -155,7 +155,8 @@ describe('AppShellComponent', () => {
   it.each([
     ['accessPoints', '#/admin/access-points', 'app-access-points', 'Access points'],
     ['providerTemplates', '#/admin/templates', 'app-provider-templates', 'Plantillas'],
-    ['providerMedia', '#/admin/media', 'app-provider-media', 'Media']
+    ['providerMedia', '#/admin/media', 'app-provider-media', 'Media'],
+    ['providerImport', '#/admin/import', 'app-provider-import', 'Excel import']
   ] as const)('opens %s from its admin hash route and marks the navigation entry', async (view, hash, selector, label) => {
     window.history.replaceState(null, '', hash);
     const fixture = TestBed.createComponent(AppShellComponent);

@@ -1,8 +1,9 @@
 'use strict';
 
 const { randomUUID } = require('node:crypto');
-const { Router } = require('express');
+const { Router, raw } = require('express');
 const { createProblemDetails } = require('@esl-v2/shared-contracts');
+const { buildTemplate } = require('./spreadsheet-import');
 const { normalizeBaseUrl } = require('../adapters/zkong/zkong-auth');
 const { ProvisioningError } = require('./provisioning.service');
 
@@ -139,6 +140,31 @@ function createProvisioningRouter({ service, reconciliation, database, authentic
       actor: actor(request), correlationId: request.correlationId,
     }));
   }));
+
+  router.get('/import-template', handle(async (request, response) => {
+    const kind = request.query.kind === 'labels' ? 'labels' : request.query.kind === 'products' ? 'products' : null;
+    if (!kind) return problem(request, response, 400, 'INVALID_REQUEST', 'kind must be products or labels');
+    response.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+      .set('Content-Disposition', `attachment; filename="plantilla-${kind}.xlsx"`)
+      .send(buildTemplate(kind));
+  }));
+
+  // The file is sent as the raw request body (no multipart); query: storeId, commit, sync.
+  const fileBody = raw({ type: () => true, limit: '10mb' });
+  const fileImport = (kind) => handle(async (request, response) => {
+    const { storeId } = request.query;
+    if (typeof storeId !== 'string' || !UUID.test(storeId)) return problem(request, response, 400, 'INVALID_REQUEST', 'Invalid storeId');
+    if (!Buffer.isBuffer(request.body) || request.body.length === 0) return problem(request, response, 400, 'IMPORT_FILE_EMPTY', 'The uploaded file is empty.');
+    const args = {
+      companyId: request.params.companyId, connectionId: request.params.connectionId, storeId, buffer: request.body,
+      commit: request.query.commit === 'true', actor: actor(request), correlationId: request.correlationId,
+    };
+    response.json(kind === 'products'
+      ? await service.importProductsFile({ ...args, sync: request.query.sync !== 'false' })
+      : await service.importLabelsFile(args));
+  });
+  router.post('/companies/:companyId/connections/:connectionId/import-file/products', fileBody, fileImport('products'));
+  router.post('/companies/:companyId/connections/:connectionId/import-file/labels', fileBody, fileImport('labels'));
 
   router.get('/companies/:companyId/access-points', handle(async (request, response) => {
     const { storeId } = request.query;

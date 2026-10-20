@@ -252,6 +252,17 @@ over a Prisma-backed secret store (`src/db/prisma.js` reuses the verified-TLS `p
   Live check against real ZKONG and the configured DB:
   `node --env-file=../../.env scripts/e2e-live-zkong.js <companyCode> <labelCode> <productSku>`
   (bind, unbind, rebind; 19 steps; leaves the label in its original state).
+- Excel/CSV import (V1 parity), admin only, raw binary body (`express.raw`, 10 MB, no multer):
+  `GET /admin/import-template?kind=products|labels` downloads an `.xlsx` template and
+  `POST /admin/companies/:id/connections/:id/import-file/{products|labels}?storeId=<uuid>&commit=true|false&sync=true|false`.
+  `commit=false` (default) is a preview that writes nothing; `commit=true` creates/updates rows,
+  skips unchanged ones and (products, `sync` default true) publishes to the vendor through
+  `adapter.publishProducts` in batches of 100, recording the product fingerprint so later binds skip
+  the republish. Parsing/validation lives in `src/production/spreadsheet-import.js` (Spanish and
+  English headers, row errors such as `PRICE_INVALID`, file errors `IMPORT_FILE_*`); the row cap is
+  `V2_IMPORT_MAX_ROWS` (default 5000). Labels are only registered locally as `available`; they must
+  already exist in the ZKONG account. Audited as `products_file_imported` / `labels_file_imported`.
+  Admin UI: "Importar Excel" (`/#/admin/import`): store, type, drag-and-drop, preview, confirm.
 - Known gaps: no durable outbox/queue (calls are synchronous with reconciliation as the safety net),
   ZKONG templates/access points/media are not ported, and V1 data is imported per store through the
   import endpoint rather than a bulk migration script.

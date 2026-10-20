@@ -20,6 +20,15 @@ export interface ProductImage {
   storeId: string; barCode: string; picNum?: number; contentType: string; dataBase64: string;
 }
 
+export type ImportKind = 'products' | 'labels';
+export interface ImportRowError { row: number; code: string; message?: string }
+export interface ImportResult {
+  mode: 'preview' | 'commit'; totalRows: number; valid: number;
+  created: number; updated?: number; unchanged?: number; existing?: number;
+  errors: number; errorDetails: ImportRowError[]; sample: Record<string, unknown>[];
+  providerSync?: { requested: boolean; published: number; failed: number; errorCodes: string[] };
+}
+
 @Injectable({ providedIn: 'root' })
 export class ProviderResourcesService {
   private readonly http = inject(HttpClient);
@@ -38,6 +47,17 @@ export class ProviderResourcesService {
   }
   syncTemplates(companyId: string, connectionId: string, storeId: string): Promise<{ synced: number; disabled: number }> {
     return firstValueFrom(this.http.post<{ synced: number; disabled: number }>(`${this.companyUrl(companyId)}/connections/${encodeURIComponent(connectionId)}/templates/sync`, { storeId }));
+  }
+  importTemplate(kind: ImportKind): Promise<Blob> {
+    return firstValueFrom(this.http.get('/api/v2/admin/import-template', { params: { kind }, responseType: 'blob' }));
+  }
+  importFile(companyId: string, connectionId: string, kind: ImportKind, file: File,
+    options: { storeId: string; commit: boolean; sync: boolean }): Promise<ImportResult> {
+    const params: Record<string, string> = { storeId: options.storeId, commit: String(options.commit) };
+    if (kind === 'products') params['sync'] = String(options.sync);
+    return firstValueFrom(this.http.post<ImportResult>(
+      `${this.companyUrl(companyId)}/connections/${encodeURIComponent(connectionId)}/import-file/${kind}`, file,
+      { params, headers: { 'Content-Type': 'application/octet-stream' } }));
   }
   uploadImage(companyId: string, connectionId: string, body: ProductImage): Promise<Pick<ProviderMedia, 'id' | 'mediaPath' | 'contentType' | 'sizeBytes'>> {
     return firstValueFrom(this.http.post<Pick<ProviderMedia, 'id' | 'mediaPath' | 'contentType' | 'sizeBytes'>>(`${this.companyUrl(companyId)}/connections/${encodeURIComponent(connectionId)}/media/product-image`, body));

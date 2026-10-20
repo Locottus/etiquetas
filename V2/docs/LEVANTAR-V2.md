@@ -189,7 +189,7 @@ Cambiar la contraseña de bootstrap en `.env` no cambia la contraseña de un usu
 
 El portal administrador incluye **Usuarios**: crear cuentas, restablecer contraseñas de usuarios y cambiar la propia validando la contraseña actual. Para crear un cliente debe existir una empresa activa. Las contraseñas requieren 12 caracteres como mínimo y 72 bytes UTF-8 como máximo; su cambio invalida las sesiones anteriores. En instalaciones V2 existentes, aplica la migración `005_user_password_sessions.sql` antes de desplegar esta versión; en el RDS configurado ya se aplicó. No cambies `.env` para restablecer una cuenta existente.
 
-En producción (`V2_DEMO_MODE=false`, RDS) los portales trabajan con el conector real ZKONG: el administrador registra la conexión ZKONG de la empresa, mapea tiendas e importa productos y etiquetas; el cliente vincula y desvincula etiquetas reales. El simulador multi-proveedor solo existe con `V2_DEMO_MODE=true` en PostgreSQL local. No uses cuentas, datos ni secretos de V1 para configurar V2.
+En producción (`V2_DEMO_MODE=false`, RDS) los portales trabajan con el conector real ZKONG: el administrador registra la conexión ZKONG de la empresa, mapea tiendas e importa productos y etiquetas (desde ZKONG o desde un archivo Excel/CSV en «Importar Excel», con vista previa y confirmación; máximo 10 MB y `V2_IMPORT_MAX_ROWS` filas, 5000 por defecto); el cliente vincula y desvincula etiquetas reales. El simulador multi-proveedor solo existe con `V2_DEMO_MODE=true` en PostgreSQL local. No uses cuentas, datos ni secretos de V1 para configurar V2.
 
 ## 9. Despliegue en producción (EC2 + Nginx + RDS)
 

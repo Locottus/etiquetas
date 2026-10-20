@@ -4,7 +4,7 @@ export type V2Language = 'en' | 'es' | 'fr' | 'pt';
 
 const strings: Record<V2Language, Record<string, string>> = {
   en: {
-    accessPoints: 'Access points', providerTemplates: 'Plantillas', providerMedia: 'Media',
+    accessPoints: 'Access points', providerTemplates: 'Plantillas', providerMedia: 'Media', providerImport: 'Excel import',
     pcSavedConnections: "Saved connections",
     pcNoConnections: "This company has no connections.",
     pcProvider: "Provider",
@@ -114,7 +114,7 @@ const strings: Record<V2Language, Record<string, string>> = {
     companyContext: 'DEMO COMPANY', noProviders: 'No providers registered.', lastCheckLabel: 'LAST CHECK'
   },
   es: {
-    accessPoints: 'Access points', providerTemplates: 'Plantillas', providerMedia: 'Media',
+    accessPoints: 'Access points', providerTemplates: 'Plantillas', providerMedia: 'Media', providerImport: 'Importar Excel',
     pcSavedConnections: "Conexiones guardadas",
     pcNoConnections: "Esta empresa no tiene conexiones.",
     pcProvider: "Proveedor",
@@ -224,7 +224,7 @@ const strings: Record<V2Language, Record<string, string>> = {
     companyContext: 'EMPRESA DEMO', noProviders: 'No hay proveedores registrados.', lastCheckLabel: 'ÚLTIMA REVISIÓN'
   },
   fr: {
-    accessPoints: 'Access points', providerTemplates: 'Plantillas', providerMedia: 'Media',
+    accessPoints: 'Access points', providerTemplates: 'Plantillas', providerMedia: 'Media', providerImport: 'Import Excel',
     routeConfirmHelp: 'Simulateur uniquement : inscrivez explicitement l’identité de cette étiquette dans la connexion cible, puis changez sa route. Choisir une connexion ne modifie rien.',
     targetLabelIdentity: 'ID vérifié de l’étiquette dans le simulateur cible', confirmRoute: 'Confirmer l’identité et changer la route',
     addProvider: 'Enregistrer un fournisseur', addConnection: 'Ajouter une connexion simulée', addLabel: 'Inscrire une étiquette simulée',
@@ -284,7 +284,7 @@ const strings: Record<V2Language, Record<string, string>> = {
     companyContext: 'ENTREPRISE DÉMO', noProviders: 'Aucun fournisseur enregistré.', lastCheckLabel: 'DERNIÈRE VÉRIFICATION'
   },
   pt: {
-    accessPoints: 'Access points', providerTemplates: 'Plantillas', providerMedia: 'Media',
+    accessPoints: 'Access points', providerTemplates: 'Plantillas', providerMedia: 'Media', providerImport: 'Importar Excel',
     routeConfirmHelp: 'Somente simulador: registre explicitamente a identidade desta etiqueta na conexão de destino e altere sua rota. Selecionar uma conexão não muda nada.',
     targetLabelIdentity: 'ID verificado da etiqueta no simulador de destino', confirmRoute: 'Confirmar identidade e alterar rota',
     addProvider: 'Registrar fornecedor', addConnection: 'Adicionar conexão simulada', addLabel: 'Cadastrar etiqueta simulada',

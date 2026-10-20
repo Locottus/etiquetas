@@ -6,6 +6,7 @@ const { zkongRequest } = require('./zkong-client');
 const ADAPTER_VERSION = '1.1.0';
 const DEFAULT_AUTH_TTL_MS = 600000;
 const DEFAULT_TIMEOUT_MS = 25000;
+const PUBLISH_BATCH_SIZE = 100;
 
 function adapterError(code, message) {
   const error = new Error(message);
@@ -142,6 +143,43 @@ function createZkongAdapter({ loadCredentials, fetcher = fetch, cache = createTo
         },
       });
       return { externalId: code, connectionId: connection.id, simulated: false };
+    },
+    // Bulk upsert for file imports: one request per batch (same unit) instead of one per product.
+    // Returns the external ids that were accepted and, per failed batch, the error code.
+    async publishProducts({ connection, externalStoreId, products, batchSize = PUBLISH_BATCH_SIZE }) {
+      const storeId = numericStoreId(externalStoreId);
+      const session = await authenticate(connection);
+      const merchantId = Number(session.merchantId);
+      if (!Number.isFinite(merchantId)) throw adapterError('ZKONG_MERCHANT_MISSING', 'ZKONG login did not return a merchantId.');
+      const published = [];
+      const failed = [];
+      const byUnit = new Map();
+      for (const product of products) {
+        const unit = Number.isInteger(product.unitName) ? product.unitName : 1;
+        if (!byUnit.has(unit)) byUnit.set(unit, []);
+        byUnit.get(unit).push(product);
+      }
+      for (const [unitName, group] of byUnit) {
+        for (let start = 0; start < group.length; start += batchSize) {
+          const chunk = group.slice(start, start + batchSize);
+          const codes = chunk.map((product) => itemCode(product));
+          try {
+            await api(connection)('POST', '/zk/item/batchImportItem', {
+              body: {
+                merchantId,
+                storeId,
+                unitName,
+                ...(session.agencyId ? { agencyId: Number(session.agencyId) } : {}),
+                itemList: chunk.map((product, index) => buildItem(product, codes[index], priceString(product.price))),
+              },
+            });
+            published.push(...codes);
+          } catch (error) {
+            failed.push({ externalIds: codes, errorCode: error.code ?? 'ZKONG_PUBLISH_FAILED' });
+          }
+        }
+      }
+      return { published, failed };
     },
     async bindLabel({ connection, externalStoreId, product, label, idempotencyKey }) {
       const storeId = numericStoreId(externalStoreId);
