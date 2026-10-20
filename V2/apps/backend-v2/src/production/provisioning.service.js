@@ -1,6 +1,7 @@
 'use strict';
 
 const { randomUUID, createHash } = require('node:crypto');
+const { productFingerprint, fromRow } = require('./product-fingerprint');
 
 class ProvisioningError extends Error {
   constructor(status, code, message) {
@@ -42,6 +43,28 @@ function createProvisioningService({ prisma, secretStore, registry }) {
   const context = (connection) => ({
     id: connection.id, companyId: connection.company_id, secretVersion: connection.secret_version, config: connection.config ?? {},
   });
+
+  // Remembers that the provider holds this exact product so binds can skip republishing it.
+  // Best effort: a missing or conflicting mapping only means the next bind publishes first.
+  async function rememberPublished(connection, adapter, product, externalStoreId, expectedExternalId = null) {
+    let externalId;
+    try { externalId = adapter.externalProductId?.(product); } catch { return false; }
+    if (!externalId || (expectedExternalId !== null && externalId !== expectedExternalId)) return false;
+    const metadata = { simulated: false, fingerprint: productFingerprint(product, externalStoreId) };
+    try {
+      await prisma.eslResourceMappings.upsert({
+        where: { connection_id_resource_type_local_id: { connection_id: connection.id, resource_type: 'product', local_id: product.id } },
+        create: {
+          id: randomUUID(), company_id: connection.company_id, connection_id: connection.id, resource_type: 'product',
+          local_id: product.id, external_id: externalId, external_store_id: externalStoreId, metadata,
+        },
+        update: { external_id: externalId, external_store_id: externalStoreId, metadata, updated_at: new Date() },
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
 
   const audit = (connection, { eventType, actor, correlationId, after }) => prisma.eslConnectionAuditLogs.create({
     data: {
@@ -359,15 +382,9 @@ function createProvisioningService({ prisma, secretStore, registry }) {
 
       const result = { productId: product.id, previousPrice: previous, price, providerSync: 'synced', refreshedLabels: 0, errorCode: null };
       try {
-        await adapter.publishProduct({
-          connection: context(connection), externalStoreId: mapping.external_id,
-          product: {
-            id: product.id, gtin: product.gtin, sku: product.sku, title: product.title, price,
-            originalPrice: product.original_price === null ? null : Number(product.original_price),
-            promotionText: product.promotion_text, unitName: product.unit_name,
-            attrCategory: product.attr_category, attrName: product.attr_name, custFeatures: product.cust_features,
-          },
-        });
+        const published = { ...fromRow(product), price };
+        await adapter.publishProduct({ connection: context(connection), externalStoreId: mapping.external_id, product: published });
+        await rememberPublished(connection, adapter, published, mapping.external_id);
         const bindings = await prisma.productLabelBindings.findMany({ where: { product_id: product.id, company_id: companyId, status: 'active' } });
         const labels = bindings.length
           ? await prisma.labels.findMany({ where: { company_id: companyId, id: { in: bindings.map((binding) => binding.label_id) } } })
@@ -419,16 +436,18 @@ function createProvisioningService({ prisma, secretStore, registry }) {
           attr_category: item.attrCategory ?? null, attr_name: item.attrName ?? null, cust_features: item.custFeatures ?? {},
         };
         if (found) {
-          await prisma.products.update({ where: { id: found.id }, data: { title: item.title, price: item.price, ...extended, updated_at: new Date() } });
+          const data = { title: item.title, price: item.price, ...extended, updated_at: new Date() };
+          await prisma.products.update({ where: { id: found.id }, data });
           productIdByExternal.set(item.externalId, found.id);
           stats.products.updated += 1;
+          await rememberPublished(connection, adapter, fromRow({ ...found, ...data }), mapping.external_id, item.externalId);
         } else {
           const id = randomUUID();
-          await prisma.products.create({
-            data: { id, company_id: companyId, store_id: storeId, sku: item.sku || item.externalId, gtin: item.externalId, title: item.title, price: item.price, ...extended },
-          });
+          const data = { id, company_id: companyId, store_id: storeId, sku: item.sku || item.externalId, gtin: item.externalId, title: item.title, price: item.price, ...extended };
+          await prisma.products.create({ data });
           productIdByExternal.set(item.externalId, id);
           stats.products.created += 1;
+          await rememberPublished(connection, adapter, fromRow(data), mapping.external_id, item.externalId);
         }
       }
 

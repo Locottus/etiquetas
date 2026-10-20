@@ -188,16 +188,18 @@ test('publishProduct sends the extended product attributes', async () => {
   assert.equal('other' in item, false);
 });
 
-test('bindLabel binds then refreshes, and a failed refresh does not undo the binding', async () => {
+test('bindLabel binds then refreshes in the background, and a failed refresh does not undo the binding', async () => {
   const ok = createOperationHarness();
   const bound = await ok.adapter.bindLabel({ connection: ok.connection, externalStoreId: '555', product: ok.product, label: ok.label, idempotencyKey: 'k1' });
   assert.equal(bound.status, 'bound');
-  assert.equal(bound.refreshed, true);
+  assert.equal(bound.refreshed, 'scheduled');
+  await new Promise((resolve) => setTimeout(resolve, 10));
   assert.deepEqual(ok.operations.map((o) => o.path), ['/zk/bind/bindItemPriceTag/1', '/zk/bind/updateForceByBarCodes']);
   assert.deepEqual(ok.operations[0].body, { storeId: 555, itemBarCode: '7401234567890', priceTagCode: 'ESL-0001', shelfNum: '' });
 
   const flaky = createOperationHarness({ failures: { '/zk/bind/updateForceByBarCodes': { success: false, code: 1, message: 'busy' } } });
-  const result = await flaky.adapter.bindLabel({ connection: flaky.connection, externalStoreId: '555', product: flaky.product, label: flaky.label, idempotencyKey: 'k2' });
+  const waiting = { ...flaky.connection, config: { ...flaky.connection.config, awaitRefresh: true } };
+  const result = await flaky.adapter.bindLabel({ connection: waiting, externalStoreId: '555', product: flaky.product, label: flaky.label, idempotencyKey: 'k2' });
   assert.equal(result.status, 'bound');
   assert.equal(result.refreshed, false);
 });

@@ -151,13 +151,11 @@ function createZkongAdapter({ loadCredentials, fetcher = fetch, cache = createTo
 
       await call('POST', '/zk/bind/bindItemPriceTag/1', { body: { storeId, itemBarCode, priceTagCode, shelfNum: '' } });
 
-      // The binding is committed; a failed refresh only delays the screen update.
-      let refreshed = true;
-      try {
-        await call('POST', '/zk/bind/updateForceByBarCodes', { body: { storeId, barCodeList: [priceTagCode] } });
-      } catch {
-        refreshed = false;
-      }
+      // The binding is committed; a failed refresh only delays the screen update, so by default it runs
+      // in the background instead of holding up the response (config.awaitRefresh=true waits for it).
+      const refresh = call('POST', '/zk/bind/updateForceByBarCodes', { body: { storeId, barCodeList: [priceTagCode] } })
+        .then(() => true, () => false);
+      const refreshed = connection.config?.awaitRefresh === true ? await refresh : 'scheduled';
       return {
         status: 'bound',
         externalOperationId: `zkong:bind:${idempotencyKey}`,

@@ -198,7 +198,8 @@ onboarding; templates, access points and media stay denied until ported.
 Operations take `{ connection, externalStoreId, product, label, idempotencyKey }` where
 `externalStoreId` is the numeric ZKONG store id and `label.displayCode` is the price-tag code.
 `publishProduct` upserts via `batchImportItem`; `bindLabel` calls `bindItemPriceTag` then a
-best-effort refresh; `unbindLabel` calls `batchUnbind`. Timeouts/5xx set `outcomeUnknown` (the
+best-effort refresh (`updateForceByBarCodes`) that runs in the background
+(`refreshed: 'scheduled'`; set `connection.config.awaitRefresh=true` to wait for it); `unbindLabel` calls `batchUnbind`. Timeouts/5xx set `outcomeUnknown` (the
 broker must keep the reservation), an expired token re-authenticates once, and an
 already-bound answer surfaces as `ZKONG_ALREADY_BOUND` instead of being assumed successful.
 Login, store discovery, import, bind and unbind were exercised live against `esl-eu.zkong.com`
@@ -254,6 +255,19 @@ over a Prisma-backed secret store (`src/db/prisma.js` reuses the verified-TLS `p
 - Known gaps: no durable outbox/queue (calls are synchronous with reconciliation as the safety net),
   ZKONG templates/access points/media are not ported, and V1 data is imported per store through the
   import endpoint rather than a bulk migration script.
+
+### Bind latency: local-first reads (V1 pattern)
+Like V1, the portals read catalog, labels and bindings from the local database (RDS), never from
+the ZKONG API. The bind path only calls the vendor for what must change:
+- `executeBind` (`src/demo/simulator-bindings.js`) skips `publishProduct` when the product's
+  fingerprint (`src/production/product-fingerprint.js`, sha256 of the published fields + external
+  store) matches `esl_resource_mappings.metadata.fingerprint` for that connection; otherwise it
+  publishes and stores the new fingerprint. If a skipped publish is followed by a definitive bind
+  rejection, it publishes once and retries the bind.
+- `importStore` and price updates record the fingerprint when the ZKONG item code equals the
+  product's external id, so imported products bind without republishing.
+- The tag refresh runs in the background. A typical bind is one ZKONG call plus local queries;
+  run the API in the same AWS region as RDS to keep the database share negligible.
 
 
 ## Price updates

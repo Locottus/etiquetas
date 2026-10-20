@@ -36,6 +36,11 @@ function createApp({
   app.locals.metrics = metrics;
   app.get('/api/v2/metrics', metrics.handler(process.env.V2_METRICS_TOKEN));
   app.disable('x-powered-by');
+  // Behind Nginx set V2_TRUST_PROXY (e.g. "loopback" or "1") so rate limits use the real client IP.
+  const trustProxy = process.env.V2_TRUST_PROXY?.trim();
+  if (trustProxy) {
+    app.set('trust proxy', /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy === 'true' ? true : trustProxy);
+  }
   app.use(helmet());
   app.use(createCors());
   app.use(metrics.middleware);

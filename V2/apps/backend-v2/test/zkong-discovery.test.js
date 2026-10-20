@@ -121,7 +121,7 @@ test('listLabels reads the bound item from itemBindInfos', async () => {
 });
 
 function createMemoryPrisma() {
-  const tables = { eslProviders: [], eslConnections: [], stores: [], eslStoreMappings: [], products: [], labels: [], productLabelBindings: [], eslConnectionAuditLogs: [] };
+  const tables = { eslProviders: [], eslConnections: [], stores: [], eslStoreMappings: [], products: [], labels: [], productLabelBindings: [], eslConnectionAuditLogs: [], eslResourceMappings: [] };
   const matches = (row, where = {}) => Object.entries(where).every(([key, value]) => {
     if (key === 'OR') return value.some((clause) => matches(row, clause));
     if (value && typeof value === 'object' && 'in' in value) return value.in.includes(row[key]);
@@ -174,6 +174,14 @@ function createMemoryPrisma() {
     labels: model('labels'),
     productLabelBindings: model('productLabelBindings'),
     eslConnectionAuditLogs: model('eslConnectionAuditLogs'),
+    eslResourceMappings: {
+      async upsert({ where: { connection_id_resource_type_local_id: key }, create, update }) {
+        const row = tables.eslResourceMappings.find((m) => m.connection_id === key.connection_id && m.resource_type === key.resource_type && m.local_id === key.local_id);
+        if (row) return Object.assign(row, update);
+        tables.eslResourceMappings.push(create);
+        return create;
+      },
+    },
   };
 }
 
@@ -186,6 +194,7 @@ function createService() {
   };
   const fake = {
     adapterKey: 'zkong', simulated: false,
+    externalProductId: (product) => product.gtin || product.sku,
     testConnection: async () => ({ status: 'ready' }),
     listStores: async () => [{ externalId: '555', name: 'Tienda', enabled: true }],
     listProducts: async () => [
@@ -252,6 +261,8 @@ test('mapStore is idempotent and importStore mirrors catalogue, labels and bindi
   assert.deepEqual(stats, { products: { created: 1, updated: 0, skipped: 1 }, labels: { created: 2, existing: 0 }, bindings: 1 });
   assert.deepEqual(prisma.tables.labels.map((l) => [l.display_code, l.status]), [['TAG1', 'bound'], ['TAG2', 'available']]);
   assert.equal(prisma.tables.productLabelBindings[0].status, 'active');
+  assert.deepEqual(prisma.tables.eslResourceMappings.map((m) => [m.resource_type, m.external_id, m.external_store_id, m.local_id === prisma.tables.products[0].id]), [['product', 'B1', '555', true]]);
+  assert.match(prisma.tables.eslResourceMappings[0].metadata.fingerprint, /^[0-9a-f]{64}$/);
 
   const rerun = await service.importStore({ companyId: 'co1', connectionId: id, storeId: first.storeId });
   assert.deepEqual(rerun, { products: { created: 0, updated: 1, skipped: 1 }, labels: { created: 0, existing: 2 }, bindings: 0 });

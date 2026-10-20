@@ -86,8 +86,13 @@ function fixture({ label = {}, product = {}, adapter = {}, failFinalization = fa
       if (sql.includes('INSERT INTO esl_resource_mappings')) {
         assert.equal(p[2], state.label.connectionId);
         assert.equal(p[5], state.label.externalStoreId);
-        state.mappings.push({ connectionId: p[2], productId: p[3], externalId: p[4], externalStoreId: p[5] });
+        state.mappings = state.mappings.filter((mapping) => !(mapping.connectionId === p[2] && mapping.productId === p[3]));
+        state.mappings.push({ connectionId: p[2], productId: p[3], externalId: p[4], externalStoreId: p[5], fingerprint: JSON.parse(p[6]).fingerprint });
         return rows([]);
+      }
+      if (sql.includes("SELECT metadata->>'fingerprint' AS fingerprint FROM esl_resource_mappings")) {
+        return rows(state.mappings.filter((mapping) => mapping.connectionId === p[0] && mapping.productId === p[1] && mapping.externalStoreId === p[2])
+          .map(({ fingerprint }) => ({ fingerprint })));
       }
       if (sql.includes('SELECT id FROM labels WHERE')) return rows([{ id: state.label.id }]);
       if (sql.includes("SET status = 'active'")) {
@@ -335,4 +340,35 @@ test('unbind respects capability overrides and connection lifecycle without losi
     assert.equal(state.bindings[0].status, 'active');
     assert.equal(state.calls.some(([type]) => type === 'unbind'), false);
   }
+});
+
+test('rebinding an unchanged product skips republishing, like V1; changes or provider rejections republish', async () => {
+  const { service, state } = fixture({ product: { gtin: '7501', title: 'Leche', price: 10 } });
+  const publishes = () => state.calls.filter(([type]) => type === 'publish').length;
+  const cycle = async (suffix) => {
+    const bound = await service.bind({ ...request, idempotencyKey: `bind-${suffix}` });
+    assert.equal(bound.status, 'succeeded');
+    assert.equal((await service.unbind({ companyId, bindingId: bound.bindingId, idempotencyKey: `unbind-${suffix}` })).status, 'unbound');
+  };
+  await cycle('first');
+  assert.equal(publishes(), 1);
+  await cycle('unchanged');
+  assert.equal(publishes(), 1, 'the provider already holds this exact item');
+  state.product.price = 11;
+  await cycle('price-change');
+  assert.equal(publishes(), 2);
+
+  let bindCalls = 0;
+  const flaky = fixture({ product: { gtin: '7501', title: 'Leche', price: 10 }, adapter: { async bindLabel(context) {
+    flaky.state.calls.push(['bind', context]);
+    if (++bindCalls === 2) {
+      throw Object.assign(new Error('Item not found'), { code: 'ZKONG_NOT_FOUND' });
+    }
+    return { status: 'bound', externalOperationId: 'op' };
+  } } });
+  const first = await flaky.service.bind({ ...request, idempotencyKey: 'flaky-1' });
+  await flaky.service.unbind({ companyId, bindingId: first.bindingId, idempotencyKey: 'flaky-unbind' });
+  const retried = await flaky.service.bind({ ...request, idempotencyKey: 'flaky-2' });
+  assert.equal(retried.status, 'succeeded');
+  assert.equal(flaky.state.calls.filter(([type]) => type === 'publish').length, 2, 'republished after the rejection');
 });

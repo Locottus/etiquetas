@@ -24,6 +24,14 @@ services:
       V2_DB_SCHEMA: ${V2_DB_SCHEMA:-esl_v2}
       V2_DB_SSL_MODE: verify-full
       V2_DB_SSL_CA: infrastructure/db/certs/global-bundle.pem
+      V2_CORS_ORIGINS: ${V2_CORS_ORIGINS:-}
+      V2_TRUST_PROXY: ${V2_TRUST_PROXY:-1}
+      V2_ALLOW_ADMIN_SUPPORT_MODE: ${V2_ALLOW_ADMIN_SUPPORT_MODE:-false}
+      V2_METRICS_TOKEN: ${V2_METRICS_TOKEN:-}
+      V2_ASYNC_OPERATIONS: ${V2_ASYNC_OPERATIONS:-false}
+      V2_OUTBOX_INTERVAL_MS: ${V2_OUTBOX_INTERVAL_MS:-2000}
+      V2_RECONCILE_INTERVAL_MS: ${V2_RECONCILE_INTERVAL_MS:-300000}
+      V2_SECRET_ENCRYPTION_KEY_PREVIOUS: ${V2_SECRET_ENCRYPTION_KEY_PREVIOUS:-}
     volumes:
       - type: bind
         source: ./infrastructure/db/certs/global-bundle.pem

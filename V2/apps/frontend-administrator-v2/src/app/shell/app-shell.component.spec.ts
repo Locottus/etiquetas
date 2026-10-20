@@ -35,6 +35,7 @@ describe('AppShellComponent', () => {
             labels: signal([]),
             adapters: signal([]),
             stores: signal([]),
+            simulatorMode: signal(true),
             loading: signal(false),
             saving: signal(false),
             error: signal(null),

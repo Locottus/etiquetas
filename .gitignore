@@ -75,3 +75,9 @@ V2/infrastructure/db/certs/
 # OS files
 .DS_Store
 Thumbs.db
+# Temporary diagnostics and scratch output
+tmp-*
+**/tmp-*
+/_*.txt
+**/_smoke*.cjs
+

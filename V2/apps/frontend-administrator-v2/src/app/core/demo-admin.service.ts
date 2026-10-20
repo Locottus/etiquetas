@@ -1,5 +1,5 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
 export interface DemoProvider {
@@ -14,7 +14,8 @@ export interface DemoProvider {
 }
 
 export interface DemoSummary {
-  companyName: string;
+  companyName: string | null;
+  companies?: number;
   products: number;
   labels: number;
   connections: number;
@@ -30,6 +31,8 @@ export interface DemoConnection {
   providerEnabled: boolean;
   adapterKey: string;
   simulationProfile: string | null;
+  companyId?: string;
+  companyName?: string;
 }
 
 export interface RoutedLabel {
@@ -42,6 +45,8 @@ export interface RoutedLabel {
   providerName: string;
   providerEnabled: boolean;
   externalStoreId: string | null;
+  companyId?: string;
+  companyName?: string;
   suggestedProductId: string | null;
   suggestedProductTitle: string | null;
   hasActiveBinding: boolean;
@@ -76,6 +81,8 @@ export class DemoAdminService {
   readonly error = signal<string | null>(null);
   readonly adapters = signal<InstalledAdapter[]>([]);
   readonly stores = signal<DemoStore[]>([]);
+  /** Simulator onboarding only exists when the backend runs simulated adapters (demo mode). */
+  readonly simulatorMode = computed(() => this.adapters().some((adapter) => adapter.simulated));
 
   clear(): void {
     this.workspaceVersion++;

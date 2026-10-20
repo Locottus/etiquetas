@@ -189,4 +189,45 @@ Cambiar la contraseña de bootstrap en `.env` no cambia la contraseña de un usu
 
 El portal administrador incluye **Usuarios**: crear cuentas, restablecer contraseñas de usuarios y cambiar la propia validando la contraseña actual. Para crear un cliente debe existir una empresa activa. Las contraseñas requieren 12 caracteres como mínimo y 72 bytes UTF-8 como máximo; su cambio invalida las sesiones anteriores. En instalaciones V2 existentes, aplica la migración `005_user_password_sessions.sql` antes de desplegar esta versión; en el RDS configurado ya se aplicó. No cambies `.env` para restablecer una cuenta existente.
 
-Algunas pantallas aún presentan estados vacíos mientras las APIs correspondientes se completan. Los flujos de catálogo e inventario multi-proveedor disponibles en los portales dependen del simulador local y de `V2_DEMO_MODE=true`. No uses cuentas, datos ni secretos de V1 para configurar V2.
+En producción (`V2_DEMO_MODE=false`, RDS) los portales trabajan con el conector real ZKONG: el administrador registra la conexión ZKONG de la empresa, mapea tiendas e importa productos y etiquetas; el cliente vincula y desvincula etiquetas reales. El simulador multi-proveedor solo existe con `V2_DEMO_MODE=true` en PostgreSQL local. No uses cuentas, datos ni secretos de V1 para configurar V2.
+
+## 9. Despliegue en producción (EC2 + Nginx + RDS)
+
+Dominios: `https://fast-price.com` (portal de clientes), `https://fast-price.com/administrator/` (portal administrador) y `https://api.fast-price.com/api/v2/` (API). La base es la RDS `fast-price` (esquema `esl_v2`). Los portales llaman a la API con la ruta relativa `/api/v2`, por eso `fast-price.com` también la publica (mismo origen, sin CORS).
+
+1. **EC2:** Linux con Docker (plugin Compose), Nginx, Node.js 20+, Git y Certbot. Lanza la instancia en la misma región/VPC que la RDS y permite el puerto `5432` del security group de la RDS **solo** desde el security group del EC2. Abre `80` y `443` al público; el puerto `5002` queda enlazado a `127.0.0.1`.
+2. **DNS:** registros A de `fast-price.com`, `www.fast-price.com` y `api.fast-price.com` hacia la IP elástica del EC2.
+3. **Código y configuración:** clona el repositorio, copia `V2/.env.example` a `V2/.env` y completa `V2_DB_*`, `V2_JWT_SECRET`, `V2_SECRET_ENCRYPTION_KEY` y `V2_BOOTSTRAP_ADMIN_*` (sección 2.1). Descarga `global-bundle.pem` en `V2/infrastructure/db/certs/` (con `curl -o` en Linux).
+4. **API** (desde `V2`):
+
+   ```bash
+   docker compose -f docker-compose.rds.yml build --no-cache
+   docker compose -f docker-compose.rds.yml up -d
+   curl -s http://127.0.0.1:5002/api/v2/ready
+   ```
+
+5. **Portales:**
+
+   ```bash
+   (cd apps/frontend-administrator-v2 && npm ci && npm run build:ec2)
+   (cd apps/frontend-customer-v2 && npm ci && npm run build)
+   sudo mkdir -p /var/www/fast-price/administrator /var/www/fast-price/customer /var/www/certbot
+   sudo rsync -a --delete apps/frontend-administrator-v2/dist/frontend-administrator-v2/browser/ /var/www/fast-price/administrator/
+   sudo rsync -a --delete apps/frontend-customer-v2/dist/frontend-customer-v2/browser/ /var/www/fast-price/customer/
+   ```
+
+   `build:ec2` compila el administrador con `--base-href /administrator/`.
+6. **Certificados y Nginx:** las configuraciones referencian certificados de Let's Encrypt, así que emítelos antes de instalarlas (con Nginx detenido):
+
+   ```bash
+   sudo systemctl stop nginx
+   sudo certbot certonly --standalone -d fast-price.com -d www.fast-price.com --pre-hook "systemctl stop nginx" --post-hook "systemctl start nginx"
+   sudo certbot certonly --standalone -d api.fast-price.com --pre-hook "systemctl stop nginx" --post-hook "systemctl start nginx"
+   sudo cp infrastructure/nginx/fast-price.com.conf infrastructure/nginx/api.fast-price.com.conf /etc/nginx/conf.d/
+   sudo nginx -t && sudo systemctl start nginx
+   ```
+
+   Los hooks quedan guardados y permiten que la renovación automática de Certbot libere el puerto 80.
+7. **Verificación:** `https://api.fast-price.com/healthz` debe responder `ready`; entra a `https://fast-price.com/administrator/` con la cuenta bootstrap y a `https://fast-price.com` con un usuario cliente. Prueba un ciclo vincular/desvincular sobre una etiqueta ZKONG real.
+
+Para actualizar: `git pull`, repite los pasos 4 y 5 (reconstruyendo con `--no-cache`) y recarga Nginx si cambió su configuración. `NODE_ENV=production` impide arrancar en modo demo.

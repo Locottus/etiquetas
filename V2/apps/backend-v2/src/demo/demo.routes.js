@@ -125,8 +125,45 @@ function createDemoRouter({ database, registry, authenticate, authorizeAdmin, au
     installSimulatorOnboarding(router, { database, registry, sendProblem, companyCode: DEMO_COMPANY_CODE, uuidPattern: UUID_PATTERN });
   }
 
+  // Production is platform-wide (every active company); demo mode stays scoped to the demo company.
+  const companyScope = production
+    ? { where: "company.status = 'active'", params: [] }
+    : { where: 'company.code = $1', params: [DEMO_COMPANY_CODE] };
+
+  if (production) {
+    router.get('/admin/stores', async (request, response, next) => {
+      try {
+        const result = await database.query(`
+          SELECT store.id::text, store.code, store.name, company.id::text AS "companyId", company.name AS "companyName"
+          FROM stores AS store
+          JOIN companies AS company ON company.id = store.company_id
+          WHERE ${companyScope.where} AND store.status = 'active'
+          ORDER BY company.name, store.name
+        `, companyScope.params);
+        response.json({ stores: result.rows });
+      } catch (error) {
+        next(error);
+      }
+    });
+  }
+
   router.get('/admin/summary', async (request, response, next) => {
     try {
+      if (production) {
+        const platform = await database.query(`
+          SELECT NULL::text AS "companyName",
+                 (SELECT COUNT(*)::integer FROM companies WHERE status = 'active') AS companies,
+                 (SELECT COUNT(*)::integer FROM products AS product JOIN companies AS company ON company.id = product.company_id
+                   WHERE product.status = 'active' AND company.status = 'active') AS products,
+                 (SELECT COUNT(*)::integer FROM labels AS label JOIN companies AS company ON company.id = label.company_id
+                   WHERE company.status = 'active') AS labels,
+                 (SELECT COUNT(*)::integer FROM esl_connections AS connection JOIN companies AS company ON company.id = connection.company_id
+                   WHERE company.status = 'active') AS connections,
+                 (SELECT COUNT(*)::integer FROM esl_providers WHERE active = TRUE) AS "enabledProviders"
+        `);
+        return response.json(platform.rows[0]);
+      }
+
       const result = await database.query(`
         SELECT company.name AS "companyName",
                (SELECT COUNT(*)::integer FROM products WHERE company_id = company.id AND status = 'active') AS products,
@@ -224,15 +261,16 @@ function createDemoRouter({ database, registry, authenticate, authorizeAdmin, au
                provider.active AS "providerEnabled", provider.adapter_key AS "adapterKey",
                connection.config->>'simulationProfile' AS "simulationProfile",
                store.id::text AS "storeId", store.code AS "storeCode", store.name AS "storeName",
-               mapping.external_id AS "externalStoreId"
+               mapping.external_id AS "externalStoreId",
+               company.id::text AS "companyId", company.name AS "companyName"
         FROM esl_connections AS connection
         JOIN companies AS company ON company.id = connection.company_id
         JOIN esl_providers AS provider ON provider.id = connection.provider_id
         LEFT JOIN esl_store_mappings AS mapping ON mapping.connection_id = connection.id AND mapping.status = 'active'
         LEFT JOIN stores AS store ON store.id = mapping.store_id AND store.company_id = connection.company_id
-        WHERE company.code = $1
-        ORDER BY provider.code
-      `, [DEMO_COMPANY_CODE]);
+        WHERE ${companyScope.where}
+        ORDER BY company.name, provider.code, connection.name
+      `, companyScope.params);
 
       response.json({ connections: result.rows });
     } catch (error) {
@@ -248,6 +286,7 @@ function createDemoRouter({ database, registry, authenticate, authorizeAdmin, au
                provider.code AS "providerCode", provider.display_name AS "providerName",
                provider.active AS "providerEnabled", mapping.external_id AS "externalStoreId",
                label.store_id::text AS "storeId",
+               company.id::text AS "companyId", company.name AS "companyName",
                EXISTS (
                  SELECT 1 FROM esl_store_mappings AS active_mapping
                  JOIN stores AS mapped_store ON mapped_store.id = active_mapping.store_id
@@ -273,9 +312,9 @@ function createDemoRouter({ database, registry, authenticate, authorizeAdmin, au
             AND (candidate.store_id IS NULL OR candidate.store_id = label.store_id)
           LIMIT 1
         ) AS product ON TRUE
-        WHERE company.code = $1
-        ORDER BY label.display_code
-      `, [DEMO_COMPANY_CODE]);
+        WHERE ${companyScope.where}
+        ORDER BY company.name, label.display_code
+      `, companyScope.params);
 
       response.json({ labels: result.rows });
     } catch (error) {
@@ -306,7 +345,7 @@ function createDemoRouter({ database, registry, authenticate, authorizeAdmin, au
         FOR UPDATE OF label
       `, [request.params.labelId]);
       const label = labelResult.rows[0];
-      if (!label || label.companyCode !== DEMO_COMPANY_CODE) {
+      if (!label || (!production && label.companyCode !== DEMO_COMPANY_CODE)) {
         await client.query('ROLLBACK');
         inTransaction = false;
         return sendProblem(response, request, 404, 'RESOURCE_NOT_FOUND', 'Label not found');

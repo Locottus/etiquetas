@@ -2,6 +2,7 @@
 
 const { randomUUID, createHash } = require('node:crypto');
 const { effectiveCapabilities } = require('@esl-v2/provider-sdk');
+const { productFingerprint } = require('../production/product-fingerprint');
 
 const keyFor = (key, id) => createHash('sha256').update(`${key}:${id}`).digest('hex');
 
@@ -161,7 +162,8 @@ function createSimulatorBindingService({ database, registry, mode = 'demo', outb
   }
 
   async function executeBind({ companyId, productId, labelId, correlationId, label, product, adapter, bindingId, operationId, key, metadata, result, deferRetryable = false }) {
-    try {
+    const fingerprint = productFingerprint(product, metadata.externalStoreId);
+    const publish = async () => {
       const mapped = await adapter.publishProduct({
         connection: connectionContext(label),
         companyId, connectionId: label.connectionId, externalStoreId: metadata.externalStoreId,
@@ -173,13 +175,34 @@ function createSimulatorBindingService({ database, registry, mode = 'demo', outb
           id, company_id, connection_id, resource_type, local_id, external_id, external_store_id, metadata
         ) VALUES ($1::uuid, $2::uuid, $3::uuid, 'product', $4::uuid, $5, $6, $7::jsonb)
         ON CONFLICT (connection_id, resource_type, local_id) DO UPDATE SET
-          external_id = EXCLUDED.external_id, external_store_id = EXCLUDED.external_store_id, updated_at = NOW()
-      `, [randomUUID(), companyId, label.connectionId, productId,       mapped.externalId, metadata.externalStoreId, JSON.stringify({ simulated: wantSimulated })]);
-      const outcome = await adapter.bindLabel({
-              connection: connectionContext(label),
-              companyId, connectionId: label.connectionId, externalStoreId: metadata.externalStoreId,
-        label: { id: labelId, displayCode: metadata.externalLabelId }, product, idempotencyKey: key,
-      });
+          external_id = EXCLUDED.external_id, external_store_id = EXCLUDED.external_store_id,
+          metadata = esl_resource_mappings.metadata || EXCLUDED.metadata, updated_at = NOW()
+      `, [randomUUID(), companyId, label.connectionId, productId, mapped.externalId, metadata.externalStoreId,
+        JSON.stringify({ simulated: wantSimulated, fingerprint })]);
+    };
+    const bindLabel = () => adapter.bindLabel({
+      connection: connectionContext(label),
+      companyId, connectionId: label.connectionId, externalStoreId: metadata.externalStoreId,
+      label: { id: labelId, displayCode: metadata.externalLabelId }, product, idempotencyKey: key,
+    });
+    try {
+      // Like V1, an item the provider already holds unchanged is bound directly, saving a round trip.
+      const current = await database.query(`
+        SELECT metadata->>'fingerprint' AS fingerprint FROM esl_resource_mappings
+        WHERE connection_id = $1::uuid AND resource_type = 'product' AND local_id = $2::uuid AND external_store_id = $3
+      `, [label.connectionId, productId, metadata.externalStoreId]);
+      const published = current.rows[0]?.fingerprint === fingerprint;
+      if (!published) await publish();
+      let outcome;
+      try {
+        outcome = await bindLabel();
+      } catch (error) {
+        // A definitive rejection means nothing changed remotely; the item may have been removed at the
+        // provider since it was last published, so publish it and bind once more.
+        if (!published || !error?.code || error.outcomeUnknown) throw error;
+        await publish();
+        outcome = await bindLabel();
+      }
       if (outcome?.status !== 'bound') throw new Error('Binding outcome not confirmed');
       await transaction(database, async (client) => {
         await client.query('SELECT id FROM labels WHERE id = $1::uuid FOR UPDATE', [labelId]);
