@@ -103,6 +103,8 @@ bash start.sh
 
 El script usa `docker-compose.rds.yml`, fuerza la recreación del contenedor y muestra su estado. El esquema `esl_v2` debe estar inicializado antes del primer arranque.
 
+Si no existe `.env`, el script lo copia desde `.env.example` con permisos restringidos y se detiene indicando los valores que debes completar. Edita el archivo con `nano .env` y vuelve a ejecutar `bash start.sh`. Nunca sobrescribe una configuración existente y rechaza los secretos `replace-with-...` de la plantilla. Solo la plantilla se versiona en Git; `.env` permanece excluido.
+
 Sin `COMPOSE_FILE` y sin la configuración de RDS, el Compose original crea PostgreSQL local con el esquema inicial V2 y registra el proveedor ZKONG. La API espera a que esa base de datos esté lista y crea la cuenta administradora.
 
 Cuando `V2_DEMO_MODE=true`, la API también prepara los datos del simulador multi-proveedor y la cuenta cliente configurada. Este modo es exclusivamente local: no lo habilites en producción. El backend y PostgreSQL se enlazan a `127.0.0.1`, no a todas las interfaces de red.
