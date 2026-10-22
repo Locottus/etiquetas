@@ -4,6 +4,8 @@
 .auth-brand { display: flex; align-items: center; gap: 12px; margin-bottom: clamp(48px, 8vh, 86px); color: var(--v2-green-deep); font-size: 17px; font-weight: 700; }
 .brand-mark { display: grid; width: 40px; height: 40px; place-items: center; color: var(--v2-green-deep); background: var(--v2-lime); border-radius: 4px; }
 .brand-slash { color: var(--v2-coral); }
+.portal-badge { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; padding: 12px 14px; color: white; background: var(--v2-green-deep); border-radius: 4px; font-size: 13px; font-weight: 700; line-height: 1.4; }
+.portal-badge strong { flex-shrink: 0; padding: 3px 7px; color: var(--v2-green-deep); background: var(--v2-lime); border-radius: 3px; font: 12px 'Space Mono', monospace; }
 .auth-brand small { display: block; margin-top: 4px; color: var(--v2-muted); font: 8px 'Space Mono', monospace; }
 .login-language { display: grid; gap: 4px; margin-left: auto; color: var(--v2-muted); font: 8px 'Space Mono', monospace; }
 .login-language select { max-width: 122px; min-height: 30px; padding: 0 6px; color: var(--v2-ink); background: white; border: 1px solid var(--v2-line); border-radius: 3px; font: 10px 'DM Sans', sans-serif; }

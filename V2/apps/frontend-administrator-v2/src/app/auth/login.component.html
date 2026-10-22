@@ -1,6 +1,7 @@
 <main class="auth-screen">
   <section class="auth-panel">
     <div class="auth-brand"><span class="brand-mark">fp</span><span>fast-price<small>{{ locale.t('adminPortal') }}</small></span><label class="login-language"><span>{{ locale.t('language') }}</span><select [value]="locale.currentLanguage()" (change)="locale.setLanguage($any($event.target).value)">@for (language of locale.availableLanguages; track language.code) {<option [value]="language.code" [selected]="locale.currentLanguage() === language.code">{{ language.label }}</option>}</select></label></div>
+    <div class="portal-badge"><span>{{ locale.t('administratorPortal') }}</span><strong>V2</strong></div>
     <div class="auth-heading"><p class="eyebrow">{{ locale.t('secure') }}</p><h1>{{ locale.t('welcome') }}</h1><p>{{ locale.t('loginHelp') }}</p></div>
     <form [formGroup]="form" (ngSubmit)="submit()">
       <label for="admin-email">{{ locale.t('email') }}</label>

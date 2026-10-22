@@ -1,6 +1,7 @@
 <main class="customer-auth">
   <section class="auth-form-panel">
     <div class="brand-lockup"><span class="brand-mark">fp</span><span>fast-price<small>{{ locale.t('portal') }}</small></span><label class="login-language"><span>{{ locale.t('language') }}</span><select [value]="locale.currentLanguage()" (change)="locale.setLanguage($any($event.target).value)">@for (language of locale.availableLanguages; track language.code) {<option [value]="language.code" [selected]="locale.currentLanguage() === language.code">{{ language.label }}</option>}</select></label></div>
+    <div class="portal-badge"><span>{{ locale.t('portal') }}</span><strong>V2</strong></div>
     <p class="eyebrow">{{ locale.t('secureAccess') }}</p>
     <h1>{{ locale.t('loginTitle') }}</h1>
     <p class="auth-intro">{{ locale.t('loginHelp') }}</p>
