@@ -3,6 +3,48 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { app, createApp } = require('../src/app');
+const { version } = require('../package.json');
+
+test('API root returns V1-style metadata with and without a trailing slash', async () => {
+  const server = createApp({ database: null, demoMode: false }).listen(0);
+
+  try {
+    for (const path of ['/api/v2', '/api/v2/']) {
+      const response = await fetch(`http://127.0.0.1:${server.address().port}${path}`, {
+        headers: { 'x-correlation-id': 'test-root-1' },
+      });
+      assert.equal(response.status, 200);
+      assert.match(response.headers.get('content-type'), /application\/json/);
+      assert.equal(response.headers.get('x-correlation-id'), 'test-root-1');
+      assert.deepEqual(await response.json(), {
+        success: true,
+        data: { name: 'esl-backend-v2', version },
+        requestId: 'test-root-1',
+      });
+    }
+  } finally {
+    await new Promise((resolve, reject) => {
+      server.close((error) => error ? reject(error) : resolve());
+    });
+  }
+});
+
+test('API root generates a request ID matching the correlation header', async () => {
+  const server = createApp({ database: null, demoMode: false }).listen(0);
+
+  try {
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/api/v2/`);
+    const body = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.match(body.requestId, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    assert.equal(body.requestId, response.headers.get('x-correlation-id'));
+  } finally {
+    await new Promise((resolve, reject) => {
+      server.close((error) => error ? reject(error) : resolve());
+    });
+  }
+});
 
 test('health endpoint responds with service status and correlation id', async () => {
   const server = app.listen(0);

@@ -2,6 +2,7 @@
 
 const express = require('express');
 const { randomUUID } = require('node:crypto');
+const { version } = require('../package.json');
 const { createProblemDetails } = require('@esl-v2/shared-contracts');
 const helmet = require('helmet');
 const { pool } = require('./db/pool');
@@ -54,6 +55,17 @@ function createApp({
     request.correlationId = correlationId;
     response.set('x-correlation-id', correlationId);
     next();
+  });
+
+  app.get('/api/v2', (request, response) => {
+    response.json({
+      success: true,
+      data: {
+        name: 'esl-backend-v2',
+        version,
+      },
+      requestId: request.correlationId,
+    });
   });
 
   app.get('/api/v2/health', (request, response) => {

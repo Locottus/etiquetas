@@ -60,6 +60,7 @@ Port the existing Python RSA login to `src/adapters/zkong/zkong-auth.js` using b
 - `V2_DB_SCHEMA=esl_v2` isolates all unqualified V2 SQL in a dedicated schema. Without it, PostgreSQL's existing default search path remains unchanged.
 - `npm run db:check` tests connectivity without modifying the database. `npm run db:init` initializes an empty dedicated schema, the provider catalog, and authentication/audit tables in a transaction, without demo data. It refuses to upgrade a non-empty schema; existing V2 schemas require reviewed versioned migrations.
 - `docker-compose.rds.yml` runs only the API against external PostgreSQL with demo mode disabled. Select it through `COMPOSE_FILE=docker-compose.rds.yml` in ignored `V2/.env`; the original Compose file still supports the isolated local PostgreSQL stack. See the [Windows startup manual](../../docs/LEVANTAR-V2.md) for configuration and commands.
+- `GET /api/v2` (also `/api/v2/`) is a public metadata endpoint matching the V1 response envelope: `{ "success": true, "data": { "name": "esl-backend-v2", "version": "0.1.0" }, "requestId": "..." }`. The version comes from `package.json`; `requestId` matches the `x-correlation-id` response header. It does not require authentication or a database connection.
 - `GET /api/v2/health` is the initial liveness endpoint.
 - `POST /api/v2/auth/login` issues an HS256 JWT; `GET /api/v2/auth/me` returns the current profile.
 - Admin routes require `platform_admin`; Customer routes require `customer` and scope every query to the company in the current active user record.
