@@ -101,9 +101,9 @@ En EC2, configura `.env` con las credenciales de RDS (`V2_DB_USER` y `V2_DB_PASS
 bash start.sh
 ```
 
-El script usa `docker-compose.rds.yml`, fuerza la recreación del contenedor y muestra su estado. El esquema `esl_v2` debe estar inicializado antes del primer arranque.
+El script usa `docker-compose.rds.yml` y el `.env` existente para construir y recrear el contenedor, igual que el arranque de V1. El esquema `esl_v2` debe estar inicializado antes del primer arranque.
 
-Si no existe `.env`, el script lo copia desde `.env.example` con permisos restringidos y se detiene indicando los valores que debes completar. Edita el archivo con `nano .env` y vuelve a ejecutar `bash start.sh`. Nunca sobrescribe una configuración existente y rechaza los secretos `replace-with-...` de la plantilla. Solo la plantilla se versiona en Git; `.env` permanece excluido.
+El script no crea ni modifica `.env`: copia por un medio seguro el archivo con las credenciales reales a EC2 antes de ejecutarlo y aplica `chmod 600 .env`. No uses la plantilla sin reemplazar sus secretos. Solo la plantilla se versiona en Git; `.env` permanece excluido. HTTPS termina en Nginx; el certificado AWS descargado por el script se usa exclusivamente para verificar TLS con RDS.
 
 Sin `COMPOSE_FILE` y sin la configuración de RDS, el Compose original crea PostgreSQL local con el esquema inicial V2 y registra el proveedor ZKONG. La API espera a que esa base de datos esté lista y crea la cuenta administradora.
 
