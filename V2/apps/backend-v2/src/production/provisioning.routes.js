@@ -71,6 +71,17 @@ function createProvisioningRouter({ service, reconciliation, database, authentic
     response.status(201).json(result.rows[0]);
   }));
 
+  router.get('/companies', handle(async (request, response) => {
+    const result = await database.query(`
+      SELECT id::text AS id, code, name
+      FROM companies
+      WHERE status = 'active'
+      ORDER BY name
+      LIMIT 1000
+    `);
+    response.json({ companies: result.rows });
+  }));
+
   router.post('/companies/:companyId/connections', handle(async (request, response) => {
     const { providerCode, name, config, password } = request.body ?? {};
     const configError = validateConfig(config);

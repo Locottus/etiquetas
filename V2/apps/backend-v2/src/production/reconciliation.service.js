@@ -9,7 +9,7 @@ const GRACE_MS = 60_000;
 function createReconciliationService({ database, registry, graceMs = GRACE_MS, logger = console }) {
   const adapterFor = (adapterKey) => registry.list().find((adapter) => adapter.adapterKey === adapterKey && adapter.simulated !== true);
 
-  async function pendingOperations(companyId) {
+  async function pendingOperations(companyId, operationId) {
     const result = await database.query(`
       SELECT op.id::text AS "operationId", op.operation_type AS "type", binding.id::text AS "bindingId",
              binding.label_id::text AS "labelId", binding.status AS "bindingStatus",
@@ -28,9 +28,10 @@ function createReconciliationService({ database, registry, graceMs = GRACE_MS, l
         AND mapping.store_id = label.store_id AND mapping.company_id = binding.company_id AND mapping.status = 'active'
       WHERE op.company_id = $1::uuid AND op.status = 'pending' AND op.normalized_code = 'OPERATION_OUTCOME_UNKNOWN'
         AND op.operation_type IN ('bind', 'unbind') AND op.started_at < NOW() - ($2::int * INTERVAL '1 millisecond')
+        AND ($3::uuid IS NULL OR op.id = $3::uuid)
       ORDER BY op.started_at
       LIMIT 200
-    `, [companyId, graceMs]);
+    `, [companyId, graceMs, operationId ?? null]);
     return result.rows;
   }
 
@@ -68,8 +69,8 @@ function createReconciliationService({ database, registry, graceMs = GRACE_MS, l
     },
   };
 
-  async function reconcile({ companyId }) {
-    const operations = await pendingOperations(companyId);
+  async function reconcile({ companyId, operationId }) {
+    const operations = await pendingOperations(companyId, operationId);
     const summary = { checked: operations.length, confirmed: 0, released: 0, unresolved: 0, details: [] };
     const inventories = new Map();
 

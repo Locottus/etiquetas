@@ -23,6 +23,7 @@ const { createAuthRouter } = require('./auth/auth.routes');
 const { createAuthenticationMiddleware, requireRoles } = require('./auth/auth.middleware');
 const { createUserService } = require('./users/users.service');
 const { createUserRouters } = require('./users/users.routes');
+const { createOperationsRouter } = require('./operations/operations.routes');
 
 function createApp({
   database = pool,
@@ -149,6 +150,13 @@ function createApp({
         database, bindings: bindingService,
         onEvent: (event) => metrics.inc('esl_v2_outbox_events_total', { event }),
       });
+      app.locals.outboxHealth = {
+        workerRunning: false,
+        intervalMs: null,
+        lastRunAt: null,
+        lastSuccessAt: null,
+        lastErrorCode: null,
+      };
     }
     app.use('/api/v2', createDemoRouter({
       database,
@@ -159,6 +167,17 @@ function createApp({
       authorizeCustomer: requireRoles('customer'),
       mode: 'production',
       allowSupportMode: process.env.V2_ALLOW_ADMIN_SUPPORT_MODE === 'true',
+    }));
+  }
+
+  if (authService && authenticate) {
+    app.use('/api/v2/admin/operations', createOperationsRouter({
+      database,
+      authenticate,
+      authorizeAdmin: requireRoles('platform_admin'),
+      reconciliation: app.locals.reconciliation,
+      queue: app.locals.outbox,
+      queueHealth: app.locals.outboxHealth,
     }));
   }
 

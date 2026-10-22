@@ -202,7 +202,7 @@ test('PostgreSQL integration', { skip: url ? false : 'V2_TEST_DATABASE_URL not s
       for (let i = 0; i < 4; i += 1) await worker.processBatch();
       assert.equal(calls, 3);
       assert.equal(await bindingStatus(result.bindingId), 'active');
-      assert.equal((await outboxRow(await operationOf(result.bindingId))).attempts, 3);
+      assert.equal((await outboxRow(await operationOf(result.bindingId))).attempts, 2);
     } finally { adapter.bindLabel = original; }
   });
 

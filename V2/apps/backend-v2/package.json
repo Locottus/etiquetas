@@ -8,6 +8,7 @@
     "start": "node --env-file-if-exists=../../.env src/server.js",
     "dev": "node --env-file-if-exists=../../.env --watch src/server.js",
     "db:check": "node --env-file-if-exists=../../.env scripts/database.js check",
+    "admin:reset-password": "node --env-file-if-exists=../../.env scripts/reset-admin-password.js",
     "db:init": "node --env-file-if-exists=../../.env scripts/database.js init",
     "zkong:connect": "node --env-file-if-exists=../../.env scripts/zkong-connection.js",
     "secrets:rotate": "node --env-file-if-exists=../../.env scripts/rotate-secret-key.js",

@@ -24,8 +24,10 @@ import { AccessPointsComponent } from '../provider-resources/access-points.compo
 import { ProviderTemplatesComponent } from '../provider-resources/provider-templates.component';
 import { ProviderMediaComponent } from '../provider-resources/provider-media.component';
 import { ProviderImportComponent } from '../provider-resources/provider-import.component';
+import { OperationsComponent } from '../operations/operations.component';
 
 const adminRoutes = {
+  operations: '#/admin/operations',
   providerImport: '#/admin/import',
   providerConnections: '#/admin/provider-connections',
   accessPoints: '#/admin/access-points',
@@ -57,7 +59,8 @@ type AdminView = 'providerImport' | 'accessPoints' | 'providerTemplates' | 'prov
     AccessPointsComponent,
     ProviderTemplatesComponent,
     ProviderMediaComponent,
-    ProviderImportComponent
+    ProviderImportComponent,
+    OperationsComponent
   ],
   templateUrl: './app-shell.component.html',
   styleUrl: './app-shell.component.css'

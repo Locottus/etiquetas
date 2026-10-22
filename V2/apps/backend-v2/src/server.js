@@ -29,11 +29,19 @@ async function start() {
   // Durable outbox worker (only when V2_ASYNC_OPERATIONS=true); drains queued bind/unbind jobs.
   const outboxInterval = Number.parseInt(process.env.V2_OUTBOX_INTERVAL_MS ?? '2000', 10);
   if (app.locals.outbox && outboxInterval > 0) {
+    app.locals.outboxHealth.workerRunning = true;
+    app.locals.outboxHealth.intervalMs = outboxInterval;
     let draining = false;
     outboxTimer = setInterval(async () => {
       if (draining) return;
       draining = true;
-      try { while (await app.locals.outbox.processBatch() > 0); } catch (error) {
+      app.locals.outboxHealth.lastRunAt = new Date().toISOString();
+      try {
+        while (await app.locals.outbox.processBatch() > 0);
+        app.locals.outboxHealth.lastSuccessAt = new Date().toISOString();
+        app.locals.outboxHealth.lastErrorCode = null;
+      } catch (error) {
+        app.locals.outboxHealth.lastErrorCode = error.code ?? error.name;
         console.error('Outbox drain failed', { name: error.name, code: error.code });
       } finally { draining = false; }
     }, outboxInterval);
@@ -75,6 +83,7 @@ start().catch((error) => {
 async function shutdown() {
   clearInterval(reconcileTimer);
   clearInterval(outboxTimer);
+  if (app.locals.outboxHealth) app.locals.outboxHealth.workerRunning = false;
   if (!server) {
     if (pool) await pool.end();
     process.exit(0);

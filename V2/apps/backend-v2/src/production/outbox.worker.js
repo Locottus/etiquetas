@@ -91,8 +91,16 @@ function createOutboxWorker({
   }
 
   async function stats() {
-    const result = await database.query('SELECT status, COUNT(*)::int AS count FROM esl_outbox GROUP BY status');
-    return Object.fromEntries(result.rows.map((row) => [row.status, row.count]));
+    const result = await database.query(`
+      SELECT COUNT(*) FILTER (WHERE status = 'queued')::int AS queued,
+             COUNT(*) FILTER (WHERE status = 'leased')::int AS leased,
+             COUNT(*) FILTER (WHERE status = 'dead')::int AS dead,
+             COUNT(*) FILTER (WHERE status = 'done')::int AS done,
+             COUNT(*) FILTER (WHERE status = 'queued' AND attempts > 0)::int AS retrying,
+             COUNT(*) FILTER (WHERE status = 'queued' AND next_attempt_at > NOW())::int AS scheduled
+      FROM esl_outbox
+    `);
+    return result.rows[0];
   }
 
   return Object.freeze({ processBatch, stats });

@@ -6,6 +6,7 @@ import { DemoAdminService } from '../core/demo-admin.service';
 import { ProviderResourcesService } from '../core/provider-resources.service';
 import { ProviderConnectionsService } from '../core/provider-connections.service';
 import { V2AuthService } from '../auth/v2-auth.service';
+import { OperationsService } from '../core/operations.service';
 
 describe('AppShellComponent', () => {
   beforeEach(async () => {
@@ -14,6 +15,13 @@ describe('AppShellComponent', () => {
       providers: [
         { provide: ProviderResourcesService, useValue: {} },
         { provide: ProviderConnectionsService, useValue: { companies: vi.fn().mockResolvedValue({ companies: [] }) } },
+        { provide: OperationsService, useValue: {
+          recent: vi.fn().mockResolvedValue({ operations: [], total: 0, limit: 50, offset: 0, sort: 'startedAt', direction: 'desc' }),
+          filters: vi.fn().mockResolvedValue({ companies: [], providers: [] }),
+          queueHealth: vi.fn().mockResolvedValue({ enabled: false, reconciliationEnabled: false, counts: {}, checkedAt: '2026-10-22T12:00:00Z' }),
+          detail: vi.fn(),
+          reconcile: vi.fn()
+        } },
         {
           provide: BackendStatusService,
           useValue: {
@@ -82,6 +90,20 @@ describe('AppShellComponent', () => {
     window.history.replaceState(null, '', window.location.pathname);
     fixture.componentInstance.onRouteChange();
     expect(fixture.componentInstance.activeView()).toBe('overview');
+  });
+
+  it('opens the operations history from its direct hash route', async () => {
+    window.history.replaceState(null, '', '#/admin/operations');
+    const fixture = TestBed.createComponent(AppShellComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(fixture.componentInstance.activeView()).toBe('operations');
+    expect(element.querySelector('main app-operations')).not.toBeNull();
+    expect(element.textContent).toContain('Operation history');
+    expect(element.textContent).toContain('Return to overview');
+    fixture.componentInstance.setView('overview');
+    expect(window.location.hash).toBe('');
   });
 
   it('shows the platform overview and live service state', () => {

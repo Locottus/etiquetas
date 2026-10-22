@@ -1,0 +1,166 @@
+<section class="page-content operations-page">
+  <div class="page-title-row">
+    <div>
+      <p class="eyebrow">{{ locale.t('workspace') }} / {{ locale.t('operations') }}</p>
+      <h1>{{ locale.t('operationHistory') }}</h1>
+      <p class="intro">{{ locale.t('operationsHelp') }}</p>
+    </div>
+    <div class="operation-header-actions">
+      <button class="refresh-button" type="button" [disabled]="loading()" (click)="refresh()">{{ locale.t('refresh') }}</button>
+      <button class="refresh-button" type="button" [disabled]="queueError()" (click)="refreshQueue()">{{ locale.t('queueRefresh') }}</button>
+    </div>
+  </div>
+
+  @if (queueError()) {
+    <div class="workspace-feedback error-feedback" role="alert"><span>{{ locale.t('queueLoadFailed') }}</span><button class="secondary-action" type="button" (click)="refreshQueue()">{{ locale.t('retry') }}</button></div>
+  } @else if (queue(); as health) {
+    <section class="queue-health" [attr.aria-label]="locale.t('queueHealth')">
+      <div><strong>{{ locale.t('queueHealth') }}</strong><span class="queue-state" [class.queue-state-off]="!health.workerRunning">{{ locale.t(!health.enabled ? 'queueDisabled' : health.workerRunning ? 'queueEnabled' : 'queueStopped') }}</span></div>
+      @if (health.enabled) {
+        <span>{{ locale.t('queueQueued') }} <b>{{ health.counts['queued'] ?? 0 }}</b></span>
+        <span>{{ locale.t('queueLeased') }} <b>{{ health.counts['leased'] ?? 0 }}</b></span>
+        <span>{{ locale.t('queueDead') }} <b>{{ health.counts['dead'] ?? 0 }}</b></span>
+        <span>{{ locale.t('queueDone') }} <b>{{ health.counts['done'] ?? 0 }}</b></span>
+        <span>{{ locale.t('queueRetrying') }} <b>{{ health.counts['retrying'] ?? 0 }}</b></span>
+        <span>{{ locale.t('queueScheduled') }} <b>{{ health.counts['scheduled'] ?? 0 }}</b></span>
+      } @else {
+        <span>{{ locale.t('queueDisabledHelp') }}</span>
+      }
+      @if (health.intervalMs) { <small>{{ locale.t('queueInterval') }} {{ health.intervalMs }} ms</small> }
+      @if (health.lastRunAt) { <small>{{ locale.t('queueLastRun') }} {{ formatDate(health.lastRunAt) }}</small> }
+      @if (health.lastSuccessAt) { <small>{{ locale.t('queueLastSuccess') }} {{ formatDate(health.lastSuccessAt) }}</small> }
+      @if (health.lastErrorCode) { <small class="queue-error" role="alert">{{ locale.t('queueLastError') }} {{ health.lastErrorCode }}</small> }
+      <small>{{ locale.t('queueCheckedAt') }} {{ formatDate(health.checkedAt) }}</small>
+    </section>
+  }
+
+  <section class="operation-toolbar" [attr.aria-label]="locale.t('operationFilters')">
+    <label>
+      {{ locale.t('search') }}
+      <input type="search" [value]="search()" [placeholder]="locale.t('operationSearchHint')" [disabled]="loading()" (change)="search.set($any($event.target).value); applyFilters()">
+    </label>
+    <label>
+      {{ locale.t('operationStatus') }}
+      <select [value]="statusFilter()" [disabled]="loading()" (change)="statusFilter.set($any($event.target).value); applyFilters()">
+        <option value="">{{ locale.t('operationStatusAll') }}</option>
+        <option value="pending">{{ locale.t('operationStatus_pending') }}</option>
+        <option value="succeeded">{{ locale.t('operationStatus_succeeded') }}</option>
+        <option value="failed">{{ locale.t('operationStatus_failed') }}</option>
+      </select>
+    </label>
+    <label>
+      {{ locale.t('operationCompany') }}
+      <select [value]="companyFilter()" [disabled]="loading()" (change)="companyFilter.set($any($event.target).value); applyFilters()">
+        <option value="">{{ locale.t('operationAllCompanies') }}</option>
+        @for (company of companies(); track company.id) { <option [value]="company.id">{{ company.name }}</option> }
+      </select>
+    </label>
+    <label>
+      {{ locale.t('operationProvider') }}
+      <select [value]="providerFilter()" [disabled]="loading()" (change)="providerFilter.set($any($event.target).value); applyFilters()">
+        <option value="">{{ locale.t('allProviders') }}</option>
+        @for (provider of providers(); track provider.code) { <option [value]="provider.code">{{ provider.displayName }}</option> }
+      </select>
+    </label>
+    <label>{{ locale.t('operationFrom') }}<input type="date" [value]="fromDate()" [disabled]="loading()" (change)="fromDate.set($any($event.target).value); applyFilters()"></label>
+    <label>{{ locale.t('operationTo') }}<input type="date" [value]="toDate()" [disabled]="loading()" (change)="toDate.set($any($event.target).value); applyFilters()"></label>
+    <button class="secondary-action" type="button" [disabled]="loading()" (click)="statusFilter.set(''); companyFilter.set(''); providerFilter.set(''); fromDate.set(''); toDate.set(''); search.set(''); applyFilters()">{{ locale.t('clearFilters') }}</button>
+    <span class="list-summary" role="status">{{ firstResult() }}–{{ lastResult() }} {{ locale.t('operationOf') }} {{ total() }}</span>
+  </section>
+
+  @if (filtersError()) {
+    <div class="workspace-feedback error-feedback" role="alert"><span>{{ locale.t('operationFiltersLoadFailed') }}</span><button class="secondary-action" type="button" (click)="loadFilters()">{{ locale.t('retry') }}</button></div>
+  }
+  @if (error()) {
+    <div class="workspace-feedback error-feedback" role="alert">
+      <span>{{ locale.t(dateRangeInvalid() ? 'operationDateRangeInvalid' : 'operationLoadFailed') }}</span>
+      <button class="secondary-action" type="button" [disabled]="loading()" (click)="refresh()">{{ locale.t('retry') }}</button>
+    </div>
+  } @else if (loading() && operations().length === 0) {
+    <p class="workspace-feedback" role="status">{{ locale.t('loading') }}</p>
+  } @else if (!loading() && operations().length === 0 && !hasFilters()) {
+    <article class="empty-state"><h2>{{ locale.t('noOperationRecords') }}</h2><p>{{ locale.t('noOperationRecordsHelp') }}</p></article>
+  } @else if (!loading() && operations().length === 0) {
+    <article class="empty-state"><h2>{{ locale.t('noMatches') }}</h2></article>
+  } @else {
+    @if (loading()) { <p class="workspace-feedback" role="status">{{ locale.t('operationRefreshing') }}</p> }
+    <div class="operation-table-wrap">
+      <table class="operation-table" [attr.aria-busy]="loading()">
+        <thead>
+          <tr>
+            <th [attr.aria-sort]="sortDirection('startedAt')"><button type="button" [disabled]="loading()" (click)="changeSort('startedAt')">{{ locale.t('operationWhen') }} ↕</button></th>
+            <th [attr.aria-sort]="sortDirection('company')"><button type="button" [disabled]="loading()" (click)="changeSort('company')">{{ locale.t('operationCompany') }} ↕</button></th>
+            <th [attr.aria-sort]="sortDirection('provider')"><button type="button" [disabled]="loading()" (click)="changeSort('provider')">{{ locale.t('operationProvider') }} ↕</button></th>
+            <th [attr.aria-sort]="sortDirection('operation')"><button type="button" [disabled]="loading()" (click)="changeSort('operation')">{{ locale.t('operationAction') }} ↕</button></th>
+            <th [attr.aria-sort]="sortDirection('status')"><button type="button" [disabled]="loading()" (click)="changeSort('status')">{{ locale.t('operationStatus') }} ↕</button></th>
+            <th>{{ locale.t('operationCode') }}</th>
+            <th>{{ locale.t('operationTrace') }}</th>
+            <th>{{ locale.t('operationDetails') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (operation of operations(); track operation.id) {
+            <tr>
+              <td>{{ formatDate(operation.startedAt) }}</td>
+              <td><strong>{{ operation.companyName }}</strong><small>{{ operation.connectionName }}</small></td>
+              <td>{{ operation.providerName }}</td>
+              <td><strong>{{ operation.operationType }}</strong><small>{{ operation.resourceType }} · #{{ operation.attempt }}</small></td>
+              <td><span class="operation-status" [class]="statusClass(operation.status)">{{ statusLabel(operation.status) }}</span></td>
+              <td>{{ operation.normalizedCode ?? operation.providerCode ?? '—' }}</td>
+              <td><code>{{ operation.correlationId }}</code><button class="copy-action" type="button" [disabled]="loading()" [attr.aria-label]="locale.t('operationCopyTrace')" (click)="copyCorrelationId(operation)">{{ locale.t('operationCopy') }}</button></td>
+              <td><button class="secondary-action" type="button" [disabled]="loading()" (click)="openDetails(operation)">{{ locale.t('operationDetails') }}</button></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <nav class="operation-pagination" [attr.aria-label]="locale.t('operationPagination')">
+      <button class="secondary-action" type="button" [disabled]="offset() === 0 || loading()" (click)="changePage(offset() - limit())">{{ locale.t('previousPage') }}</button>
+      <span>{{ locale.t('operationPage') }} {{ page() }} {{ locale.t('operationOf') }} {{ pageCount() }} · {{ firstResult() }}–{{ lastResult() }} / {{ total() }}</span>
+      <button class="secondary-action" type="button" [disabled]="offset() + limit() >= total() || loading()" (click)="changePage(offset() + limit())">{{ locale.t('nextPage') }}</button>
+    </nav>
+  }
+
+  @if (copyMessage(); as message) { <p class="operation-copy-message" role="status">{{ message }}</p> }
+
+  @if (selectedOperation(); as operation) {
+    <section class="operation-details" aria-live="polite" [attr.aria-label]="locale.t('operationDetails')">
+      <div class="operation-details-head"><h2>{{ locale.t('operationDetails') }}</h2><button class="secondary-action" type="button" (click)="closeDetails()">{{ locale.t('close') }}</button></div>
+      @if (detailLoading()) { <p role="status">{{ locale.t('loading') }}</p> }
+      @if (detailError()) { <p class="detail-error" role="alert">{{ locale.t('operationDetailFailed') }} <button class="secondary-action" type="button" (click)="openDetails(operation)">{{ locale.t('retry') }}</button></p> }
+      @if (!detailLoading() && !detailError()) {
+        <dl class="operation-detail-grid">
+          <div><dt>{{ locale.t('operationCompany') }}</dt><dd>{{ operation.companyName }} · {{ operation.connectionName }}</dd></div>
+          <div><dt>{{ locale.t('operationProvider') }}</dt><dd>{{ operation.providerName }}</dd></div>
+          <div><dt>{{ locale.t('operationAction') }}</dt><dd>{{ operation.operationType }} / {{ operation.resourceType }}</dd></div>
+          <div><dt>{{ locale.t('operationStatus') }}</dt><dd><span class="operation-status" [class]="statusClass(operation.status)">{{ statusLabel(operation.status) }}</span></dd></div>
+          <div><dt>{{ locale.t('operationAttempts') }}</dt><dd>{{ operation.attempt }}</dd></div>
+          <div><dt>{{ locale.t('operationDuration') }}</dt><dd>{{ operation.durationMs === null ? '—' : operation.durationMs + ' ms' }}</dd></div>
+          <div><dt>{{ locale.t('operationStarted') }}</dt><dd>{{ formatDate(operation.startedAt) }}</dd></div>
+          <div><dt>{{ locale.t('operationCompleted') }}</dt><dd>{{ formatDate(operation.completedAt) }}</dd></div>
+          <div><dt>{{ locale.t('operationNextRetry') }}</dt><dd>{{ formatDate(operation.nextRetryAt) }}</dd></div>
+          <div><dt>{{ locale.t('operationCode') }}</dt><dd>{{ operation.normalizedCode ?? operation.providerCode ?? '—' }}</dd></div>
+          <div><dt>{{ locale.t('operationTrace') }}</dt><dd><code>{{ operation.correlationId }}</code></dd></div>
+        </dl>
+        @if (reconcileMessage(); as message) { <p class="reconcile-result" role="status">{{ message }}</p> }
+        @if (reconcileError()) { <p class="detail-error" role="alert">{{ locale.t('operationReconcileFailed') }} @if (reconcileErrorCode(); as code) { <code>{{ code }}</code> }</p> }
+        @if (canReconcile()) {
+          @if (reconcilePrompt()) {
+            <div class="reconcile-confirm" role="group" [attr.aria-label]="locale.t('operationReconcileConfirm')">
+              <p>{{ locale.t('operationReconcileHelp') }}</p>
+              <button class="secondary-action" type="button" [disabled]="reconcileBusy()" (click)="reconcileSelected()">{{ locale.t(reconcileBusy() ? 'saving' : 'operationReconcileConfirm') }}</button>
+              <button class="secondary-action" type="button" [disabled]="reconcileBusy()" (click)="reconcilePrompt.set(false)">{{ locale.t('cancel') }}</button>
+            </div>
+          } @else {
+            <button class="secondary-action" type="button" (click)="reconcilePrompt.set(true)">{{ locale.t('operationReconcile') }}</button>
+          }
+        }
+      }
+    </section>
+  }
+
+  <div class="operation-actions">
+    <button class="text-action" type="button" (click)="providerConnections.emit()">{{ locale.t('providerConnections') }} <span aria-hidden="true">↗</span></button>
+    <button class="text-action" type="button" (click)="returnOverview.emit()">{{ locale.t('returnOverview') }} <span aria-hidden="true">↗</span></button>
+  </div>
+</section>

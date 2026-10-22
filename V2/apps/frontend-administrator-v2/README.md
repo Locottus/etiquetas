@@ -106,6 +106,7 @@ ZKONG is preloaded in the provider catalog with `adapterKey: zkong`, EU base URL
 - Standalone Angular 21 application with responsive administrator navigation.
 - Login is restricted to the V2 `platform_admin` role; the signed JWT stays in tab-scoped `sessionStorage` and is cleared on 401 or sign-out.
 - Overview checks the live V2 API and PostgreSQL readiness endpoints.
-- Company, provider, connection, and operations views show explicit empty states until their authorized APIs are implemented.
+- Operations (`/#/admin/operations`) provides platform admins a paginated history with server-side search, status/company/provider/date filters and sorting, plus safe operation details and copyable correlation IDs. Pending ambiguous bind/unbind operations can be reconciled against provider state after explicit confirmation; the provider operation is never replayed. When the durable outbox is configured, the screen shows queue status, retries, worker schedule/heartbeat and the last worker error code. The endpoints are under `/api/v2/admin/operations`; company and provider-connection management remains in **Provider connections**.
+- Company and provider views retain explicit empty states until their authorized APIs are implemented.
 - In local demo mode, the provider catalog can enable/disable the simulated adapters and label routing can move unbound labels between the company's provider connections.
 - Run `npm install`, `npm test`, and `npm run build` from this folder. Development server: `http://localhost:4202`; `/api` is proxied to the local V2 backend on port `5002`.

@@ -68,10 +68,37 @@ Port the existing Python RSA login to `src/adapters/zkong/zkong-auth.js` using b
 - Apply `infrastructure/db/migrations/004_platform_admin_customer_access_audit.sql` after `003_add_v2_authentication.sql` before enabling Admin support on an existing V2 demo database. Keep `V2_DEMO_MODE=false` outside local simulator environments.
 - The platform admin is bootstrapped idempotently from `V2_BOOTSTRAP_ADMIN_EMAIL` and `V2_BOOTSTRAP_ADMIN_PASSWORD` after database migrations; the password is stored as a bcrypt hash. Configure the password as a deployment secret and never commit it. Bootstrap does not reset an existing account's password; the migrated `app_users` row preserves the account and hash.
 - With `V2_DEMO_MODE=true`, authenticated local `/api/v2/admin/*` and `/api/v2/customer/*` routes expose the simulator catalog, demo inventory, label routing, binding, and unbinding workflows.
+- Platform admins can inspect operation history through `GET /api/v2/admin/operations` with bounded pagination, server-side status/company/provider/date/search filters and an allowlisted sort order. `GET /filters` supplies active company and provider options, `GET /:operationId` returns a redacted detail DTO, and `GET /queue-health` reports outbox state and worker heartbeat when asynchronous operations are configured. `POST /:operationId/reconcile` only reconciles eligible ambiguous bind/unbind operations against provider state; it never replays them.
 - The simulator has no production use and must remain disabled outside local development. Compose binds the service to loopback.
 - Local Admin and demo Customer credentials are configured through ignored `V2/.env` variables. V2 accounts are new; no V1 users or passwords are imported.
 
 ## User administration and passwords
+
+### Emergency administrator recovery
+
+With authorized database access, `npm run admin:reset-password -- <email>` resets
+an existing active platform administrator using the database configured in
+`V2/.env`. Supply the new password through standard input, never a command-line
+argument or a committed file. This is a local maintenance command, not an HTTP
+endpoint. It does not create accounts, enable inactive users, or promote customers.
+It uses the regular password validation and hashing, revokes previous sessions,
+and verifies the stored hash before committing the transaction.
+
+On Windows, from `V2/apps/backend-v2`, enter the password without echoing it:
+
+```powershell
+$secure = Read-Host 'New administrator password' -AsSecureString
+$credential = New-Object System.Management.Automation.PSCredential('recovery', $secure)
+try {
+  $credential.GetNetworkCredential().Password | node.exe --env-file-if-exists=..\..\.env scripts\reset-admin-password.js herlich@gmail.com
+} finally {
+  Remove-Variable secure, credential
+}
+```
+
+Confirm the target database and schema before running; for RDS retain
+`V2_DB_SSL_MODE=verify-full` and the official AWS CA configuration. No API server
+needs to be started for this command.
 
 These authenticated endpoints are available with demo mode disabled:
 

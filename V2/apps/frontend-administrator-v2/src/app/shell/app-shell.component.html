@@ -66,7 +66,7 @@
         </button>
       </div>
     </header>
-    @if (activeView() !== 'users' && activeView() !== 'providerConnections' && activeView() !== 'accessPoints' && activeView() !== 'providerTemplates' && activeView() !== 'providerMedia' && activeView() !== 'providerImport') {
+    @if (activeView() !== 'users' && activeView() !== 'providerConnections' && activeView() !== 'operations' && activeView() !== 'accessPoints' && activeView() !== 'providerTemplates' && activeView() !== 'providerMedia' && activeView() !== 'providerImport') {
       @if (demo.error()) { <div class="workspace-feedback error-feedback" role="alert"><span>{{ demo.error() }}</span><button class="secondary-action" type="button" [disabled]="demo.loading() || demo.saving()" (click)="refresh()">{{ locale.t('retry') }}</button></div> }
       <div aria-live="polite" aria-atomic="true">
         @if (demo.loading() || demo.saving()) { <p class="workspace-feedback" role="status">{{ locale.t(demo.saving() ? 'saving' : 'loading') }}</p> }
@@ -87,6 +87,8 @@
       <app-users />
     } @else if (activeView() === 'providerConnections') {
       <app-provider-connections />
+    } @else if (activeView() === 'operations') {
+      <app-operations (returnOverview)="setView('overview')" (providerConnections)="setView('providerConnections')" />
     } @else if (activeView() === 'accessPoints') {
       <app-access-points />
     } @else if (activeView() === 'providerTemplates') {
