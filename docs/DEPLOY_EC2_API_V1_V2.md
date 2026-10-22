@@ -64,7 +64,8 @@ Security Group de EC2: abrir solo 80/443. No abrir 5000 ni 5002.
 - V2 (`V2/apps/frontend-administrator-v2`, `frontend-customer-v2`): llaman a `/api/v2/...` con ruta relativa,
   asi que en produccion nginx debe servir el frontend y enrutar `/api/v2/` al backend V2 en el mismo origen
   (o ajustar el servicio HTTP si la API queda en otro dominio).
-  - Build: `npm run build` o `npm run build:ec2` (usa `--base-href /administrator/`).
+  - Administrador en servidor independiente: `npm run build` o `npm run build:ec2` publica en `/`. Sirve el contenido de `browser` en la raiz publica y configura el proxy `/api/v2/` al backend V2.
+  - Administrador en servidor compartido: `npm run build -- --base-href /administrator/`.
   - Ejemplo de ubicacion estatica: `location /administrator/ { alias /var/www/administrator-v2/; try_files $uri $uri/ /administrator/index.html; }`
 
 ## 6. Checklist de deploy

@@ -200,6 +200,21 @@ En producción (`V2_DEMO_MODE=false`, RDS) los portales trabajan con el conector
 
 ## 9. Despliegue en producción (EC2 + Nginx + RDS)
 
+### Administrador en un servidor independiente
+
+`npm run build:ec2` en `apps/frontend-administrator-v2` genera el administrador
+con `--base-href /`. Copia el contenido de
+`dist/frontend-administrator-v2/browser` a la raiz publica del nuevo servidor.
+Configura Nginx para servir el portal en `/` con `try_files $uri $uri/ /index.html;`
+y un proxy HTTPS de `/api/v2/` al backend V2, conservando esa ruta.
+El frontend sigue usando la API del mismo origen; no basta con copiar los archivos
+estaticos para que funcione el inicio de sesion.
+
+### Ambos portales en el mismo servidor
+
+El siguiente ejemplo conserva el administrador bajo `/administrator/` y requiere
+compilarlo con la ruta base indicada explicitamente.
+
 Dominios: `https://fast-price.com` (portal de clientes), `https://fast-price.com/administrator/` (portal administrador) y `https://api.fast-price.com/api/v2/` (API). La base es la RDS `fast-price` (esquema `esl_v2`). Los portales llaman a la API con la ruta relativa `/api/v2`, por eso `fast-price.com` también la publica (mismo origen, sin CORS).
 
 1. **EC2:** Linux con Docker (plugin Compose), Nginx, Node.js 20+, Git y Certbot. Lanza la instancia en la misma región/VPC que la RDS y permite el puerto `5432` del security group de la RDS **solo** desde el security group del EC2. Abre `80` y `443` al público; el puerto `5002` queda enlazado a `127.0.0.1`.
@@ -216,14 +231,14 @@ Dominios: `https://fast-price.com` (portal de clientes), `https://fast-price.com
 5. **Portales:**
 
    ```bash
-   (cd apps/frontend-administrator-v2 && npm ci && npm run build:ec2)
+   (cd apps/frontend-administrator-v2 && npm ci && npm run build -- --base-href /administrator/)
    (cd apps/frontend-customer-v2 && npm ci && npm run build)
    sudo mkdir -p /var/www/fast-price/administrator /var/www/fast-price/customer /var/www/certbot
    sudo rsync -a --delete apps/frontend-administrator-v2/dist/frontend-administrator-v2/browser/ /var/www/fast-price/administrator/
    sudo rsync -a --delete apps/frontend-customer-v2/dist/frontend-customer-v2/browser/ /var/www/fast-price/customer/
    ```
 
-   `build:ec2` compila el administrador con `--base-href /administrator/`.
+   En este despliegue compartido, el comando anterior compila el administrador con `--base-href /administrator/`.
 6. **Certificados y Nginx:** las configuraciones referencian certificados de Let's Encrypt, así que emítelos antes de instalarlas (con Nginx detenido):
 
    ```bash
