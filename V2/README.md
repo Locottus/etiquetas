@@ -34,9 +34,10 @@ This folder contains the new V2 program for a multi-provider ESL CRM platform.
 - Capability checks before provider operations.
 
 ## Local runtime
-- For an external PostgreSQL/RDS database, select `COMPOSE_FILE=docker-compose.rds.yml` in ignored `.env`, configure the separate `V2_DB_*` connection fields and verified TLS, and initialize a dedicated `esl_v2` schema before starting the API. This mode never starts local PostgreSQL and forces demo mode off; see the manual linked below.
+- For an external PostgreSQL/RDS database, configure the RDS credentials and initialize a dedicated `esl_v2` schema before starting the API. `bash start.sh` selects the RDS Compose file, verifies TLS, and never starts local PostgreSQL; see the manual linked below.
 - Copy `.env.example` to `.env` and set a strong local `V2_DB_PASSWORD`. Set `V2_DEMO_MODE=true` only for the local simulator.
 - With the default Compose file, start the isolated PostgreSQL and API stack with `docker compose up --build -d` from this folder.
+- On EC2, configure the RDS credentials and V2 application secrets in `.env`, then run `bash start.sh` from this folder. The script starts only the API against the `fast-price` RDS instance, downloads the AWS CA bundle if needed, and binds the API to `127.0.0.1:5002`.
 - API liveness: `http://localhost:5002/api/v2/health`.
 - API/database readiness: `http://localhost:5002/api/v2/ready`.
 - PostgreSQL is published on port `5433` and uses the dedicated `fast-price-v2-data` volume.

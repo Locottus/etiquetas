@@ -37,23 +37,20 @@ El archivo `.env` está excluido de Git. No compartas ni publiques sus valores. 
 
 ### 2.1. Usar AWS RDS en lugar de PostgreSQL local
 
-La configuración local actual utiliza el host `fast-price.cixokaweuiik.us-east-1.rds.amazonaws.com`, puerto `5432`, base `postgres` y esquema `esl_v2`. Las credenciales permanecen únicamente en `.env`, no en este manual.
+La configuración RDS predeterminada utiliza el host `fast-price.cixokaweuiik.us-east-1.rds.amazonaws.com`, puerto `5432`, base `postgres` y esquema `esl_v2`. Las credenciales permanecen únicamente en `.env`, no en este manual.
 
-Para configurar otra instalación, agrega o actualiza estos valores en `.env`, junto con las credenciales reales de `V2_DB_USER` y `V2_DB_PASSWORD`:
+Para configurar otra instalación, agrega o actualiza estos valores RDS en `.env`, junto con las credenciales reales de `V2_DB_USER` y `V2_DB_PASSWORD`:
 
 ```dotenv
-COMPOSE_FILE=docker-compose.rds.yml
-V2_DB_HOST=fast-price.cixokaweuiik.us-east-1.rds.amazonaws.com
-V2_DB_PORT=5432
-V2_DB_NAME=postgres
-V2_DB_SCHEMA=esl_v2
-V2_DB_SSL_MODE=verify-full
-V2_DB_SSL_CA=infrastructure/db/certs/global-bundle.pem
-V2_DEMO_MODE=false
-PORT=5002
+V2_RDS_DB_HOST=fast-price.cixokaweuiik.us-east-1.rds.amazonaws.com
+V2_RDS_DB_PORT=5432
+V2_RDS_DB_NAME=postgres
+V2_RDS_DB_SCHEMA=esl_v2
 ```
 
-Descarga el certificado oficial de AWS desde PowerShell, dentro de `V2`:
+`V2/start.sh` usa esos valores para desplegar. Para ejecutar `npm run db:check` o `npm run db:init` directamente desde el host, configura también `V2_DB_HOST`, `V2_DB_PORT`, `V2_DB_NAME`, `V2_DB_SCHEMA`, `V2_DB_SSL_MODE=verify-full` y `V2_DB_SSL_CA=infrastructure/db/certs/global-bundle.pem` con los mismos datos; esos comandos usan los nombres `V2_DB_*`.
+
+`V2/start.sh` descarga automáticamente el certificado oficial de AWS si no existe. También puedes descargarlo manualmente desde PowerShell, dentro de `V2`:
 
 ```powershell
 New-Item -ItemType Directory -Path .\infrastructure\db\certs -Force | Out-Null
@@ -89,14 +86,22 @@ Set-Location C:\angular\etiquetas\V2
 
 ## 3. Iniciar API y base de datos
 
-Desde `C:\angular\etiquetas\V2`:
+Para desarrollo local, desde `C:\angular\etiquetas\V2`:
 
 ```powershell
 docker compose up --build -d
 docker compose ps
 ```
 
-Con `COMPOSE_FILE=docker-compose.rds.yml`, estos comandos inician solamente la API contra RDS; el esquema debe estar inicializado antes. La API crea idempotentemente la cuenta administradora configurada. No se crea un cliente demo.
+Al seleccionar `docker-compose.rds.yml`, se inicia solamente la API contra RDS; el esquema debe estar inicializado antes. La API crea idempotentemente la cuenta administradora configurada. No se crea un cliente demo.
+
+En EC2, configura `.env` con las credenciales de RDS (`V2_DB_USER` y `V2_DB_PASSWORD`) y los secretos requeridos por el API. Después, desde `V2`, inicia únicamente el API contra RDS con:
+
+```bash
+bash start.sh
+```
+
+El script usa `docker-compose.rds.yml`, fuerza la recreación del contenedor y muestra su estado. El esquema `esl_v2` debe estar inicializado antes del primer arranque.
 
 Sin `COMPOSE_FILE` y sin la configuración de RDS, el Compose original crea PostgreSQL local con el esquema inicial V2 y registra el proveedor ZKONG. La API espera a que esa base de datos esté lista y crea la cuenta administradora.
 

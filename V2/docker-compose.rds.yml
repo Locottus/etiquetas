@@ -16,12 +16,12 @@ services:
       V2_BOOTSTRAP_ADMIN_EMAIL: ${V2_BOOTSTRAP_ADMIN_EMAIL:?Set V2_BOOTSTRAP_ADMIN_EMAIL in V2/.env}
       V2_BOOTSTRAP_ADMIN_PASSWORD: ${V2_BOOTSTRAP_ADMIN_PASSWORD:?Set V2_BOOTSTRAP_ADMIN_PASSWORD in V2/.env}
       PORT: 5000
-      V2_DB_HOST: ${V2_DB_HOST:?Set V2_DB_HOST in V2/.env}
-      V2_DB_PORT: ${V2_DB_PORT:-5432}
-      V2_DB_NAME: ${V2_DB_NAME:?Set V2_DB_NAME in V2/.env}
+      V2_DB_HOST: ${V2_RDS_DB_HOST:-fast-price.cixokaweuiik.us-east-1.rds.amazonaws.com}
+      V2_DB_PORT: ${V2_RDS_DB_PORT:-5432}
+      V2_DB_NAME: ${V2_RDS_DB_NAME:-postgres}
       V2_DB_USER: ${V2_DB_USER:?Set V2_DB_USER in V2/.env}
       V2_DB_PASSWORD: ${V2_DB_PASSWORD:?Set V2_DB_PASSWORD in V2/.env}
-      V2_DB_SCHEMA: ${V2_DB_SCHEMA:-esl_v2}
+      V2_DB_SCHEMA: ${V2_RDS_DB_SCHEMA:-esl_v2}
       V2_DB_SSL_MODE: verify-full
       V2_DB_SSL_CA: infrastructure/db/certs/global-bundle.pem
       V2_CORS_ORIGINS: ${V2_CORS_ORIGINS:-}
