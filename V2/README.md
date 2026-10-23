@@ -56,11 +56,14 @@ and bounded initial rendering are described in the
 
 In local simulator mode, the administrator can register a **server-installed
 simulated adapter** in the provider catalog, create multiple independent
-connections/accounts with a store mapping and enroll simulated labels. The
-provider catalog does not install executable adapters from the browser, and these
-forms do not configure real provider credentials. See the
-[provider onboarding guide](./docs/PROVIDER_ONBOARDING_TEMPLATE.md) for the
-server-side integration/certification requirements and production gaps.
+connections/accounts with a store mapping and enroll simulated labels. These
+routes do not configure real provider credentials or install executable adapters
+from the browser. Production mode has a separate backend registry and provisioning
+API; the real ZKONG adapter, encrypted credentials, inventory import, operation
+history and reconciliation are implemented. This does not mean every V1 feature
+or a second real provider is available. See the
+[provider onboarding guide](./docs/PROVIDER_ONBOARDING_TEMPLATE.md) and
+[production readiness checklist](./docs/PRODUCTION_READINESS.md).
 
 Customer binding uses an explicitly selected product and at most 20 labels. The
 persisted label still determines its destination; provider/connection filters
@@ -68,10 +71,12 @@ only narrow the inventory and never override routing. Duplicate scanned codes
 require disambiguation. Partial outcomes retain unsuccessful selections for
 review, and transport retries preserve the operation's idempotency key.
 
-All operational/onboarding routes remain simulator-only. Real provider adapters,
-connection testing/activation and reconciliation infrastructure must be completed
-before production use; the production configuration must continue to keep demo
-mode disabled.
+The simulator and production provisioning paths are separate. Keep
+`V2_DEMO_MODE=false` in production and use the production registry for real
+provider operations. The initial supported production scope is ZKONG; additional
+manufacturers require their own installed, tested and certified adapters. Complete
+the [production readiness checklist](./docs/PRODUCTION_READINESS.md) before a
+general rollout.
 
 ### Independent ZKONG2 driver
 
@@ -94,5 +99,5 @@ second real ZKONG account or a certified manufacturer's API.
 
 Provider-emulated state is process-local and disappears on restart. It is for
 isolated tests and local demo use only, not durable reconciliation or evidence of
-physical label ownership. Production workers and real adapter certification remain
-separate pending work.
+physical label ownership. This simulator is not the production ZKONG adapter and
+does not certify a second manufacturer.

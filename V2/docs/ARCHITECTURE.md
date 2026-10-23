@@ -14,14 +14,18 @@
 - Templates and styles must not be inline in the TypeScript component definition.
 - Component tests are colocated with the component and cover its relevant states and behavior.
 
-## Current executable scope: simulator only
+## Execution modes
 
 The domain routes in `backend-v2/src/demo` are mounted **only** when `V2_DEMO_MODE=true`.
-They do not implement production provider onboarding. All external-operation paths require an
-installed adapter declaring `simulated: true`; neither a catalog entry nor browser-supplied config
-can enable a physical provider. The `zkong` key currently resolves to a simulator, not the V1 client.
-`generic-simulator` is installed but not seeded in the catalog, allowing the onboarding flow to be
-exercised without registering code dynamically.
+They use installed simulated adapters; neither a catalog entry nor browser-supplied config can
+enable a physical provider. In demo mode, `zkong` resolves to a simulator. `generic-simulator` is
+installed but not seeded in the catalog, allowing simulator onboarding to be exercised safely.
+
+With `V2_DEMO_MODE=false`, the production registry is used. It contains the real ZKONG adapter and
+production provisioning routes for provider connections, encrypted credentials, discovery,
+imports, operations and reconciliation. Production `zkong` and demo `zkong` are separate registry
+entries and implementations. ZKONG is the current real-provider scope; simulated adapters do not
+certify additional manufacturers.
 
 ### Independent ZKONG2 protocol exercise
 
@@ -105,7 +109,8 @@ is denied; there is no privileged forced cleanup endpoint.
 An exception, nonconfirmed adapter outcome, crash, or local persistence failure after reservation
 leaves a pending/active reservation and pending operation rather than marking it retryable
 failed. Same-key retries return the stored result; other intents cannot take the reserved label.
-There is **no automatic reconciliation worker or administrative resolution endpoint yet**.
+The simulator has no automatic reconciliation worker; production has a separate worker and admin
+endpoint for eligible ambiguous bind/unbind operations.
 Investigate operation IDs/correlation logs and reconcile simulator state before changing a
 reservation; do not delete reservations or blindly retry against physical infrastructure.
 
@@ -159,32 +164,40 @@ The provider dispatcher is an application-layer broker, not a generic pass-throu
 - OWASP API Security Top 10 controls, especially object-level authorization for tenant and connection resources.
 - Optimistic concurrency/version fields plus idempotency keys for mutable operations.
 
-## Production target controls (not yet implemented)
-- Retry with exponential backoff only for idempotent operations.
-- Circuit breaker by company connection.
-- Strict secret redaction in logs and audit snapshots.
-- Queue-backed bulk operations with resumable workers.
+## Production resilience status
+- Bind/unbind can use the durable outbox when `V2_ASYNC_OPERATIONS=true`; it uses database leases,
+  bounded retries for pre-send HTTP 429 failures and a per-connection circuit breaker. Timeouts,
+  5xx responses and expired leases go to reconciliation as unknown outcomes, not blind replays.
+  Synchronous mode remains available and is the current default.
+- A reconciliation worker and admin endpoint handle eligible ambiguous bind/unbind outcomes.
+- Operation history, correlation IDs, queue health and a token-protected Prometheus metrics endpoint
+  are available. Deployment alert rules and on-call response still need verification.
+- The outbox covers bind/unbind, not a general resumable bulk-job framework.
 
 ## CRM scope
 - Provider lifecycle by company: create multiple connections, test, preflight, activate, rotate, deactivate.
 - Mapping lifecycle: stores and resources by connection.
 - Operational visibility: sync health, operation history, correlation IDs.
 
-## Remaining production gates
-- A separate production broker/router, installed certified real adapter packages, schema validation
-  and adapter-version compatibility checks. Do not expose the demo router in production.
-- Server-only secret manager integration/rotation, endpoint allowlists and provider-specific
-  authentication, preflight and activation; current simulator registration is not certification.
-- Verified inventory discovery/import, physical label identity/ownership proof and safe
-  reassignment/reconciliation. There is no browser workflow to manufacture target identity proof.
-- Durable outbox/queue workers, leases/timeouts, bounded retry policy, circuit breakers,
-  idempotency-key retention/uniqueness guarantees, observability and operator reconciliation.
-- Store-scoped product mapping design: current schema has one `product` mapping per connection
-  and local product, so publishing that product in another store replaces that mapping. This is
-  acceptable only for this bounded simulator; production needs store-scoped mapping/reuse rules.
-- Authorization/audit policy for production lifecycle changes, secret redaction verification,
-  provider contract/sandbox tests and real PostgreSQL integration/concurrency tests. Current
-  regressions use strict in-memory DB fakes, never a configured/live database.
+## Pre-production gates
+- Restrict production CORS to deployed portal origins and keep admin support mode disabled unless
+  its access policy, audit coverage and operator procedure have been explicitly approved.
+- Resolve the store-scoped product mapping limitation before using one product in multiple stores
+  through the same connection. Publishing to another store can replace the existing mapping.
+- Complete an end-to-end customer pilot using an active customer account and physical labels,
+  including bind, unbind, an ambiguous outcome and reconciliation. The October 22 implementation
+  log records that this customer-account flow was not yet certified.
+- Verify deployment alerting, backup restoration, secret rotation and rollback procedures. Live
+  ZKONG checks and integration tests do not replace a production recovery exercise.
+- Keep initial launch capabilities explicit: ZKONG authentication, preflight, product publication,
+  binding and unbinding. Template assignment, access-point assignment and other unported features
+  must not be represented as available.
+- Treat each additional real provider as a separate certification milestone; simulators do not
+  certify a manufacturer's API or physical hardware.
+
+The test suite includes PostgreSQL integration tests against an isolated temporary schema. The
+October 22 implementation log records 130 backend tests passing against RDS without changing the
+application schema; continue running these checks as release gates.
 
 ## ZKONG real adapter (live-validated)
 Authentication was ported from V1's Python helper to Node (`src/adapters/zkong/zkong-auth.js`):
@@ -194,7 +207,9 @@ separate from the demo registry. It declares `authentication`, `preflight`, `pro
 and `unbinding` (the seed in `infrastructure/db/seeds/001_zkong_provider.sql` must grant the same
 keys, otherwise the effective capability is denied). Read-only discovery methods `listStores`,
 `listProducts` (`erp/item/list`) and `listLabels` (`bind/findBinds`, bound tags only) feed
-onboarding; templates, access points and media stay denied until ported.
+onboarding. Additional operations have narrower support: template catalogue sync/read and read-only
+access-point discovery are implemented; template assignment and access-point assignment are not.
+Product-image upload is implemented but has not been exercised live; video/LCD media is not ported.
 Operations take `{ connection, externalStoreId, product, label, idempotencyKey }` where
 `externalStoreId` is the numeric ZKONG store id and `label.displayCode` is the price-tag code.
 `publishProduct` upserts via `batchImportItem`; `bindLabel` calls `bindItemPriceTag` then a
@@ -263,9 +278,10 @@ over a Prisma-backed secret store (`src/db/prisma.js` reuses the verified-TLS `p
   `V2_IMPORT_MAX_ROWS` (default 5000). Labels are only registered locally as `available`; they must
   already exist in the ZKONG account. Audited as `products_file_imported` / `labels_file_imported`.
   Admin UI: "Importar Excel" (`/#/admin/import`): store, type, drag-and-drop, preview, confirm.
-- Known gaps: no durable outbox/queue (calls are synchronous with reconciliation as the safety net),
-  ZKONG templates/access points/media are not ported, and V1 data is imported per store through the
-  import endpoint rather than a bulk migration script.
+- Known gaps: the outbox is opt-in and covers bind/unbind rather than general bulk jobs; ZKONG
+  template assignment and access-point assignment are not ported; media upload is implemented but
+  has not been exercised live. V1 data is imported per store through the import endpoint rather
+  than a bulk migration script.
 
 ### Bind latency: local-first reads (V1 pattern)
 Like V1, the portals read catalog, labels and bindings from the local database (RDS), never from
@@ -314,8 +330,9 @@ replayed and go to reconciliation as unknown outcomes. A per-connection circuit 
 defers rows without consuming attempts. Events feed `esl_v2_outbox_events_total`. Live-validated against ZKONG
 (20/20 e2e steps in async mode). Default remains synchronous.
 
-## ZKONG migration target (remaining)
-The remaining V1 operations are **not** connected to V2. The real adapter must
-implement the provider's supported authentication protocol and pass its sandbox/contract and
-security gates before activation. No V1 bridge, credentials or physical network calls are enabled
-by this work.
+## ZKONG capability boundary
+The real ZKONG adapter and its supported production operations are described above and have been
+exercised live. This is not full V1 feature parity: template assignment, access-point assignment
+and other unported operations remain unavailable. V2 uses its own credentials and database; it
+does not bridge V1 credentials or migrate V1 business records. Keep capabilities disabled until
+the corresponding adapter operation is implemented and tested.

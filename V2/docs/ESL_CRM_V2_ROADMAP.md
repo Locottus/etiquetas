@@ -17,15 +17,26 @@ Build a multi-tenant CRM platform where each company can operate labels from mul
 - Import client modernization (dama-productd-v2)
 - Provider onboarding factory (provider-sdk + contract tests)
 
-## Delivery order
-1. Enforce multi-connection data invariants and seed ZKONG as the first provider.
-2. Implement the adapter registry, label-based dispatcher, effective capability checks, and neutral operation contracts.
-3. Migrate ZKONG authentication from Python to Node with parity tests and a controlled fallback.
-4. Deliver Admin connection/inventory assignment workflows and Customer provider-aware label/binding views.
-5. Add queue workers, reconciliation, circuit breakers, metrics, and a second-provider fake adapter test.
-6. Onboard each real additional provider through the SDK and certification checklist.
+## Current status (2026-10-23)
+The platform core, tenant-scoped label routing, production ZKONG adapter, encrypted provider
+credentials, admin connection/inventory workflows, customer binding, operation history, optional
+durable bind/unbind outbox, and ambiguous-outcome reconciliation are implemented. The October 22
+implementation log records backend, frontend, build and isolated PostgreSQL integration checks.
 
-## Acceptance scenario
+The immediate milestone is a controlled ZKONG production pilot, not general multi-provider
+availability. See the [production readiness checklist](./PRODUCTION_READINESS.md) for the remaining
+launch gates. A second real provider, broader provider feature parity and store-scoped product
+mapping remain separate work.
+
+## Next milestones
+1. Resolve or constrain the connection-level product mapping when one product is used in multiple
+   stores on the same connection.
+2. Complete and record the customer-facing physical-label pilot, including an ambiguous outcome
+   and successful reconciliation.
+3. Verify production configuration, alerting, backup restoration, credential rotation and rollback.
+4. Certify each additional real provider independently through the provider SDK and contract tests.
+
+## Multi-provider target scenario (not a current production guarantee)
 One company has active ZKONG and Provider B connections. A ZKONG label and a Provider B label can bind to the same local product. The backend creates independent product mappings, routes each operation to the correct adapter, and prevents cross-connection binding even if a client tampers with the payload.
 
 During company creation, the administrator may configure both connections, configure only ZKONG, or defer provider setup entirely. If Provider B authentication fails, the company and successful ZKONG connection remain available while Provider B is marked `action_required` for later retry.

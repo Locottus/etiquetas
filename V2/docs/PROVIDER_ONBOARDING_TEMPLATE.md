@@ -13,9 +13,10 @@ in-memory simulators and perform no network calls.
 item/display protocol, not a renamed ZKONG implementation. It requires publication
 before binding and keeps separate product identities, bindings and idempotency
 receipts per company/account/store. Its emulator state is lost on restart.
-The backend tests cover the provider-neutral service with both drivers plus
-protocol mapping, replay and scope isolation. They do not certify a real ZKONG API,
-physical hardware or real PostgreSQL concurrency.
+The simulator tests cover the provider-neutral service with both drivers plus
+protocol mapping, replay and scope isolation. They do not certify a real manufacturer's API
+or physical hardware; PostgreSQL integration behavior is checked separately by the backend's
+isolated-schema integration tests.
 
 To exercise onboarding as an authenticated platform administrator:
 
@@ -57,11 +58,12 @@ retried. Disabled accounts/providers cannot bind **or unbind** in this simulator
 requires a verified target label resource mapping for the same local UUID and an active target
 store mapping; copying a display code does not prove physical ownership.
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for complete current contracts and production blockers.
-Before enabling any real provider, implement secret-backed config validation, preflight,
-inventory discovery, store-scoped product mappings, durable operation dispatch, reconciliation
-and operator recovery, provider-version/capability certification, and real database integration
-tests. No real provider is enabled by completing the simulator exercise.
+See [ARCHITECTURE.md](ARCHITECTURE.md) and [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md) for
+the current contracts and launch gates. V2 already has a production ZKONG adapter; this simulator
+exercise does not enable or certify it. For each **new** real provider, implement and certify
+secret-backed configuration, preflight, inventory discovery, store-scoped product mappings,
+durable operation handling, reconciliation and operator recovery, provider-version/capability
+compatibility, contract tests and database integration coverage before activation.
 
 ## 1) Provider profile
 - Provider code:
