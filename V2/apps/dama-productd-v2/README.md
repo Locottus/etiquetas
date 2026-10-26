@@ -1,15 +1,51 @@
-# dama-productd-v2
+# DamaProductD V2
 
-Neutral import client for product ingestion and provider publication.
+Windows Forms product import daemon ported from the V1 C# application. It remains a C# application and targets `net8.0-windows`.
 
-## Rules
-- Uses `publishToProvider` only.
-- Never sends provider credentials.
-- Never infers provider destination on the client side.
-- Keeps local import result separate from provider publication result.
+## What it does
 
-## Integration endpoints
-- Domain import endpoint remains neutral.
-- A local-only product import needs no connection.
-- Publication requires either an authorized explicit `connectionId` selected from backend-provided options or a target label whose persisted connection supplies the destination.
-- Publishing to several connections creates one child result per connection; partial failure does not roll back the local import.
+- Reads product rows from SQL Server or an Excel workbook.
+- Maps V1 Spanish/legacy column names to V2's provider-neutral product import fields.
+- Exports a timestamped XLSX backup before sending data.
+- Authenticates to `/api/v2/auth/login` and uploads XLSX batches to the V2 admin import endpoint.
+- Uses an explicit `companyId`, `connectionId` and `storeId`; it never chooses a provider or connection implicitly.
+- Previews every batch. `target.commit` defaults to `false`; only set it to `true` to write products and request publication through the V2 provider adapter.
+- Runs configured SQL post-sync steps only after a committed import reports no validation or provider publication errors.
+- Provides manual execution, API/source checks, file logging and an optional daily schedule in the WinForms UI.
+
+## Configure
+
+Create `appsettings.json` beside the project from `appsettings.json.example`. The example carries over the V1 SQL Server host/port/database/login, pending-change query, post-sync statement, product mappings and 22:00 daily schedule. Review these values for the V2 deployment and set the V2 company, provider connection and store UUIDs before running.
+
+Provide secrets through process environment variables, not JSON. API credentials can also be entered into the password-protected session fields in the WinForms window and are never saved:
+
+- `DAMAPRODUCTD_API_EMAIL`
+- `DAMAPRODUCTD_API_PASSWORD`
+- `DAMAPRODUCTD_SQL_PASSWORD` for a SQL Server source
+
+V2 users need the platform-admin role because product import is an admin provisioning operation. Use a V2 account and V2 provider connection; V1 accounts and provider records are not reused.
+
+The SQL Server password is intentionally read from `DAMAPRODUCTD_SQL_PASSWORD` rather than copied into JSON. V1's API email/password cannot be reused: V2 has separate users and JWT signing, so supply a V2 platform-admin account through the session fields or API environment variables. No secret values are checked into V2.
+
+The sample preserves V1's SQL Server encryption settings for compatibility with its local SQL Server. For production, enable encryption and use a trusted server certificate (`encrypt: true`, `trustServerCertificate: false`).
+
+## Run
+
+From PowerShell at the repository root:
+
+```powershell
+$env:DAMAPRODUCTD_API_EMAIL = 'admin@example.com'
+$env:DAMAPRODUCTD_API_PASSWORD = '<V2 password>'
+$env:DAMAPRODUCTD_SQL_PASSWORD = '<SQL Server password>'
+dotnet run --project .\V2\apps\dama-productd-v2\DamaProductD.V2.csproj
+```
+
+The daily timer runs only when `schedule.enabled` is `true`. The schedule time can also be changed in the application and is persisted to `appsettings.json`. A second process is rejected through a named Windows mutex.
+
+## Import behavior and limits
+
+V2's import endpoint is `POST /api/v2/admin/companies/{companyId}/connections/{connectionId}/import-file/products?storeId={storeId}&commit={true|false}&sync={true|false}`. The daemon sends raw XLSX request bodies, first with `commit=false`, then with the configured commit/sync values. Server validation, per-row errors, product persistence and provider publication remain owned by V2.
+
+The default batch size is 1000 rows, below V2's default 5000-row upload limit. SQL values are parameterized at the configuration boundary only by trusted configured queries; review SQL source and post-sync statements before enabling scheduled commits. Logs contain messages and counts, not credentials or JWTs.
+
+This port does not expose provider credentials, call provider-specific routes, migrate V1 business data, or implement V1's ZKONG-specific `syncToZkong` switch. Provider publication is controlled by V2's `sync` option and the selected connection's installed adapter/capabilities.

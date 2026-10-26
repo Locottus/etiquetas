@@ -14,7 +14,7 @@ This folder contains the new V2 program for a multi-provider ESL CRM platform.
 - `apps/backend-v2`: API, provider dispatcher, tenant routing, operations.
 - `apps/frontend-administrator-v2`: Company admin CRM for provider lifecycle.
 - `apps/frontend-customer-v2`: Customer portal with capability-driven UX.
-- `apps/dama-productd-v2`: Neutral import client for product publication.
+- `apps/dama-productd-v2`: C# WinForms product import daemon; SQL Server/Excel ingestion and explicit V2 connection-scoped import/publication.
 - `packages/shared-contracts`: Canonical DTOs, schemas, error codes.
 - `packages/provider-sdk`: Adapter interfaces and provider onboarding kit.
 - `packages/shared-ui`: Shared UI primitives and design tokens.

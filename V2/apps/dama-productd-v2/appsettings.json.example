@@ -1,0 +1,56 @@
+{
+  "api": {
+    "baseUrl": "http://localhost:5000/api/v2",
+    "emailEnvironmentVariable": "DAMAPRODUCTD_API_EMAIL",
+    "passwordEnvironmentVariable": "DAMAPRODUCTD_API_PASSWORD",
+    "timeoutMs": 300000
+  },
+  "target": {
+    "companyId": "00000000-0000-4000-8000-000000000000",
+    "connectionId": "00000000-0000-4000-8000-000000000000",
+    "storeId": "00000000-0000-4000-8000-000000000000",
+    "commit": false,
+    "sync": true,
+    "batchSize": 1000
+  },
+  "source": {
+    "type": "sqlserver",
+    "server": "localhost",
+    "port": 1433,
+    "database": "SBO_KAY_DAMAS",
+    "user": "sa",
+    "passwordEnvironmentVariable": "DAMAPRODUCTD_SQL_PASSWORD",
+    "encrypt": false,
+    "trustServerCertificate": true,
+    "query": "SELECT ItemCode AS [Código Artículo], ItemName AS [Descripción], CodeBars AS [Código de Barras], PrecioConImp AS [Precio Unitario con Imp] FROM dbo.EtiquetasCambios WHERE Enviado = 0 ORDER BY Id",
+    "file": "",
+    "timeoutSeconds": 300
+  },
+  "schedule": {
+    "enabled": true,
+    "time": "22:00"
+  },
+  "mappings": {
+    "Código Artículo": ["sku"],
+    "Descripción": ["title"],
+    "Código de Barras": ["gtin"],
+    "Precio Unitario con Imp": ["price", "custFeature3"],
+    "Promocion": ["promotionText"],
+    "Precio Unitario x3 und": ["custFeature4"],
+    "Precio Unitario x6 und": ["custFeature5"],
+    "Total x3 und": ["custFeature6"],
+    "Total x6 und": ["custFeature7"]
+  },
+  "sqlQueries": [
+    {
+      "name": "mark_sent_after_success",
+      "type": "update",
+      "database": "",
+      "runAfterSync": true,
+      "continueOnError": false,
+      "timeoutSeconds": 120,
+      "query": "UPDATE dbo.EtiquetasCambios SET Enviado = 1 WHERE Enviado = 0 AND ItemCode IN (SELECT ItemCode FROM dbo.EtiquetasSnapshot WHERE FechaActualizado >= DATEADD(MINUTE, -120, GETDATE()))"
+    }
+  ],
+  "exportDirectory": "Exportaciones"
+}
