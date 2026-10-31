@@ -72,7 +72,7 @@ public sealed class MainForm : Form
             scheduleInput.Value = DateTime.Today.Add(TimeSpan.Parse(config.Schedule.Time));
             loadingSchedule = false;
             scheduler.Start();
-            logger.Info($"DamaProductD V2 iniciado. Destino connectionId={config.Target.ConnectionId}, storeId={config.Target.StoreId}.");
+            logger.Info($"DamaProductD V2 iniciado. Empresa={config.Target.CompanyId}, sucursal={config.Target.StoreId}.");
             logger.Info($"Log: {logger.FilePath}");
         }
         catch (Exception exception)

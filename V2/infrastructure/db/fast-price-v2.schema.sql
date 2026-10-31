@@ -146,14 +146,14 @@ CREATE TABLE IF NOT EXISTS esl_resource_mappings (
   resource_type VARCHAR(40) NOT NULL,
   local_id UUID NOT NULL,
   external_id VARCHAR(180) NOT NULL,
-  external_store_id VARCHAR(180),
+  external_store_id VARCHAR(180) NOT NULL DEFAULT '',
   metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
   last_seen_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   FOREIGN KEY (connection_id, company_id)
     REFERENCES esl_connections(id, company_id),
-  UNIQUE(connection_id, resource_type, local_id),
+  UNIQUE(connection_id, resource_type, local_id, external_store_id),
   UNIQUE(connection_id, resource_type, external_id, external_store_id)
 );
 

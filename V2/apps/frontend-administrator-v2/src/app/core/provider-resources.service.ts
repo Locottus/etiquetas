@@ -26,21 +26,21 @@ export interface ImportResult {
   mode: 'preview' | 'commit'; totalRows: number; valid: number;
   created: number; updated?: number; unchanged?: number; existing?: number;
   errors: number; errorDetails: ImportRowError[]; sample: Record<string, unknown>[];
-  providerSync?: { requested: boolean; published: number; failed: number; errorCodes: string[] };
+  providerSync?: { requested: boolean; published: number; failed: number; queued?: number; errorCodes: string[] };
 }
 
 @Injectable({ providedIn: 'root' })
 export class ProviderResourcesService {
   private readonly http = inject(HttpClient);
   private companyUrl(companyId: string): string { return `/api/v2/admin/companies/${encodeURIComponent(companyId)}`; }
-  accessPoints(companyId: string, storeId: string): Promise<{ accessPoints: AccessPoint[] }> {
-    return firstValueFrom(this.http.get<{ accessPoints: AccessPoint[] }>(`${this.companyUrl(companyId)}/access-points`, { params: { storeId } }));
+  accessPoints(companyId: string, storeId: string, connectionId?: string): Promise<{ accessPoints: AccessPoint[] }> {
+    return firstValueFrom(this.http.get<{ accessPoints: AccessPoint[] }>(`${this.companyUrl(companyId)}/access-points`, { params: { storeId, ...(connectionId ? { connectionId } : {}) } }));
   }
-  templates(companyId: string, storeId: string): Promise<{ templates: ProviderTemplate[] }> {
-    return firstValueFrom(this.http.get<{ templates: ProviderTemplate[] }>(`${this.companyUrl(companyId)}/templates`, { params: { storeId } }));
+  templates(companyId: string, storeId: string, connectionId?: string): Promise<{ templates: ProviderTemplate[] }> {
+    return firstValueFrom(this.http.get<{ templates: ProviderTemplate[] }>(`${this.companyUrl(companyId)}/templates`, { params: { storeId, ...(connectionId ? { connectionId } : {}) } }));
   }
-  media(companyId: string, storeId: string): Promise<{ media: ProviderMedia[] }> {
-    return firstValueFrom(this.http.get<{ media: ProviderMedia[] }>(`${this.companyUrl(companyId)}/media`, { params: { storeId } }));
+  media(companyId: string, storeId: string, connectionId?: string): Promise<{ media: ProviderMedia[] }> {
+    return firstValueFrom(this.http.get<{ media: ProviderMedia[] }>(`${this.companyUrl(companyId)}/media`, { params: { storeId, ...(connectionId ? { connectionId } : {}) } }));
   }
   syncAccessPoints(companyId: string, connectionId: string, storeId: string): Promise<{ synced: number; markedOffline: number }> {
     return firstValueFrom(this.http.post<{ synced: number; markedOffline: number }>(`${this.companyUrl(companyId)}/connections/${encodeURIComponent(connectionId)}/access-points/sync`, { storeId }));
@@ -56,7 +56,7 @@ export class ProviderResourcesService {
     const params: Record<string, string> = { storeId: options.storeId, commit: String(options.commit) };
     if (kind === 'products') params['sync'] = String(options.sync);
     return firstValueFrom(this.http.post<ImportResult>(
-      `${this.companyUrl(companyId)}/connections/${encodeURIComponent(connectionId)}/import-file/${kind}`, file,
+      `${this.companyUrl(companyId)}${kind === 'labels' ? `/connections/${encodeURIComponent(connectionId)}` : ''}/import-file/${kind}`, file,
       { params, headers: { 'Content-Type': 'application/octet-stream' } }));
   }
   uploadImage(companyId: string, connectionId: string, body: ProductImage): Promise<Pick<ProviderMedia, 'id' | 'mediaPath' | 'contentType' | 'sizeBytes'>> {

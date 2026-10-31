@@ -26,8 +26,7 @@ substitute for the launch gates below.
   and covered by an operator procedure. Confirm the actual environment, not only Compose defaults.
 - [ ] Decide whether the launch uses synchronous bind/unbind or `V2_ASYNC_OPERATIONS=true`. If using
   the outbox, confirm worker health, queue alerts, dead-letter handling and operator reconciliation.
-- [ ] Resolve the product mapping scope before using one product in multiple stores on the same
-  provider connection. The current mapping can be replaced by a publication to another store.
+- [ ] Deploy migration 011 together with the matching backend during a maintenance window. Product mappings are now store-scoped and synchronization uses durable per-target jobs; verify shared company-store mappings and worker processing. See [multiprovider operations](./MULTIPROVIDER_OPERATIONS.md).
 - [ ] Run an end-to-end customer pilot with an active customer account and physical labels: login,
   inventory, bind, unbind, unknown provider outcome and reconciliation. Record the result and leave
   the labels in the agreed state.

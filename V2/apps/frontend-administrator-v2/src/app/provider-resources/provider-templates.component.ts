@@ -14,7 +14,7 @@ import { ProviderResourceSelectorComponent } from './provider-resource-selector.
 export class ProviderTemplatesComponent {
   readonly scope = inject(ProviderResourceScope);
   private readonly api = inject(ProviderResourcesService);
-  readonly list = new ProviderResourceList<ProviderTemplate>(async () => (await this.api.templates(this.scope.companyId(), this.scope.storeId())).templates);
+  readonly list = new ProviderResourceList<ProviderTemplate>(async () => (await this.api.templates(this.scope.companyId(), this.scope.storeId(), this.scope.connectionId())).templates);
   readonly sizeFilter = signal('');
   readonly enabledFilter = signal('');
   readonly sizes = computed(() => [...new Set(this.list.rows().map((item) => item.size).filter((size): size is string => size !== null))].sort());

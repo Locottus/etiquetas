@@ -34,6 +34,8 @@ The existing `zkong2-simulator` key now resolves to a separate driver, version
 publication/binding/unbinding into `item.upsert`, `display.attach` and `display.detach`.
 Neither this protocol nor the name represents a certified manufacturer's API.
 
+Production product synchronization and canonical shared stores are now implemented; see [multiprovider operations](./MULTIPROVIDER_OPERATIONS.md) for migration 011 and deployment requirements. These changes do not certify another physical manufacturer.
+
 The emulator scopes items, displays and receipts by company, connection and external
 store. Item IDs also include the canonical product UUID, so equal SKUs do not alias
 products. Binding requires prior publication in that scope. Replaying a command
@@ -45,7 +47,7 @@ Both ZKONG and ZKONG2 use the same neutral binding service and persisted-label
 routing; no provider-native public routes were added. Tests use the real drivers
 with a strict database fake, not a live database. Emulator state and driver mapping
 caches are process-local and disappear on restart; this does not solve durable
-reconciliation, the store-scoped database mapping limitation below, or physical
+reconciliation or physical
 label verification.
 
 Administrator onboarding is restricted to active stores of `V2-DEMO-MULTIPROVIDER`:
@@ -182,8 +184,7 @@ The provider dispatcher is an application-layer broker, not a generic pass-throu
 ## Pre-production gates
 - Restrict production CORS to deployed portal origins and keep admin support mode disabled unless
   its access policy, audit coverage and operator procedure have been explicitly approved.
-- Resolve the store-scoped product mapping limitation before using one product in multiple stores
-  through the same connection. Publishing to another store can replace the existing mapping.
+- Deploy migration 011 and the matching backend before using store-scoped product mappings and durable synchronization. Configure shared canonical stores and verify per-target worker recovery; see the multiprovider operations guide.
 - Complete an end-to-end customer pilot using an active customer account and physical labels,
   including bind, unbind, an ambiguous outcome and reconciliation. The October 22 implementation
   log records that this customer-account flow was not yet certified.

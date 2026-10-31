@@ -1,6 +1,8 @@
 'use strict';
 
 const { randomUUID, createHash } = require('node:crypto');
+const { effectiveCapabilities } = require('@esl-v2/provider-sdk');
+const Ajv = require('ajv');
 const { productFingerprint, fromRow } = require('./product-fingerprint');
 const { SpreadsheetError, parseProductRows, parseLabelRows, MAX_ERRORS_REPORTED } = require('./spreadsheet-import');
 
@@ -26,7 +28,8 @@ function detectImageType(buffer) {
 
 // Onboards real provider connections: credentials, store mapping and catalogue/label import.
 // All reads and writes are scoped by company_id; secrets never leave the secret store.
-function createProvisioningService({ prisma, secretStore, registry }) {
+function createProvisioningService({ prisma, secretStore, registry, productSync = null }) {
+  const validator = new Ajv({ strict: false });
   const adapterFor = (adapterKey) => {
     const adapter = registry.list().find((item) => item.adapterKey === adapterKey && item.simulated !== true);
     if (!adapter) throw new ProvisioningError(409, 'ADAPTER_NOT_INSTALLED', 'No real adapter is installed for this provider.');
@@ -45,6 +48,23 @@ function createProvisioningService({ prisma, secretStore, registry }) {
   const context = (connection) => ({
     id: connection.id, companyId: connection.company_id, secretVersion: connection.secret_version, config: connection.config ?? {},
   });
+
+  const validateConfiguration = (adapter, config, secret) => {
+    if (!validator.validate(adapter.configSchema ?? { type: 'object' }, config)
+      || !validator.validate(adapter.secretSchema ?? { type: 'object' }, secret)) {
+      throw new ProvisioningError(400, 'PROVIDER_CONFIG_INVALID', 'Configuration does not match the installed adapter schema.');
+    }
+    try { adapter.validateConfiguration?.(config); }
+    catch { throw new ProvisioningError(400, 'PROVIDER_CONFIG_INVALID', 'Configuration is not accepted by the installed adapter.'); }
+  };
+
+  async function validateIdentity(connection, adapter, config) {
+    const identity = adapter.connectionIdentity ?? ((value) => value);
+    if (JSON.stringify(identity(connection.config ?? {})) === JSON.stringify(identity(config))) return;
+    const occupied = await prisma.eslStoreMappings.findFirst({ where: { connection_id: connection.id, company_id: connection.company_id } });
+    const label = await prisma.labels.findFirst({ where: { connection_id: connection.id, company_id: connection.company_id } });
+    if (occupied || label) throw new ProvisioningError(409, 'CONNECTION_IDENTITY_LOCKED', 'Create a new connection to change an account that already owns inventory.');
+  }
 
   async function loadStoreTarget(companyId, connectionId, storeId) {
     const connection = await loadConnection(companyId, connectionId);
@@ -71,7 +91,7 @@ function createProvisioningService({ prisma, secretStore, registry }) {
     const metadata = { simulated: false, fingerprint: productFingerprint(product, externalStoreId) };
     try {
       await prisma.eslResourceMappings.upsert({
-        where: { connection_id_resource_type_local_id: { connection_id: connection.id, resource_type: 'product', local_id: product.id } },
+        where: { connection_id_resource_type_local_id_external_store_id: { connection_id: connection.id, resource_type: 'product', local_id: product.id, external_store_id: externalStoreId } },
         create: {
           id: randomUUID(), company_id: connection.company_id, connection_id: connection.id, resource_type: 'product',
           local_id: product.id, external_id: externalId, external_store_id: externalStoreId, metadata,
@@ -92,14 +112,14 @@ function createProvisioningService({ prisma, secretStore, registry }) {
     },
   });
 
-  async function runTest(connection) {
+  async function runTest(connection, { activate = false } = {}) {
     const adapter = adapterFor(connection.EslProviders.adapter_key);
     const result = await adapter.testConnection({ connection: context(connection) });
     const ready = result.status === 'ready';
     await prisma.eslConnections.update({
       where: { id_company_id: { id: connection.id, company_id: connection.company_id } },
       data: {
-        status: ready ? 'active' : 'action_required',
+        status: connection.status === 'disabled' && !activate ? 'disabled' : ready ? 'active' : 'action_required',
         last_test_at: new Date(), last_test_status: result.status, last_error_code: ready ? null : result.errorCode ?? 'TEST_FAILED',
       },
     });
@@ -108,9 +128,18 @@ function createProvisioningService({ prisma, secretStore, registry }) {
 
   return Object.freeze({
     listAdapters() {
-      return registry.list().filter((item) => item.simulated !== true).map(({ adapterKey, version, capabilities }) => ({
-        adapterKey, version, capabilities,
+      return registry.list().filter((item) => item.simulated !== true).map(({ adapterKey, version, capabilities, configSchema, secretSchema }) => ({
+        adapterKey, version, capabilities, configSchema, secretSchema,
       }));
+    },
+
+    async connectionProviders() {
+      const providers = await prisma.eslProviders.findMany({ where: { active: true } });
+      return providers.flatMap((provider) => {
+        const adapter = registry.list().find((entry) => entry.adapterKey === provider.adapter_key && entry.simulated !== true);
+        return adapter ? [{ code: provider.code, displayName: provider.display_name, adapterKey: adapter.adapterKey,
+          configSchema: adapter.configSchema ?? { type: 'object' }, secretSchema: adapter.secretSchema ?? { type: 'object' } }] : [];
+      });
     },
 
     // Registers a provider row for an installed real adapter; capabilities come from the adapter itself.
@@ -132,10 +161,12 @@ function createProvisioningService({ prisma, secretStore, registry }) {
         throw error;
       }
     },
-    async createConnection({ companyId, providerCode, name, config = {}, password, actor, correlationId }) {
+    async createConnection({ companyId, providerCode, name, config = {}, password, secret, actor, correlationId }) {
       const provider = await prisma.eslProviders.findUnique({ where: { code: providerCode } });
       if (!provider || !provider.active) throw new ProvisioningError(404, 'PROVIDER_NOT_FOUND', 'Provider not found or disabled.');
-      adapterFor(provider.adapter_key);
+      const adapter = adapterFor(provider.adapter_key);
+      const credentials = secret ?? { password };
+      validateConfiguration(adapter, config, credentials);
       const company = await prisma.companies.findFirst({ where: { id: companyId, status: 'active' } });
       if (!company) throw new ProvisioningError(404, 'COMPANY_NOT_FOUND', 'Company not found.');
 
@@ -148,7 +179,7 @@ function createProvisioningService({ prisma, secretStore, registry }) {
         if (error?.code === 'P2002') throw new ProvisioningError(409, 'CONNECTION_NAME_TAKEN', 'A connection with this name already exists.');
         throw error;
       }
-      await secretStore.save({ connectionId: id, companyId, secret: { password }, updatedBy: actor?.id });
+      await secretStore.save({ connectionId: id, companyId, secret: credentials, updatedBy: actor?.id });
       const connection = await loadConnection(companyId, id);
       const test = await runTest(connection);
       await audit(connection, { eventType: 'connection_created', actor, correlationId, after: { name, status: test.status } });
@@ -171,6 +202,8 @@ function createProvisioningService({ prisma, secretStore, registry }) {
       });
       return rows.map((row) => ({
         id: row.id, name: row.name, providerCode: row.EslProviders.code, status: row.status,
+        config: Object.fromEntries(Object.keys(registry.list().find((adapter) => adapter.adapterKey === row.EslProviders.adapter_key)?.configSchema?.properties ?? {})
+          .filter((key) => Object.hasOwn(row.config ?? {}, key)).map((key) => [key, row.config[key]])),
         account: row.config?.account ?? null, baseUrl: row.config?.baseUrl ?? null,
         secretVersion: row.secret_version, lastTestAt: row.last_test_at, lastTestStatus: row.last_test_status,
         lastErrorCode: row.last_error_code,
@@ -186,6 +219,9 @@ function createProvisioningService({ prisma, secretStore, registry }) {
       if (baseUrl !== undefined) { if (baseUrl) config.baseUrl = baseUrl; else delete config.baseUrl; }
       let secret = password ? { password } : await secretStore.load({ connectionId, companyId });
       if (!secret) throw new ProvisioningError(409, 'SECRET_MISSING', 'No stored password; provide one.');
+      const adapter = adapterFor(existing.EslProviders.adapter_key);
+      validateConfiguration(adapter, config, secret);
+      await validateIdentity(existing, adapter, config);
       await prisma.eslConnections.update({
         where: { id_company_id: { id: connectionId, company_id: companyId } }, data: { config, updated_at: new Date() },
       });
@@ -197,6 +233,28 @@ function createProvisioningService({ prisma, secretStore, registry }) {
         after: { account: config.account, baseUrl: config.baseUrl ?? null, passwordChanged: Boolean(password), secretVersion, status: test.status },
       });
       return { secretVersion, test };
+    },
+
+    async updateConfiguration({ companyId, connectionId, config, secret = {}, actor, correlationId }) {
+      const connection = await loadConnection(companyId, connectionId);
+      const adapter = adapterFor(connection.EslProviders.adapter_key);
+      const credentials = { ...await secretStore.load({ companyId, connectionId }), ...secret };
+      validateConfiguration(adapter, config, credentials);
+      await validateIdentity(connection, adapter, config);
+      await prisma.eslConnections.update({ where: { id_company_id: { id: connectionId, company_id: companyId } }, data: { config, updated_at: new Date() } });
+      const { secretVersion } = await secretStore.save({ connectionId, companyId, secret: credentials, updatedBy: actor?.id });
+      const test = await runTest(await loadConnection(companyId, connectionId));
+      await audit(connection, { eventType: 'configuration_updated', actor, correlationId, after: { secretVersion, status: test.status } });
+      return { secretVersion, test };
+    },
+
+    async setConnectionState({ companyId, connectionId, enabled, actor, correlationId }) {
+      const connection = await loadConnection(companyId, connectionId);
+      if (enabled && !connection.EslProviders.active) throw new ProvisioningError(409, 'PROVIDER_NOT_ENABLED', 'Provider is disabled.');
+      const test = enabled ? await runTest(connection, { activate: true }) : null;
+      if (!enabled) await prisma.eslConnections.update({ where: { id_company_id: { id: connectionId, company_id: companyId } }, data: { status: 'disabled', updated_at: new Date() } });
+      await audit(connection, { eventType: enabled ? 'connection_enabled' : 'connection_disabled', actor, correlationId, after: { enabled, status: test?.status ?? 'disabled' } });
+      return { status: test?.status ?? 'disabled' };
     },
 
     async testConnection({ companyId, connectionId }) {
@@ -211,7 +269,7 @@ function createProvisioningService({ prisma, secretStore, registry }) {
       return stores.map((store) => ({ ...store, storeId: mapped.get(store.externalId) ?? null }));
     },
 
-    async mapStore({ companyId, connectionId, externalStoreId, name, actor, correlationId }) {
+    async mapStore({ companyId, connectionId, externalStoreId, storeId, name, actor, correlationId }) {
       const connection = await loadConnection(companyId, connectionId);
       const discovered = await adapterFor(connection.EslProviders.adapter_key).listStores({ connection: context(connection) });
       const external = discovered.find((store) => store.externalId === externalStoreId);
@@ -221,15 +279,17 @@ function createProvisioningService({ prisma, secretStore, registry }) {
         where: { connection_id: connectionId, company_id: companyId, external_id: externalStoreId },
       });
       if (existing) {
+        if (storeId && existing.store_id !== storeId) throw new ProvisioningError(409, 'STORE_MAPPING_ALREADY_ASSIGNED', 'The external store is already assigned; inventory must be migrated explicitly.');
         await prisma.eslStoreMappings.update({ where: { id: existing.id }, data: { status: 'active', updated_at: new Date() } });
         return { storeId: existing.store_id, externalStoreId };
       }
       const code = `${connection.EslProviders.code}-${externalStoreId}`.slice(0, 80);
-      const store = await prisma.stores.upsert({
+      const store = storeId ? await prisma.stores.findFirst({ where: { id: storeId, company_id: companyId, status: 'active' } }) : await prisma.stores.upsert({
         where: { company_id_code: { company_id: companyId, code } },
         update: {},
         create: { id: randomUUID(), company_id: companyId, code, name: name || external.name },
       });
+      if (!store) throw new ProvisioningError(404, 'STORE_NOT_FOUND', 'Active company store not found.');
       await prisma.eslStoreMappings.create({
         data: { id: randomUUID(), company_id: companyId, connection_id: connectionId, store_id: store.id, external_id: externalStoreId },
       });
@@ -272,9 +332,9 @@ function createProvisioningService({ prisma, secretStore, registry }) {
       return { synced: remote.length, markedOffline: stale.count };
     },
 
-    async listAccessPoints({ companyId, storeId }) {
+    async listAccessPoints({ companyId, storeId, connectionId }) {
       const rows = await prisma.eslAccessPoints.findMany({
-        where: { company_id: companyId, ...(storeId ? { store_id: storeId } : {}) },
+        where: { company_id: companyId, ...(storeId ? { store_id: storeId } : {}), ...(connectionId ? { connection_id: connectionId } : {}) },
         orderBy: [{ name: 'asc' }, { mac: 'asc' }],
       });
       return rows.map((row) => ({
@@ -318,9 +378,9 @@ function createProvisioningService({ prisma, secretStore, registry }) {
       return { synced: remote.length, disabled: stale.count };
     },
 
-    async listTemplates({ companyId, storeId }) {
+    async listTemplates({ companyId, storeId, connectionId }) {
       const rows = await prisma.eslTemplates.findMany({
-        where: { company_id: companyId, ...(storeId ? { store_id: storeId } : {}) },
+        where: { company_id: companyId, ...(storeId ? { store_id: storeId } : {}), ...(connectionId ? { connection_id: connectionId } : {}) },
         orderBy: [{ name: 'asc' }, { external_id: 'asc' }],
       });
       return rows.map((row) => ({
@@ -369,9 +429,9 @@ function createProvisioningService({ prisma, secretStore, registry }) {
       return { id: media.id, mediaPath: result.mediaPath, contentType: detected, sizeBytes: buffer.length };
     },
 
-    async listMedia({ companyId, storeId }) {
+    async listMedia({ companyId, storeId, connectionId }) {
       const rows = await prisma.eslMedia.findMany({
-        where: { company_id: companyId, ...(storeId ? { store_id: storeId } : {}) }, orderBy: { created_at: 'desc' }, take: 200,
+        where: { company_id: companyId, ...(storeId ? { store_id: storeId } : {}), ...(connectionId ? { connection_id: connectionId } : {}) }, orderBy: { created_at: 'desc' }, take: 200,
       });
       return rows.map((row) => ({
         id: row.id, connectionId: row.connection_id, storeId: row.store_id, kind: row.kind, productCode: row.product_code,
@@ -382,47 +442,60 @@ function createProvisioningService({ prisma, secretStore, registry }) {
     // The price is saved first; republishing (upsert) and refreshing the labels is idempotent, so a failed
     // provider sync is reported and the same call can simply be repeated.
     async updateProductPrice({ companyId, productId, price, actor, correlationId }) {
+      if (productSync) return productSync.updatePrice({ companyId, productId, price, actor, correlationId });
       if (typeof price !== 'number' || !Number.isFinite(price) || price < 0 || price > 9999999) {
         throw new ProvisioningError(400, 'INVALID_PRICE', 'Price must be a number between 0 and 9,999,999.');
       }
       const product = await prisma.products.findFirst({ where: { id: productId, company_id: companyId } });
       if (!product) throw new ProvisioningError(404, 'PRODUCT_NOT_FOUND', 'Product not found.');
-      if (!product.store_id) throw new ProvisioningError(409, 'STORE_MAPPING_MISSING', 'The product has no store.');
-      const mapping = await prisma.eslStoreMappings.findFirst({
-        where: { company_id: companyId, store_id: product.store_id, status: 'active' },
+      const mappings = await prisma.eslStoreMappings.findMany({
+        where: { company_id: companyId, ...(product.store_id ? { store_id: product.store_id } : {}), status: 'active' },
       });
-      if (!mapping) throw new ProvisioningError(409, 'STORE_MAPPING_MISSING', 'The product store is not mapped to a provider connection.');
-
-      const connection = await loadConnection(companyId, mapping.connection_id);
-      const adapter = adapterFor(connection.EslProviders.adapter_key);
       const previous = product.price === null ? null : Number(product.price);
       await prisma.products.update({ where: { id: product.id }, data: { price, updated_at: new Date() } });
-
-      const result = { productId: product.id, previousPrice: previous, price, providerSync: 'synced', refreshedLabels: 0, errorCode: null };
-      try {
+      const result = { productId: product.id, previousPrice: previous, price, providerSync: 'synced', refreshedLabels: 0, errorCode: null, targets: [] };
+      for (const mapping of mappings) {
+        const target = { connectionId: mapping.connection_id, storeId: mapping.store_id, externalStoreId: mapping.external_id, status: 'synced', refreshedLabels: 0, errorCode: null };
+        let connection;
+        try {
+        connection = await loadConnection(companyId, mapping.connection_id);
+        const adapter = adapterFor(connection.EslProviders.adapter_key);
+        if (connection.status !== 'active' || !connection.EslProviders.active) {
+          throw new ProvisioningError(409, 'PROVIDER_CONNECTION_INACTIVE', 'Connection is not active.');
+        }
+        if (!effectiveCapabilities(adapter, connection.EslProviders.capabilities, connection.capability_overrides).products) {
+          throw new ProvisioningError(409, 'CAPABILITY_NOT_SUPPORTED', 'Product publication is not enabled.');
+        }
         const published = { ...fromRow(product), price };
         await adapter.publishProduct({ connection: context(connection), externalStoreId: mapping.external_id, product: published });
         await rememberPublished(connection, adapter, published, mapping.external_id);
-        const bindings = await prisma.productLabelBindings.findMany({ where: { product_id: product.id, company_id: companyId, status: 'active' } });
+        const bindings = (await prisma.productLabelBindings.findMany({ where: { product_id: product.id, company_id: companyId, connection_id: mapping.connection_id, status: 'active' } }))
+          .filter((binding) => !binding.metadata?.externalStoreId || binding.metadata.externalStoreId === mapping.external_id);
         const labels = bindings.length
-          ? await prisma.labels.findMany({ where: { company_id: companyId, id: { in: bindings.map((binding) => binding.label_id) } } })
+          ? await prisma.labels.findMany({ where: { company_id: companyId, connection_id: mapping.connection_id, store_id: mapping.store_id, id: { in: bindings.map((binding) => binding.label_id) } } })
           : [];
         if (labels.length && typeof adapter.refreshLabels === 'function') {
           try {
-            result.refreshedLabels = (await adapter.refreshLabels({
+            target.refreshedLabels = (await adapter.refreshLabels({
               connection: context(connection), externalStoreId: mapping.external_id,
-              labels: labels.map((label) => ({ displayCode: label.display_code })),
+              labels: labels.map((label) => ({ displayCode: bindings.find((binding) => binding.label_id === label.id)?.metadata?.externalLabelId ?? label.display_code })),
             })).refreshed;
           } catch (error) {
-            result.providerSync = 'refresh_failed';
-            result.errorCode = error.code ?? 'REFRESH_FAILED';
+            target.status = 'refresh_failed';
+            target.errorCode = error.code ?? 'REFRESH_FAILED';
           }
         }
-      } catch (error) {
-        result.providerSync = 'failed';
-        result.errorCode = error.code ?? 'PROVIDER_SYNC_FAILED';
+        } catch (error) {
+          target.status = 'failed';
+          target.errorCode = error.code ?? 'PROVIDER_SYNC_FAILED';
+        }
+        result.targets.push(target);
+        result.refreshedLabels += target.refreshedLabels;
+        if (connection) await audit(connection, { eventType: 'product_price_updated', actor, correlationId, after: { productId: product.id, previous, price, ...target } });
       }
-      await audit(connection, { eventType: 'product_price_updated', actor, correlationId, after: { productId: product.id, previous, price, providerSync: result.providerSync } });
+      const failures = result.targets.filter((target) => target.status !== 'synced');
+      result.providerSync = !mappings.length ? 'not_configured' : failures.length === mappings.length ? failures[0].status : failures.length ? 'partial' : 'synced';
+      result.errorCode = failures[0]?.errorCode ?? null;
       return result;
     },
 
@@ -454,6 +527,11 @@ function createProvisioningService({ prisma, secretStore, registry }) {
           attr_category: item.attrCategory ?? null, attr_name: item.attrName ?? null, cust_features: item.custFeatures ?? {},
         };
         if (found) {
+          if (productSync) {
+            productIdByExternal.set(item.externalId, found.id);
+            stats.products.skipped += 1;
+            continue;
+          }
           const data = { title: item.title, price: item.price, ...extended, updated_at: new Date() };
           await prisma.products.update({ where: { id: found.id }, data });
           productIdByExternal.set(item.externalId, found.id);
@@ -498,6 +576,7 @@ function createProvisioningService({ prisma, secretStore, registry }) {
         where: { id_company_id: { id: connectionId, company_id: companyId } }, data: { last_sync_at: new Date() },
       });
       await audit(connection, { eventType: 'store_imported', actor, correlationId, after: stats });
+      if (productSync && productIdByExternal.size) await productSync.enqueue({ companyId, productIds: [...productIdByExternal.values()], storeId, correlationId });
       return stats;
     },
 
@@ -506,6 +585,7 @@ function createProvisioningService({ prisma, secretStore, registry }) {
     // are also published to the provider in batches and their fingerprints recorded for fast binds.
     async importProductsFile({ companyId, connectionId, storeId, buffer, commit, sync, actor, correlationId }) {
       const { connection, mapping } = await loadStoreTarget(companyId, connectionId, storeId);
+      if (productSync) return productSync.importProductsFile({ companyId, storeId, buffer, commit, sync, actor, correlationId });
       const parsed = fileGuard(() => parseProductRows(buffer, { maxRows: FILE_IMPORT_MAX_ROWS }));
       const codes = parsed.products.map((item) => item.code);
       const existing = [];

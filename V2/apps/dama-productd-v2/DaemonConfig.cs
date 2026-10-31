@@ -48,8 +48,8 @@ public sealed class DaemonConfig
     {
         if (!Uri.TryCreate(Api.BaseUrl, UriKind.Absolute, out var apiUri) || apiUri.Scheme is not ("http" or "https"))
             throw new InvalidOperationException("api.baseUrl must be an HTTP(S) URL.");
-        if (!Guid.TryParse(Target.CompanyId, out _) || !Guid.TryParse(Target.ConnectionId, out _) || !Guid.TryParse(Target.StoreId, out _))
-            throw new InvalidOperationException("target.companyId, connectionId and storeId must be explicit UUIDs.");
+        if (!Guid.TryParse(Target.CompanyId, out _) || !Guid.TryParse(Target.StoreId, out _))
+            throw new InvalidOperationException("target.companyId and storeId must be explicit UUIDs.");
         if (Target.BatchSize is < 1 or > 5000) throw new InvalidOperationException("target.batchSize must be between 1 and 5000.");
         if (Target.Commit && Source.Type.Equals("excel", StringComparison.OrdinalIgnoreCase) && SqlQueries.Any(query => query.RunAfterSync))
             throw new InvalidOperationException("SQL post-sync steps require a SQL Server source.");

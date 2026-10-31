@@ -163,6 +163,7 @@ function createMemoryPrisma() {
       },
     },
     stores: {
+      ...model('stores'),
       async upsert({ where: { company_id_code: key }, create }) {
         let row = tables.stores.find((s) => s.company_id === key.company_id && s.code === key.code);
         if (!row) { row = create; row.code = key.code; tables.stores.push(row); }
@@ -175,7 +176,7 @@ function createMemoryPrisma() {
     productLabelBindings: model('productLabelBindings'),
     eslConnectionAuditLogs: model('eslConnectionAuditLogs'),
     eslResourceMappings: {
-      async upsert({ where: { connection_id_resource_type_local_id: key }, create, update }) {
+      async upsert({ where: { connection_id_resource_type_local_id_external_store_id: key }, create, update }) {
         const row = tables.eslResourceMappings.find((m) => m.connection_id === key.connection_id && m.resource_type === key.resource_type && m.local_id === key.local_id);
         if (row) return Object.assign(row, update);
         tables.eslResourceMappings.push(create);
@@ -209,6 +210,15 @@ function createService() {
   const registry = { list: () => [fake] };
   return { prisma, secrets, service: createProvisioningService({ prisma, secretStore, registry }) };
 }
+
+test('label inventory refuses incomplete paging instead of claiming absence', async () => {
+  const { createZkongAdapter } = require('../src/adapters/zkong/zkong-adapter');
+  const adapter = createZkongAdapter({ loadCredentials: async () => ({}),
+    cache: { get: async () => ({ baseUrl: 'https://esl-eu.zkong.com', token: 'test', language: 'en' }) },
+    fetcher: async () => ({ ok: true, status: 200, json: async () => ({ success: true, data: { totalPage: 2, list: [{ priceTagCode: 'T' }] } }) }),
+  });
+  await assert.rejects(adapter.listLabels({ connection: { id: 'connection' }, externalStoreId: '1', maxPages: 1 }), { code: 'PROVIDER_INVENTORY_INCOMPLETE' });
+});
 
 test('createConnection stores the secret, activates the connection and audits without leaking the password', async () => {
   const { prisma, secrets, service } = createService();
@@ -267,4 +277,28 @@ test('mapStore is idempotent and importStore mirrors catalogue, labels and bindi
   const rerun = await service.importStore({ companyId: 'co1', connectionId: id, storeId: first.storeId });
   assert.deepEqual(rerun, { products: { created: 0, updated: 1, skipped: 1 }, labels: { created: 0, existing: 2 }, bindings: 0 });
   await assert.rejects(service.importStore({ companyId: 'co1', connectionId: id, storeId: 'unmapped' }), { code: 'STORE_MAPPING_MISSING' });
+});
+
+test('external stores can share a canonical company store without creating duplicates', async () => {
+  const { prisma, service } = createService();
+  prisma.tables.stores.push({ id: 'canonical-store', company_id: 'co1', code: 'DAMAS-CENTRO', name: 'Centro', status: 'active' });
+  const first = await service.createConnection({ companyId: 'co1', providerCode: 'zkong', name: 'A', config: {}, password: 'a' });
+  const second = await service.createConnection({ companyId: 'co1', providerCode: 'zkong', name: 'B', config: {}, password: 'b' });
+  for (const connectionId of [first.id, second.id]) {
+    const mapped = await service.mapStore({ companyId: 'co1', connectionId, externalStoreId: '555', storeId: 'canonical-store' });
+    assert.equal(mapped.storeId, 'canonical-store');
+  }
+  assert.equal(prisma.tables.stores.length, 1);
+  assert.equal(prisma.tables.eslStoreMappings.length, 2);
+  await assert.rejects(service.mapStore({ companyId: 'co1', connectionId: first.id, externalStoreId: '555', storeId: 'another-store' }), { code: 'STORE_MAPPING_ALREADY_ASSIGNED' });
+});
+
+test('testing a disabled connection does not silently re-enable it', async () => {
+  const { prisma, service } = createService();
+  const connection = await service.createConnection({ companyId: 'co1', providerCode: 'zkong', name: 'Disabled', config: {}, password: 'a' });
+  await service.setConnectionState({ companyId: 'co1', connectionId: connection.id, enabled: false });
+  await service.testConnection({ companyId: 'co1', connectionId: connection.id });
+  assert.equal(prisma.tables.eslConnections[0].status, 'disabled');
+  await service.setConnectionState({ companyId: 'co1', connectionId: connection.id, enabled: true });
+  assert.equal(prisma.tables.eslConnections[0].status, 'active');
 });

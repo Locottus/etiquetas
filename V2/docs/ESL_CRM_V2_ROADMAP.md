@@ -29,8 +29,7 @@ launch gates. A second real provider, broader provider feature parity and store-
 mapping remain separate work.
 
 ## Next milestones
-1. Resolve or constrain the connection-level product mapping when one product is used in multiple
-   stores on the same connection.
+1. Deploy migration 011 and the durable product synchronization worker; configure canonical shared stores and verify per-target recovery. See [multiprovider operations](./MULTIPROVIDER_OPERATIONS.md).
 2. Complete and record the customer-facing physical-label pilot, including an ambiguous outcome
    and successful reconciliation.
 3. Verify production configuration, alerting, backup restoration, credential rotation and rollback.

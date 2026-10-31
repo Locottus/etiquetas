@@ -24,6 +24,10 @@ const { createAuthenticationMiddleware, requireRoles } = require('./auth/auth.mi
 const { createUserService } = require('./users/users.service');
 const { createUserRouters } = require('./users/users.routes');
 const { createOperationsRouter } = require('./operations/operations.routes');
+const { createProductSyncService } = require('./production/product-sync.service');
+const { createEmailService } = require('./email/email.service');
+const { createEmailRouter } = require('./email/email.routes');
+const { assertRuntimeSchema } = require('./db/schema-health');
 
 function createApp({
   database = pool,
@@ -32,10 +36,12 @@ function createApp({
   productionRegistry = createDefaultProductionRegistry({ database, demoMode }),
   jwtSecret = process.env.V2_JWT_SECRET,
   jwtExpiresIn = process.env.V2_JWT_EXPIRES_IN ?? '8h',
+  emailService = createEmailService({ database }),
 } = {}) {
   const app = express();
   const metrics = createMetrics();
   app.locals.metrics = metrics;
+  app.locals.email = emailService;
   app.get('/api/v2/metrics', metrics.handler(process.env.V2_METRICS_TOKEN));
   app.disable('x-powered-by');
   // Behind Nginx set V2_TRUST_PROXY (e.g. "loopback" or "1") so rate limits use the real client IP.
@@ -46,7 +52,6 @@ function createApp({
   app.use(helmet());
   app.use(createCors());
   app.use(metrics.middleware);
-  app.use(express.json({ limit: '1mb' }));
   app.use((request, response, next) => {
     const suppliedId = request.get('x-correlation-id');
     const correlationId = suppliedId && /^[A-Za-z0-9._:-]{1,120}$/.test(suppliedId)
@@ -57,6 +62,7 @@ function createApp({
     response.set('x-correlation-id', correlationId);
     next();
   });
+  app.use(express.json({ limit: '1mb' }));
 
   app.get('/api/v2', (request, response) => {
     response.json({
@@ -81,16 +87,17 @@ function createApp({
     try {
       if (!database) throw new Error('Database is not configured.');
       await database.query('SELECT 1');
+      if (app.locals.productSync) await assertRuntimeSchema(database);
       response.status(200).json({
         status: 'ready',
         database: 'ok',
         correlationId: request.correlationId,
       });
-    } catch {
+    } catch (error) {
       const problem = createProblemDetails({
         status: 503,
-        code: 'DATABASE_UNAVAILABLE',
-        title: 'Database unavailable',
+        code: error.code === 'DATABASE_SCHEMA_OUTDATED' ? error.code : 'DATABASE_UNAVAILABLE',
+        title: error.code === 'DATABASE_SCHEMA_OUTDATED' ? 'Database migrations are required' : 'Database unavailable',
         correlationId: request.correlationId,
       });
 
@@ -105,6 +112,7 @@ function createApp({
   app.locals.authService = authService;
 
   if (authService && authenticate) {
+    app.use('/api/v2/admin/mail', createEmailRouter({ service: emailService, authenticate, authorizeAdmin: requireRoles('platform_admin') }));
     app.use('/api/v2/auth', createAuthRouter({ service: authService, authenticate }));
     const users = createUserRouters({
       service: createUserService(database), authenticate, authorizeAdmin: requireRoles('platform_admin'),
@@ -130,21 +138,25 @@ function createApp({
       throw new Error('V2_JWT_SECRET is required to serve production routes.');
     }
 
-    const reconciliation = createReconciliationService({ database, registry: productionRegistry });
+    const productSync = createProductSyncService({ database, registry: productionRegistry });
+    const reconciliation = createReconciliationService({ database, registry: productionRegistry, productSync });
+    app.locals.productSync = productSync;
     app.locals.reconciliation = reconciliation;
     app.use('/api/v2/admin', createProvisioningRouter({
       database,
       reconciliation,
+      productSync,
       service: createProvisioningService({
         prisma: getPrisma(),
         secretStore: createSecretStore({ prisma: getPrisma() }),
         registry: productionRegistry,
+        productSync,
       }),
       authenticate,
       authorizeAdmin: requireRoles('platform_admin'),
     }));
     const asyncOperations = process.env.V2_ASYNC_OPERATIONS === 'true';
-    const bindingService = createSimulatorBindingService({ database, registry: productionRegistry, mode: 'production', outbox: asyncOperations });
+    const bindingService = createSimulatorBindingService({ database, registry: productionRegistry, mode: 'production', outbox: asyncOperations, productSync });
     if (asyncOperations) {
       app.locals.outbox = createOutboxWorker({
         database, bindings: bindingService,
@@ -167,6 +179,7 @@ function createApp({
       authorizeCustomer: requireRoles('customer'),
       mode: 'production',
       allowSupportMode: process.env.V2_ALLOW_ADMIN_SUPPORT_MODE === 'true',
+      productSync,
     }));
   }
 
@@ -202,10 +215,11 @@ function createApp({
       code: error.code,
     });
 
+    const status = [400, 413, 415].includes(error.status) ? error.status : 500;
     const problem = createProblemDetails({
-      status: error.status === 400 ? 400 : 500,
-      code: error.status === 400 ? 'INVALID_REQUEST' : 'INTERNAL_ERROR',
-      title: error.status === 400 ? 'Invalid request' : 'Internal server error',
+      status,
+      code: status === 413 ? 'REQUEST_TOO_LARGE' : status === 415 ? 'CONTENT_ENCODING_UNSUPPORTED' : status === 400 ? 'INVALID_REQUEST' : 'INTERNAL_ERROR',
+      title: status === 413 ? 'Request too large' : status === 415 ? 'Unsupported content encoding' : status === 400 ? 'Invalid request' : 'Internal server error',
       correlationId: request.correlationId,
     });
 

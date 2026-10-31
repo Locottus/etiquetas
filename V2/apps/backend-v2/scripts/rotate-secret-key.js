@@ -3,6 +3,7 @@
 const { createSecretStore } = require('../src/adapters/connection-secrets');
 const { getPrisma } = require('../src/db/prisma');
 const { pool } = require('../src/db/pool');
+const { createEmailService } = require('../src/email/email.service');
 
 // Usage: set V2_SECRET_ENCRYPTION_KEY to the NEW key and V2_SECRET_ENCRYPTION_KEY_PREVIOUS to the old one.
 async function main() {
@@ -11,6 +12,8 @@ async function main() {
   }
   const result = await createSecretStore({ prisma: getPrisma() }).reencryptAll();
   console.log(`Secrets re-encrypted: ${result.rotated}, already current: ${result.current}.`);
+  const emails = await createEmailService({ database: pool }).rotatePayloads();
+  console.log(`Email payloads re-encrypted: ${emails.rotated}.`);
   console.log('Now remove V2_SECRET_ENCRYPTION_KEY_PREVIOUS from the environment.');
 }
 

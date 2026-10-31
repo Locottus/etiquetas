@@ -4,7 +4,6 @@ const { randomUUID } = require('node:crypto');
 const { Router, raw } = require('express');
 const { createProblemDetails } = require('@esl-v2/shared-contracts');
 const { buildTemplate } = require('./spreadsheet-import');
-const { normalizeBaseUrl } = require('../adapters/zkong/zkong-auth');
 const { ProvisioningError } = require('./provisioning.service');
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -17,18 +16,14 @@ function problem(request, response, status, code, title, detail) {
 
 const isText = (value, max) => typeof value === 'string' && value.trim().length > 0 && value.length <= max;
 
-function validateConfig(config) {
-  if (!config || typeof config !== 'object' || !isText(config.account, 200)) return 'config.account is required.';
-  if (config.baseUrl !== undefined) {
-    try { normalizeBaseUrl(config.baseUrl); } catch { return 'config.baseUrl is not an allowed ZKONG endpoint.'; }
-  }
-  return null;
-}
-
 // Platform-admin onboarding API for real provider connections. Responses never include secrets.
-function createProvisioningRouter({ service, reconciliation, database, authenticate, authorizeAdmin }) {
+function createProvisioningRouter({ service, reconciliation, productSync, database, authenticate, authorizeAdmin }) {
   const router = Router();
   router.use(authenticate, authorizeAdmin);
+  router.use((request, response, next) => {
+    if (request.query.connectionId !== undefined && (typeof request.query.connectionId !== 'string' || !UUID.test(request.query.connectionId))) return problem(request, response, 400, 'INVALID_REQUEST', 'Invalid connectionId');
+    next();
+  });
   for (const name of ['companyId', 'connectionId']) {
     router.param(name, (request, response, next, value) => (UUID.test(value) ? next() : problem(request, response, 400, 'INVALID_REQUEST', 'Invalid resource ID')));
   }
@@ -38,7 +33,7 @@ function createProvisioningRouter({ service, reconciliation, database, authentic
     try {
       await fn(request, response);
     } catch (error) {
-      if (error instanceof ProvisioningError) return problem(request, response, error.status, error.code, error.message);
+      if (error instanceof ProvisioningError || (error.status >= 400 && error.status < 500 && error.code)) return problem(request, response, error.status, error.code, error.message);
       if (typeof error?.code === 'string' && error.code.startsWith('ZKONG_')) {
         return problem(request, response, 502, error.code, 'Provider request failed', error.message);
       }
@@ -49,6 +44,39 @@ function createProvisioningRouter({ service, reconciliation, database, authentic
   router.get('/adapters', handle(async (request, response) => {
     response.json({ adapters: service.listAdapters() });
   }));
+  router.get('/connection-providers', handle(async (request, response) => {
+    response.json({ providers: await service.connectionProviders() });
+  }));
+  router.get('/companies/:companyId/stores', handle(async (request, response) => {
+    response.json({ stores: (await database.query("SELECT id, code, name FROM stores WHERE company_id = $1::uuid AND status = 'active' ORDER BY name", [request.params.companyId])).rows });
+  }));
+  router.post('/companies/:companyId/stores', handle(async (request, response) => {
+    const { code, name } = request.body ?? {};
+    if (!isText(code, 80) || !isText(name, 180)) return problem(request, response, 400, 'INVALID_REQUEST', 'Store code and name are required');
+    const store = (await database.query(`INSERT INTO stores (id, company_id, code, name)
+      SELECT $1::uuid, id, $3, $4 FROM companies WHERE id = $2::uuid AND status = 'active'
+      ON CONFLICT (company_id, code) DO NOTHING RETURNING id, code, name`, [randomUUID(), request.params.companyId, code.trim(), name.trim()])).rows[0];
+    if (!store) return problem(request, response, 409, 'STORE_CREATION_CONFLICT', 'Store already exists or company is inactive');
+    response.status(201).json(store);
+  }));
+
+  if (productSync) {
+    router.get('/companies/:companyId/product-sync', handle(async (request, response) => {
+      response.json(await productSync.status({ companyId: request.params.companyId, details: true }));
+    }));
+    router.post('/companies/:companyId/product-sync', handle(async (request, response) => {
+      response.status(202).json(await productSync.enqueue({ companyId: request.params.companyId, correlationId: request.correlationId, actor: actor(request) }));
+    }));
+    router.post('/companies/:companyId/product-sync/retry', handle(async (request, response) => {
+      response.status(202).json(await productSync.retry({ companyId: request.params.companyId }));
+    }));
+    router.post('/companies/:companyId/import-file/products', raw({ type: 'application/octet-stream', limit: '10mb' }), handle(async (request, response) => {
+      const storeId = request.query.storeId;
+      if (typeof storeId !== 'string' || !UUID.test(storeId) || !Buffer.isBuffer(request.body)) return problem(request, response, 400, 'INVALID_REQUEST', 'A store and a spreadsheet are required');
+      response.json(await productSync.importProductsFile({ companyId: request.params.companyId, storeId, buffer: request.body,
+        commit: request.query.commit === 'true', sync: request.query.sync !== 'false', correlationId: request.correlationId, actor: actor(request) }));
+    }));
+  }
 
   router.post('/providers', handle(async (request, response) => {
     const { code, displayName, adapterKey } = request.body ?? {};
@@ -83,13 +111,12 @@ function createProvisioningRouter({ service, reconciliation, database, authentic
   }));
 
   router.post('/companies/:companyId/connections', handle(async (request, response) => {
-    const { providerCode, name, config, password } = request.body ?? {};
-    const configError = validateConfig(config);
-    if (!isText(providerCode, 60) || !isText(name, 180) || !isText(password, 500) || configError) {
-      return problem(request, response, 400, 'INVALID_REQUEST', 'Invalid connection request', configError ?? undefined);
+    const { providerCode, name, config, password, secret } = request.body ?? {};
+    if (!isText(providerCode, 60) || !isText(name, 180) || !config || typeof config !== 'object' || (!secret && !isText(password, 500))) {
+      return problem(request, response, 400, 'INVALID_REQUEST', 'Invalid connection request');
     }
     const result = await service.createConnection({
-      companyId: request.params.companyId, providerCode, name: name.trim(), config, password,
+      companyId: request.params.companyId, providerCode, name: name.trim(), config, password, secret,
       actor: actor(request), correlationId: request.correlationId,
     });
     response.status(201).json(result);
@@ -98,12 +125,21 @@ function createProvisioningRouter({ service, reconciliation, database, authentic
   router.get('/companies/:companyId/connections', handle(async (request, response) => {
     response.json({ connections: await service.listConnections({ companyId: request.params.companyId }) });
   }));
+  router.patch('/companies/:companyId/connections/:connectionId', handle(async (request, response) => {
+    if (typeof request.body?.enabled !== 'boolean') return problem(request, response, 400, 'INVALID_REQUEST', 'enabled must be boolean');
+    response.json(await service.setConnectionState({ companyId: request.params.companyId, connectionId: request.params.connectionId,
+      enabled: request.body.enabled, actor: actor(request), correlationId: request.correlationId }));
+  }));
 
   router.put('/companies/:companyId/connections/:connectionId/credentials', handle(async (request, response) => {
+    if (request.body?.config) {
+      return response.json(await service.updateConfiguration({ companyId: request.params.companyId, connectionId: request.params.connectionId,
+        config: request.body.config, secret: request.body.secret, actor: actor(request), correlationId: request.correlationId }));
+    }
     const { account, baseUrl, password } = request.body ?? {};
     const invalid = (account !== undefined && !isText(account, 200))
       || (password !== undefined && password !== '' && !isText(password, 500))
-      || (baseUrl !== undefined && baseUrl !== '' && validateConfig({ account: 'x', baseUrl }));
+      || (baseUrl !== undefined && typeof baseUrl !== 'string');
     if (invalid || (account === undefined && baseUrl === undefined && !password)) {
       return problem(request, response, 400, 'INVALID_REQUEST', 'Invalid credentials request');
     }
@@ -130,12 +166,12 @@ function createProvisioningRouter({ service, reconciliation, database, authentic
   }));
 
   router.post('/companies/:companyId/connections/:connectionId/stores', handle(async (request, response) => {
-    const { externalStoreId, name } = request.body ?? {};
-    if (typeof externalStoreId !== 'string' || !EXTERNAL_ID.test(externalStoreId) || (name !== undefined && !isText(name, 180))) {
+    const { externalStoreId, name, storeId } = request.body ?? {};
+    if (!isText(externalStoreId, 180) || (storeId !== undefined && !UUID.test(storeId)) || (name !== undefined && !isText(name, 180))) {
       return problem(request, response, 400, 'INVALID_REQUEST', 'Invalid store mapping request');
     }
     response.status(201).json(await service.mapStore({
-      companyId: request.params.companyId, connectionId: request.params.connectionId, externalStoreId, name,
+      companyId: request.params.companyId, connectionId: request.params.connectionId, externalStoreId, storeId, name,
       actor: actor(request), correlationId: request.correlationId,
     }));
   }));
@@ -182,7 +218,7 @@ function createProvisioningRouter({ service, reconciliation, database, authentic
     if (storeId !== undefined && (typeof storeId !== 'string' || !UUID.test(storeId))) {
       return problem(request, response, 400, 'INVALID_REQUEST', 'Invalid storeId');
     }
-    response.json({ accessPoints: await service.listAccessPoints({ companyId: request.params.companyId, storeId }) });
+    response.json({ accessPoints: await service.listAccessPoints({ companyId: request.params.companyId, storeId, connectionId: request.query.connectionId }) });
   }));
 
   router.post('/companies/:companyId/connections/:connectionId/access-points/sync', handle(async (request, response) => {
@@ -199,7 +235,7 @@ function createProvisioningRouter({ service, reconciliation, database, authentic
     if (storeId !== undefined && (typeof storeId !== 'string' || !UUID.test(storeId))) {
       return problem(request, response, 400, 'INVALID_REQUEST', 'Invalid storeId');
     }
-    response.json({ templates: await service.listTemplates({ companyId: request.params.companyId, storeId }) });
+    response.json({ templates: await service.listTemplates({ companyId: request.params.companyId, storeId, connectionId: request.query.connectionId }) });
   }));
 
   router.post('/companies/:companyId/connections/:connectionId/templates/sync', handle(async (request, response) => {
@@ -216,7 +252,7 @@ function createProvisioningRouter({ service, reconciliation, database, authentic
     if (storeId !== undefined && (typeof storeId !== 'string' || !UUID.test(storeId))) {
       return problem(request, response, 400, 'INVALID_REQUEST', 'Invalid storeId');
     }
-    response.json({ media: await service.listMedia({ companyId: request.params.companyId, storeId }) });
+    response.json({ media: await service.listMedia({ companyId: request.params.companyId, storeId, connectionId: request.query.connectionId }) });
   }));
 
   router.post('/companies/:companyId/connections/:connectionId/media/product-image', handle(async (request, response) => {

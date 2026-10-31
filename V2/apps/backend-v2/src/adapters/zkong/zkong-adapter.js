@@ -1,6 +1,6 @@
 'use strict';
 
-const { createTokenCache, login } = require('./zkong-auth');
+const { createTokenCache, login, normalizeBaseUrl } = require('./zkong-auth');
 const { zkongRequest } = require('./zkong-client');
 
 const ADAPTER_VERSION = '1.1.0';
@@ -66,7 +66,7 @@ function labelCode(label) {
 }
 
 // Walks ZKONG's page-based listings until a short page, a reported last page, or maxPages.
-async function paginate(call, maxPages = 50, buildRequest, size = 200) {
+async function paginate(call, maxPages = 50, buildRequest, size = 200, requireComplete = false) {
   const rows = [];
   for (let page = 1; page <= maxPages; page += 1) {
     const { method, path, query, body } = buildRequest(page, size);
@@ -75,7 +75,9 @@ async function paginate(call, maxPages = 50, buildRequest, size = 200) {
     const list = Array.isArray(data?.list) ? data.list : Array.isArray(data) ? data : [];
     rows.push(...list);
     const totalPages = Number(data?.totalPage ?? data?.pageCount ?? data?.pages ?? 0);
-    if (totalPages > 0 ? page >= totalPages : list.length < size) break;
+    const complete = totalPages > 0 ? page >= totalPages : list.length < size;
+    if (complete) break;
+    if (requireComplete && page === maxPages) throw adapterError('PROVIDER_INVENTORY_INCOMPLETE', 'Provider inventory exceeded the page limit; absence cannot be inferred.');
   }
   return rows;
 }
@@ -113,6 +115,20 @@ function createZkongAdapter({ loadCredentials, fetcher = fetch, cache = createTo
     adapterKey: 'zkong',
     version: ADAPTER_VERSION,
     simulated: false,
+    productPublicationIdempotent: true,
+    configSchema: { type: 'object', additionalProperties: false, 'x-identity-fields': ['account', 'baseUrl'], required: ['account'], properties: {
+      account: { type: 'string', title: 'Account', minLength: 1, maxLength: 200 },
+      baseUrl: { type: 'string', title: 'API URL', maxLength: 250, default: 'https://esl-eu.zkong.com' },
+      language: { type: 'string', title: 'Language', enum: ['en', 'es', 'fr', 'pt'] },
+      requestTimeoutMs: { type: 'integer', title: 'Timeout (ms)', minimum: 1000, maximum: 60000 },
+      authCacheTtlMs: { type: 'integer', title: 'Session cache (ms)', minimum: 1000, maximum: 3600000 },
+      awaitRefresh: { type: 'boolean', title: 'Wait for refresh' },
+    } },
+    secretSchema: { type: 'object', additionalProperties: false, required: ['password'], properties: {
+      password: { type: 'string', title: 'Password', minLength: 1, maxLength: 500 },
+    } },
+    validateConfiguration(config) { normalizeBaseUrl(config.baseUrl); },
+    connectionIdentity(config) { return { account: config.account, baseUrl: normalizeBaseUrl(config.baseUrl) }; },
     capabilities: Object.freeze({ authentication: true, preflight: true, products: true, bindings: true, unbinding: true, accessPoints: true, templates: true, media: true }),
     authenticate,
     externalProductId: itemCode,
@@ -244,7 +260,7 @@ function createZkongAdapter({ loadCredentials, fetcher = fetch, cache = createTo
       const storeId = numericStoreId(externalStoreId);
       const rows = await paginate(api(connection), maxPages, (page, size) => ({
         method: 'POST', path: `/zk/bind/findBinds/${page}/${size}`, body: { storeId },
-      }));
+      }), 200, true);
       return rows
         .map((bind) => {
           const item = Array.isArray(bind.itemBindInfos) ? bind.itemBindInfos[0] : null;

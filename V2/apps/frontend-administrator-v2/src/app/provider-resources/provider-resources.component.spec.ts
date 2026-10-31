@@ -53,7 +53,7 @@ describe('Provider resource pages', () => {
     expect(connections.discover).toHaveBeenCalledWith('company', 'connection');
     expect(page.scope.stores()).toHaveLength(1);
     expect(fixture.nativeElement.textContent).not.toContain('Unmapped');
-    expect(api.accessPoints).toHaveBeenCalledWith('company', 'store');
+    expect(api.accessPoints).toHaveBeenCalledWith('company', 'store', 'connection');
     expect(fixture.nativeElement.textContent).toContain('En línea');
     await page.scope.selectCompany('other-company');
     await fixture.whenStable();

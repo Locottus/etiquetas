@@ -3,6 +3,7 @@
 const { randomUUID, createHash } = require('node:crypto');
 const { effectiveCapabilities } = require('@esl-v2/provider-sdk');
 const { productFingerprint } = require('../production/product-fingerprint');
+const { reserveProductIdentity, validateProductReceipt } = require('../production/product-identity');
 
 const keyFor = (key, id) => createHash('sha256').update(`${key}:${id}`).digest('hex');
 
@@ -22,7 +23,7 @@ async function transaction(database, execute) {
 }
 
 // mode 'demo' only ever drives simulators; 'production' only ever drives real adapters.
-function createSimulatorBindingService({ database, registry, mode = 'demo', outbox = false }) {
+function createSimulatorBindingService({ database, registry, mode = 'demo', outbox = false, productSync = null }) {
   const wantSimulated = mode !== 'production';
   const adapterFor = (row) => registry.list().find((adapter) => adapter.adapterKey === row.adapterKey && (adapter.simulated === true) === wantSimulated);
   const connectionContext = (row) => ({
@@ -33,6 +34,7 @@ function createSimulatorBindingService({ database, registry, mode = 'demo', outb
     if (productId && payload.productId !== productId) {
       return { status: 'rejected', code: 'IDEMPOTENCY_CONFLICT' };
     }
+    if (operation.status === 'failed') return { status: 'rejected', code: operation.normalized_code ?? 'RECONCILED_NOT_APPLIED', bindingId: payload.bindingId, replayed: true };
     return operation.status === 'succeeded'
       ? { status: 'succeeded', bindingId: payload.bindingId, replayed: true }
       : { status: 'pending', code: 'OPERATION_OUTCOME_UNKNOWN', bindingId: payload.bindingId, replayed: true };
@@ -65,6 +67,11 @@ function createSimulatorBindingService({ database, registry, mode = 'demo', outb
         message = 'Outcome requires reconciliation; automatic retry is disabled'
       WHERE id = $1::uuid AND status = 'pending'
     `, [operationId]);
+  }
+
+  async function requirePendingOperation(client, operationId) {
+    const operation = await client.query("SELECT id FROM esl_operation_logs WHERE id = $1::uuid AND status = 'pending' FOR UPDATE", [operationId]);
+    if (!operation.rowCount) throw Object.assign(new Error('Provider response arrived after operation settlement'), { code: 'STALE_PROVIDER_OPERATION', outcomeUnknown: true });
   }
 
   async function bind({ companyId, productId, labelId, idempotencyKey, correlationId }) {
@@ -101,7 +108,7 @@ function createSimulatorBindingService({ database, registry, mode = 'demo', outb
         connectionName: label.connectionName, providerCode: label.providerCode, providerName: label.providerName,
       };
       const prior = await client.query(`
-        SELECT status, redacted_payload FROM esl_operation_logs
+        SELECT status, redacted_payload, normalized_code FROM esl_operation_logs
         WHERE company_id = $1::uuid AND idempotency_key = $2 AND operation_type = 'bind'
       `, [companyId, key]);
       if (prior.rows[0]) return { result: { ...result, ...replay(prior.rows[0], productId) } };
@@ -163,29 +170,38 @@ function createSimulatorBindingService({ database, registry, mode = 'demo', outb
 
   async function executeBind({ companyId, productId, labelId, correlationId, label, product, adapter, bindingId, operationId, key, metadata, result, deferRetryable = false }) {
     const fingerprint = productFingerprint(product, metadata.externalStoreId);
+    let expectedExternalId;
+    let providerTouched = false;
     const publish = async () => {
+      providerTouched = true;
       const mapped = await adapter.publishProduct({
         connection: connectionContext(label),
         companyId, connectionId: label.connectionId, externalStoreId: metadata.externalStoreId,
         product, idempotencyKey: key,
       });
       if (!mapped || typeof mapped.externalId !== 'string' || !mapped.externalId) throw new Error('Invalid product mapping result');
+      if (!wantSimulated) validateProductReceipt(mapped, { externalId: expectedExternalId, connectionId: label.connectionId });
       await database.query(`
         INSERT INTO esl_resource_mappings (
           id, company_id, connection_id, resource_type, local_id, external_id, external_store_id, metadata
         ) VALUES ($1::uuid, $2::uuid, $3::uuid, 'product', $4::uuid, $5, $6, $7::jsonb)
-        ON CONFLICT (connection_id, resource_type, local_id) DO UPDATE SET
+        ON CONFLICT (connection_id, resource_type, local_id, external_store_id) DO UPDATE SET
           external_id = EXCLUDED.external_id, external_store_id = EXCLUDED.external_store_id,
           metadata = esl_resource_mappings.metadata || EXCLUDED.metadata, updated_at = NOW()
       `, [randomUUID(), companyId, label.connectionId, productId, mapped.externalId, metadata.externalStoreId,
         JSON.stringify({ simulated: wantSimulated, fingerprint })]);
     };
-    const bindLabel = () => adapter.bindLabel({
+    const bindLabel = () => {
+      providerTouched = true;
+      return adapter.bindLabel({
       connection: connectionContext(label),
       companyId, connectionId: label.connectionId, externalStoreId: metadata.externalStoreId,
       label: { id: labelId, displayCode: metadata.externalLabelId }, product, idempotencyKey: key,
-    });
+      });
+    };
     try {
+      if (!wantSimulated) expectedExternalId = await reserveProductIdentity(database, { companyId, connectionId: label.connectionId,
+        externalStoreId: metadata.externalStoreId, product, adapter });
       // Like V1, an item the provider already holds unchanged is bound directly, saving a round trip.
       const current = await database.query(`
         SELECT metadata->>'fingerprint' AS fingerprint FROM esl_resource_mappings
@@ -206,22 +222,36 @@ function createSimulatorBindingService({ database, registry, mode = 'demo', outb
       if (outcome?.status !== 'bound') throw new Error('Binding outcome not confirmed');
       await transaction(database, async (client) => {
         await client.query('SELECT id FROM labels WHERE id = $1::uuid FOR UPDATE', [labelId]);
-        await client.query(`
+        await requirePendingOperation(client, operationId);
+        const finalized = await client.query(`
           UPDATE product_label_bindings SET status = 'active', bound_at = NOW(), updated_at = NOW(),
             metadata = metadata || $3::jsonb
           WHERE id = $1::uuid AND last_operation_id = $2::uuid AND status = 'pending'
+          RETURNING id
         `, [bindingId, operationId, JSON.stringify({ providerOperationId: outcome.externalOperationId })]);
+        if (!finalized.rowCount) throw Object.assign(new Error('Binding reservation is no longer current'), { code: 'STALE_PROVIDER_OPERATION', outcomeUnknown: true });
         await client.query(`
           UPDATE labels SET status = 'bound', updated_at = NOW() WHERE id = $1::uuid AND connection_id = $2::uuid
         `, [labelId, label.connectionId]);
         await client.query(`
           UPDATE esl_operation_logs SET status = 'succeeded', normalized_code = 'OK', completed_at = NOW(),
             redacted_payload = redacted_payload || $2::jsonb
-          WHERE id = $1::uuid
+          WHERE id = $1::uuid AND status = 'pending'
         `, [operationId, JSON.stringify({ providerOperationId: outcome.externalOperationId })]);
+        if (productSync) await productSync.schedule(client, { companyId, productIds: [productId], correlationId });
       });
       return { ...result, bindingId, status: 'succeeded' };
     } catch (error) {
+      if (!providerTouched && error.retryable === false && error.outcomeUnknown === false) {
+        await transaction(database, async (client) => {
+          await client.query('SELECT id FROM labels WHERE id = $1::uuid FOR UPDATE', [labelId]);
+          await client.query(`UPDATE product_label_bindings SET status = 'failed', last_error_code = $3, updated_at = NOW()
+            WHERE id = $1::uuid AND last_operation_id = $2::uuid AND status = 'pending'`, [bindingId, operationId, error.code]);
+          await client.query(`UPDATE esl_operation_logs SET status = 'failed', normalized_code = $2, completed_at = NOW()
+            WHERE id = $1::uuid AND status = 'pending'`, [operationId, error.code]);
+        });
+        return { ...result, bindingId, status: 'rejected', code: error.code };
+      }
       if (deferRetryable && error.retryable && !error.outcomeUnknown) throw error;
       await unknown(operationId, error, correlationId);
       return { ...result, bindingId, status: 'pending', code: 'OPERATION_OUTCOME_UNKNOWN' };
@@ -260,7 +290,7 @@ function createSimulatorBindingService({ database, registry, mode = 'demo', outb
       `, [companyId, key]);
       if (prior.rows[0]) {
         const previous = replay(prior.rows[0]);
-        return { result: { ...base, ...previous, status: previous.status === 'succeeded' ? 'unbound' : 'pending' } };
+        return { result: { ...base, ...previous, status: previous.status === 'succeeded' ? 'unbound' : previous.status } };
       }
       if (binding.status === 'unbound') return { result: { ...base, status: 'unbound', replayed: true } };
       if (binding.status !== 'active' || binding.metadata?.pendingUnbindId) {
@@ -315,11 +345,13 @@ function createSimulatorBindingService({ database, registry, mode = 'demo', outb
       if (outcome?.status !== 'unbound') throw new Error('Unbinding outcome not confirmed');
       await transaction(database, async (client) => {
         await client.query('SELECT id FROM labels WHERE id = $1::uuid FOR UPDATE', [binding.labelId]);
-        await client.query(`
+        await requirePendingOperation(client, operationId);
+        const finalized = await client.query(`
           UPDATE product_label_bindings SET status = 'unbound', unbound_at = NOW(), updated_at = NOW(),
             metadata = metadata - 'pendingUnbindId'
-          WHERE id = $1::uuid AND metadata->>'pendingUnbindId' = $2
+          WHERE id = $1::uuid AND status = 'active' AND metadata->>'pendingUnbindId' = $2 RETURNING id
         `, [bindingId, operationId]);
+        if (!finalized.rowCount) throw Object.assign(new Error('Unbinding reservation is no longer current'), { code: 'STALE_PROVIDER_OPERATION', outcomeUnknown: true });
         await client.query(`
           UPDATE labels SET status = 'available', updated_at = NOW()
           WHERE id = $1::uuid AND connection_id = $2::uuid AND NOT EXISTS (
@@ -329,7 +361,7 @@ function createSimulatorBindingService({ database, registry, mode = 'demo', outb
         await client.query(`
           UPDATE esl_operation_logs SET status = 'succeeded', normalized_code = 'OK', completed_at = NOW(),
             redacted_payload = redacted_payload || $2::jsonb
-          WHERE id = $1::uuid
+          WHERE id = $1::uuid AND status = 'pending'
         `, [operationId, JSON.stringify({ providerOperationId: outcome.externalOperationId })]);
       });
       return { ...base, status: 'unbound' };
@@ -345,12 +377,28 @@ function createSimulatorBindingService({ database, registry, mode = 'demo', outb
   // reach the provider; everything else is recorded as an unknown outcome for reconciliation.
   async function executeQueued(payload) {
     const fresh = (await database.query(
-      'SELECT secret_version AS "secretVersion", config AS "connectionConfig" FROM esl_connections WHERE id = $1::uuid AND company_id = $2::uuid',
+      `SELECT connection.secret_version AS "secretVersion", connection.config AS "connectionConfig",
+        provider.capabilities AS "providerCapabilities", provider.adapter_key AS "adapterKey", connection.capability_overrides AS "capabilityOverrides"
+       FROM esl_connections AS connection
+       JOIN companies AS company ON company.id = connection.company_id AND company.status = 'active'
+       JOIN esl_providers AS provider ON provider.id = connection.provider_id AND provider.active
+       WHERE connection.id = $1::uuid AND connection.company_id = $2::uuid AND connection.status = 'active'`,
       [payload.kind === 'bind' ? payload.connection.connectionId : payload.binding.connectionId, payload.companyId],
     )).rows[0];
     const adapter = adapterFor({ adapterKey: payload.adapterKey });
-    if (!fresh || !adapter) {
+    const capabilities = effectiveCapabilities(adapter, fresh?.providerCapabilities, fresh?.capabilityOverrides);
+    if (!fresh || !adapter || fresh.adapterKey !== payload.adapterKey || (payload.kind === 'bind' ? !capabilities.products || !capabilities.bindings : !capabilities.unbinding)) {
       await markUnknown(payload.operationId, { name: 'QueuedOperationError', code: 'PROVIDER_CONNECTION_INACTIVE' }, payload.correlationId);
+      return { status: 'pending', code: 'OPERATION_OUTCOME_UNKNOWN' };
+    }
+    const original = payload.kind === 'bind' ? payload.metadata : { externalStoreId: payload.externalStoreId, storeId: payload.binding.metadata?.storeId };
+    const mapping = await database.query(`SELECT 1 FROM esl_store_mappings AS mapping
+      JOIN stores AS store ON store.id = mapping.store_id AND store.company_id = mapping.company_id AND store.status = 'active'
+      WHERE mapping.connection_id = $1::uuid AND mapping.company_id = $2::uuid AND mapping.external_id = $3
+        AND ($4::uuid IS NULL OR mapping.store_id = $4::uuid) AND mapping.status = 'active'`,
+    [payload.kind === 'bind' ? payload.connection.connectionId : payload.binding.connectionId, payload.companyId, original.externalStoreId, original.storeId ?? null]);
+    if (!mapping.rowCount) {
+      await markUnknown(payload.operationId, { name: 'QueuedOperationError', code: 'STORE_MAPPING_MISSING' }, payload.correlationId);
       return { status: 'pending', code: 'OPERATION_OUTCOME_UNKNOWN' };
     }
     if (payload.kind === 'bind') {

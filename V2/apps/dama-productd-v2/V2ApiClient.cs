@@ -41,9 +41,9 @@ public sealed class V2ApiClient : IDisposable
         CancellationToken cancellationToken = default)
     {
         var query = $"storeId={Uri.EscapeDataString(target.StoreId)}&commit={commit.ToString().ToLowerInvariant()}&sync={sync.ToString().ToLowerInvariant()}";
-        var url = $"{apiBase}/admin/companies/{Uri.EscapeDataString(target.CompanyId)}/connections/{Uri.EscapeDataString(target.ConnectionId)}/import-file/products?{query}";
+        var url = $"{apiBase}/admin/companies/{Uri.EscapeDataString(target.CompanyId)}/import-file/products?{query}";
         using var content = new ByteArrayContent(workbook);
-        content.Headers.ContentType = new MediaTypeHeaderValue("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
         using var response = await SendAsync(HttpMethod.Post, url, content, token, cancellationToken);
         using var document = await ReadJsonAsync(response, cancellationToken);
         return ImportSummary.Parse(document.RootElement);
@@ -108,6 +108,7 @@ public sealed class ImportSummary
     public int Unchanged { get; private init; }
     public int Errors { get; private init; }
     public int Published { get; private init; }
+    public int Queued { get; private init; }
     public int ProviderFailures { get; private init; }
     public IReadOnlyList<string> ErrorCodes { get; private init; } = [];
 
@@ -122,6 +123,7 @@ public sealed class ImportSummary
             Unchanged = Number(root, "unchanged"),
             Errors = Number(root, "errors"),
             Published = Number(providerSync, "published"),
+            Queued = Number(providerSync, "queued"),
             ProviderFailures = Number(providerSync, "failed"),
             ErrorCodes = Strings(providerSync, "errorCodes")
         };
@@ -135,6 +137,7 @@ public sealed class ImportSummary
         Unchanged = Unchanged + other.Unchanged,
         Errors = Errors + other.Errors,
         Published = Published + other.Published,
+        Queued = Queued + other.Queued,
         ProviderFailures = ProviderFailures + other.ProviderFailures,
         ErrorCodes = ErrorCodes.Concat(other.ErrorCodes).Distinct(StringComparer.Ordinal).ToArray()
     };

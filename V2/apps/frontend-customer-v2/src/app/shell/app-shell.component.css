@@ -1,3 +1,4 @@
+.price-editor input { width: 7em; }
 :host { display: block; min-height: 100dvh; }
 .customer-workspace { min-height: 100dvh; }
 .side-panel { position: fixed; inset: 0 auto 0 0; z-index: 5; display: flex; flex-direction: column; width: 252px; padding: 25px 18px 18px; background: #fff; border-right: 1px solid var(--v2-line); }
@@ -94,7 +95,7 @@ h1 { margin-bottom: 6px; font-size: clamp(27px, 3vw, 35px); font-weight: 600; li
 .support-company-picker select { width: 100%; min-height: 48px; }
 .empty-tag { padding: 5px 8px; color: var(--v2-muted); background: white; border: 1px solid var(--v2-line); border-radius: 3px; font: 8px 'Space Mono', monospace; white-space: nowrap; }
 .product-list, .label-list, .binding-panel, .result-panel { overflow: hidden; background: white; border: 1px solid var(--v2-line); border-radius: 4px; box-shadow: var(--v2-shadow); }
-.product-row { display: grid; grid-template-columns: minmax(100px, 0.45fr) minmax(0, 1.5fr) auto; align-items: center; gap: 14px; min-height: 66px; padding: 11px 16px; }
+.product-row { display: grid; grid-template-columns: minmax(80px, 0.45fr) minmax(0, 1.5fr) auto auto; align-items: center; gap: 14px; min-height: 66px; padding: 11px 16px; }
 .product-row + .product-row, .label-row + .label-row { border-top: 1px solid #edf0ec; }
 .product-index { color: var(--v2-blue); font-size: 10px; }
 .product-copy, .label-copy { display: grid; min-width: 0; gap: 4px; }
@@ -157,6 +158,7 @@ h1 { margin-bottom: 6px; font-size: clamp(27px, 3vw, 35px); font-weight: 600; li
 .catalog-reload-button:disabled { opacity: 0.55; cursor: wait; }
 
 @media (max-width: 900px) {
+  .sync-action span, .workspace-tag { display: none; }
   .side-panel { width: 215px; }
   .main-area { margin-left: 215px; }
   .topbar { padding: 0 24px; }
@@ -200,6 +202,7 @@ h1 { margin-bottom: 6px; font-size: clamp(27px, 3vw, 35px); font-weight: 600; li
   .product-index { grid-column: 1 / 2; }
   .product-copy { grid-column: 1 / -1; grid-row: 2; }
   .product-price { grid-column: 2; grid-row: 1; }
+  .price-editor { grid-column: 1 / -1; }
   .label-row { grid-template-columns: minmax(0, 1fr) auto; gap: 7px 10px; padding: 11px; }
   .label-code { grid-column: 1; }
   .label-copy { grid-column: 1 / -1; grid-row: 2; }

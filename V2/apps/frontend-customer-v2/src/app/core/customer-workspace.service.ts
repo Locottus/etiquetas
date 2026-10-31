@@ -1,6 +1,7 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import { LocalizationService } from './localization.service';
 
 export interface CustomerCompany {
   id: string;
@@ -46,7 +47,10 @@ export interface CustomerLabel {
   boundProductId: string | null;
   boundProductTitle: string | null;
   storeMapped?: boolean;
+  unbindPending?: boolean;
 }
+
+export interface LabelSynchronization { total: number; pending: number; synced: number; failed: number; lastSyncedAt?: string | null; }
 
 export interface BindingResult {
   labelId: string;
@@ -65,11 +69,13 @@ interface WorkspaceResponse {
   connections: CustomerConnection[];
   products: CustomerProduct[];
   labels: CustomerLabel[];
+  synchronization?: LabelSynchronization | null;
 }
 
 @Injectable({ providedIn: 'root' })
 export class CustomerWorkspaceService {
   private readonly http = inject(HttpClient);
+  private readonly locale = inject(LocalizationService);
   private readonly apiBase = '/api/v2';
   private workspaceVersion = 0;
   private loadVersion = 0;
@@ -85,6 +91,8 @@ export class CustomerWorkspaceService {
   readonly loading = signal(false);
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
+  readonly syncState = signal<LabelSynchronization | null>(null);
+  readonly lastUnbindStatus = signal<'unbound' | 'pending' | null>(null);
 
   clear(): void {
     this.supportCompanies.set([]);
@@ -101,6 +109,8 @@ export class CustomerWorkspaceService {
     this.products.set([]);
     this.labels.set([]);
     this.lastResults.set([]);
+    this.syncState.set(null);
+    this.lastUnbindStatus.set(null);
     this.error.set(null);
     this.loading.set(false);
     this.busy.set(false);
@@ -136,6 +146,7 @@ export class CustomerWorkspaceService {
       this.connections.set(workspace.connections);
       this.products.set(workspace.products);
       this.labels.set(workspace.labels);
+      this.syncState.set(workspace.synchronization ?? null);
     } catch (error) {
       if (version === this.loadVersion) this.error.set(this.getErrorMessage(error));
     } finally {
@@ -181,20 +192,70 @@ export class CustomerWorkspaceService {
     this.pendingUnbindKeys.set(bindingId, idempotencyKey);
     this.busy.set(true);
     this.error.set(null);
+    this.lastUnbindStatus.set(null);
     try {
-      await firstValueFrom(
-        this.http.post(`${this.apiBase}/customer/bindings/${bindingId}/unbind`, { idempotencyKey, ...(companyId ? { companyId } : {}) })
+      const response = await firstValueFrom(
+        this.http.post<{ status: 'unbound' | 'pending' }>(`${this.apiBase}/customer/bindings/${bindingId}/unbind`, { idempotencyKey, ...(companyId ? { companyId } : {}) })
       );
       if (version !== this.workspaceVersion) return false;
-      this.pendingUnbindKeys.delete(bindingId);
+      if (!['unbound', 'pending'].includes(response.status)) throw new Error('Invalid unbinding response');
+      this.lastUnbindStatus.set(response.status);
+      if (response.status === 'unbound') this.pendingUnbindKeys.delete(bindingId);
       await this.load(companyId);
       return true;
     } catch (error) {
+      if (error instanceof HttpErrorResponse && error.error?.code === 'RECONCILED_NOT_APPLIED') this.pendingUnbindKeys.delete(bindingId);
       if (version === this.workspaceVersion) this.error.set(this.getErrorMessage(error));
       return false;
     } finally {
       if (version === this.workspaceVersion) this.busy.set(false);
     }
+  }
+
+  async refreshSync(companyId?: string): Promise<void> {
+    const version = this.workspaceVersion;
+    try {
+      const state = await firstValueFrom(this.http.get<LabelSynchronization>(`${this.apiBase}/customer/product-sync`, companyId ? { params: { companyId } } : {}));
+      if (version === this.workspaceVersion) this.syncState.set(state);
+    } catch (error) {
+      if (version === this.workspaceVersion) this.error.set(this.getErrorMessage(error));
+    }
+  }
+
+  async synchronizeLabels(companyId?: string): Promise<boolean> {
+    if (this.busy() || this.loading()) return false;
+    const version = this.workspaceVersion;
+    this.busy.set(true);
+    this.error.set(null);
+    try {
+      const response = await firstValueFrom(this.http.post<{ queued: number }>(`${this.apiBase}/customer/product-sync`, companyId ? { companyId } : {}));
+      if (version !== this.workspaceVersion) return false;
+      await this.refreshSync(companyId);
+      if (!response.queued) {
+        this.error.set(this.locale.t('noSyncTargets'));
+        return false;
+      }
+      return true;
+    } catch (error) {
+      if (version === this.workspaceVersion) this.error.set(this.getErrorMessage(error));
+      return false;
+    } finally { if (version === this.workspaceVersion) this.busy.set(false); }
+  }
+
+  async updatePrice(productId: string, price: number, companyId?: string): Promise<boolean> {
+    if (this.busy() || this.loading()) return false;
+    const version = this.workspaceVersion;
+    this.busy.set(true);
+    this.error.set(null);
+    try {
+      await firstValueFrom(this.http.put(`${this.apiBase}/customer/products/${encodeURIComponent(productId)}/price`, { price, ...(companyId ? { companyId } : {}) }));
+      if (version !== this.workspaceVersion) return false;
+      await this.load(companyId);
+      return true;
+    } catch (error) {
+      if (version === this.workspaceVersion) this.error.set(this.getErrorMessage(error));
+      return false;
+    } finally { if (version === this.workspaceVersion) this.busy.set(false); }
   }
 
   private getErrorMessage(error: unknown): string {

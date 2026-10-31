@@ -158,7 +158,7 @@ model EslResourceMappings {
   resource_type     String         @db.VarChar(40)
   local_id          String         @db.Uuid
   external_id       String         @db.VarChar(180)
-  external_store_id String?        @db.VarChar(180)
+  external_store_id String         @default("") @db.VarChar(180)
   metadata          Json           @default("{}")
   last_seen_at      DateTime?      @db.Timestamptz(6)
   created_at        DateTime       @default(now()) @db.Timestamptz(6)
@@ -167,7 +167,7 @@ model EslResourceMappings {
   EslConnections    EslConnections @relation(fields: [connection_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction)
 
   @@unique([connection_id, resource_type, external_id, external_store_id])
-  @@unique([connection_id, resource_type, local_id])
+  @@unique([connection_id, resource_type, local_id, external_store_id])
   @@map("esl_resource_mappings")
 }
 

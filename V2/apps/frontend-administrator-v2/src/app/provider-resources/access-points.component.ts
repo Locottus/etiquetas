@@ -14,7 +14,7 @@ import { ProviderResourceSelectorComponent } from './provider-resource-selector.
 export class AccessPointsComponent {
   readonly scope = inject(ProviderResourceScope);
   private readonly api = inject(ProviderResourcesService);
-  readonly list = new ProviderResourceList<AccessPoint>(async () => (await this.api.accessPoints(this.scope.companyId(), this.scope.storeId())).accessPoints);
+  readonly list = new ProviderResourceList<AccessPoint>(async () => (await this.api.accessPoints(this.scope.companyId(), this.scope.storeId(), this.scope.connectionId())).accessPoints);
 
   sync(): Promise<void> {
     if (!this.scope.storeId()) return Promise.resolve();

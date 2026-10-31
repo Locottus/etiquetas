@@ -1,14 +1,15 @@
 ﻿import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
-import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormControl, FormGroup, FormRecord, ReactiveFormsModule, Validators } from '@angular/forms';
+import { NgTemplateOutlet } from '@angular/common';
 import { LocalizationService } from '../core/localization.service';
-import { ConnectionTest, ExternalStore, ImportSummary, ProviderCompany, ProviderConnectionsService, ManagedProviderConnection, ReconcileSummary } from '../core/provider-connections.service';
+import { ConnectionTest, ExternalStore, ImportSummary, ProviderCompany, ProviderConnectionsService, ManagedProviderConnection, ReconcileSummary, ConfigurableProvider, ProviderSchema, CompanyStore, ProductSyncState, RealAdapterDescriptor } from '../core/provider-connections.service';
 
 const text = (max: number) => new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(max), Validators.pattern(/\S/)] });
 
 @Component({
   selector: 'app-provider-connections',
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, NgTemplateOutlet],
   templateUrl: './provider-connections.component.html',
   styleUrl: './provider-connections.component.css'
 })
@@ -17,6 +18,21 @@ export class ProviderConnectionsComponent {
   private readonly api = inject(ProviderConnectionsService);
   private readonly destroyRef = inject(DestroyRef);
   readonly companies = signal<ProviderCompany[]>([]);
+  readonly providers = signal<ConfigurableProvider[]>([]);
+  readonly adapters = signal<RealAdapterDescriptor[]>([]);
+  readonly unusedAdapters = computed(() => this.adapters().filter((adapter) => !this.providers().some((provider) => provider.adapterKey === adapter.adapterKey)));
+  readonly providerForm = new FormGroup({ code: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.pattern(/^[a-z][a-z0-9_-]{1,59}$/)] }), displayName: text(140), adapterKey: text(100) });
+  readonly providerCode = signal('zkong');
+  readonly selectedProvider = computed(() => this.providers().find((provider) => provider.code === this.providerCode()));
+  readonly editingProvider = computed(() => this.providers().find((provider) => provider.code === this.connection()?.providerCode));
+  readonly companyStores = signal<CompanyStore[]>([]);
+  readonly canonicalStoreId = signal('');
+  readonly syncState = signal<ProductSyncState | null>(null);
+  readonly storeForm = new FormGroup({ code: text(80), name: text(180) });
+  configFields = new FormRecord<FormControl<string | number | boolean | null>>({});
+  secretFields = new FormRecord<FormControl<string | number | boolean | null>>({});
+  editConfigFields = new FormRecord<FormControl<string | number | boolean | null>>({});
+  editSecretFields = new FormRecord<FormControl<string | number | boolean | null>>({});
   readonly companyId = signal('');
   readonly connections = signal<ManagedProviderConnection[]>([]);
   readonly connection = signal<ManagedProviderConnection | null>(null);
@@ -52,7 +68,13 @@ export class ProviderConnectionsComponent {
   }
 
   loadCompanies(): Promise<void> {
-    return this.run(async () => { this.companies.set((await this.api.companies()).companies); });
+    return this.run(async () => {
+      const [companies, providers, adapters] = await Promise.all([this.api.companies(), this.api.connectionProviders(), this.api.adapters()]);
+      this.companies.set(companies.companies);
+      this.providers.set(providers.providers);
+      this.adapters.set(adapters.adapters);
+      this.selectProvider(providers.providers.some((provider) => provider.code === 'zkong') ? 'zkong' : providers.providers[0]?.code ?? '');
+    });
   }
 
   selectCompany(id: string): Promise<void> {
@@ -70,6 +92,10 @@ export class ProviderConnectionsComponent {
     const result = await this.api.connections(this.companyId());
     if (this.destroyRef.destroyed) return;
     this.connections.set(result.connections);
+    const [stores, state] = await Promise.all([this.api.stores(this.companyId()), this.api.productSyncStatus(this.companyId())]);
+    if (this.destroyRef.destroyed) return;
+    this.companyStores.set(stores.stores);
+    this.syncState.set(state);
     this.loadConnection(result.connections.find((item) => item.id === selectedId) ?? null);
   }
 
@@ -82,6 +108,8 @@ export class ProviderConnectionsComponent {
   private loadConnection(connection: ManagedProviderConnection | null): void {
     this.connection.set(connection);
     this.credentialsForm.reset({ account: connection?.account ?? '', baseUrl: connection?.baseUrl ?? '', password: '' });
+    this.editConfigFields = this.schemaForm(this.editingProvider()?.configSchema, connection?.config ?? {});
+    this.editSecretFields = this.schemaForm(this.editingProvider()?.secretSchema, {}, true);
     this.testResult.set(connection?.lastTestStatus ? { status: connection.lastTestStatus, errorCode: connection.lastErrorCode } : null);
     this.secretVersion.set(connection?.secretVersion ?? null);
     this.stores.set([]);
@@ -92,6 +120,9 @@ export class ProviderConnectionsComponent {
 
   private resetCompany(id: string): void {
     this.companyId.set(id);
+    this.companyStores.set([]);
+    this.canonicalStoreId.set('');
+    this.syncState.set(null);
     this.connections.set([]);
     this.connection.set(null);
     this.testResult.set(null);
@@ -120,6 +151,20 @@ export class ProviderConnectionsComponent {
 
   async createConnection(): Promise<void> {
     if (this.busy()) return;
+    if (this.providerCode() !== 'zkong') {
+      if (!this.companyId() || this.connectionForm.controls.name.invalid || this.configFields.invalid || this.secretFields.invalid) return;
+      try {
+        const config = this.schemaValue(this.selectedProvider()?.configSchema, this.configFields);
+        const secret = this.schemaValue(this.selectedProvider()?.secretSchema, this.secretFields);
+        this.secretFields.reset();
+        await this.run(async () => {
+          const result = await this.api.createConnection(this.companyId(), { providerCode: this.providerCode(), name: this.connectionForm.controls.name.value.trim(), config, secret });
+          await this.refreshConnections(result.id);
+          this.testResult.set(result.test);
+        });
+      } catch { this.error.set(this.locale.t('setupInvalid')); }
+      return;
+    }
     if (!this.companyId() || !this.valid(this.connectionForm)) {
       this.clearPasswords();
       return;
@@ -141,6 +186,19 @@ export class ProviderConnectionsComponent {
 
   async saveCredentials(): Promise<void> {
     if (this.busy()) return;
+    if (this.connection() && this.connection()?.providerCode !== 'zkong') {
+      if (this.editConfigFields.invalid) return;
+      try {
+        const config = this.schemaValue(this.editingProvider()?.configSchema, this.editConfigFields);
+        const secret = this.schemaValue(this.editingProvider()?.secretSchema, this.editSecretFields);
+        this.editSecretFields.reset();
+        await this.run(async () => {
+          await this.api.saveCredentials(this.companyId(), this.connection()!.id, { config, secret });
+          await this.refreshConnections(this.connection()!.id);
+        });
+      } catch { this.error.set(this.locale.t('setupInvalid')); }
+      return;
+    }
     if (!this.connection() || this.connection()?.providerCode !== 'zkong' || !this.valid(this.credentialsForm)) {
       this.clearPasswords();
       return;
@@ -191,8 +249,9 @@ export class ProviderConnectionsComponent {
     const store = this.selectedStore();
     if (!this.connection() || !store?.enabled || store.storeId) return Promise.resolve();
     return this.run(async () => {
-      const result = await this.api.mapStore(this.companyId(), this.connection()!.id, { externalStoreId: store.externalId });
+      const result = await this.api.mapStore(this.companyId(), this.connection()!.id, { externalStoreId: store.externalId, ...(this.canonicalStoreId() ? { storeId: this.canonicalStoreId() } : {}) });
       this.stores.update((stores) => stores.map((item) => item.externalId === store.externalId ? { ...item, storeId: result.storeId } : item));
+      this.companyStores.set((await this.api.stores(this.companyId())).stores);
     });
   }
 
@@ -242,5 +301,79 @@ export class ProviderConnectionsComponent {
   private clearPasswords(): void {
     this.connectionForm.controls.password.reset();
     this.credentialsForm.controls.password.reset();
+    this.secretFields.reset();
+    this.editSecretFields.reset();
+  }
+
+  selectProvider(code: string): void {
+    this.providerCode.set(code);
+    this.configFields = this.schemaForm(this.selectedProvider()?.configSchema);
+    this.secretFields = this.schemaForm(this.selectedProvider()?.secretSchema);
+    this.clearPasswords();
+  }
+
+  fields(schema?: ProviderSchema) {
+    return Object.entries(schema?.properties ?? {}).map(([name, field]) => ({ name, ...field }));
+  }
+
+  private schemaForm(schema?: ProviderSchema, values: Record<string, unknown> = {}, keepSecrets = false) {
+    const form = new FormRecord<FormControl<string | number | boolean | null>>({});
+    for (const field of this.fields(schema)) {
+      const value = values[field.name];
+      const initial = value === undefined ? field.type === 'boolean' ? false : '' : typeof value === 'object' ? JSON.stringify(value) : value as string | number | boolean;
+      const validators = !keepSecrets && field.type !== 'boolean' && schema?.required?.includes(field.name) ? [Validators.required] : [];
+      if (field.maxLength) validators.push(Validators.maxLength(field.maxLength));
+      if (field.minimum !== undefined) validators.push(Validators.min(field.minimum));
+      if (field.maximum !== undefined) validators.push(Validators.max(field.maximum));
+      form.addControl(field.name, new FormControl<string | number | boolean | null>(initial, validators));
+    }
+    return form;
+  }
+
+  private schemaValue(schema: ProviderSchema | undefined, form: FormRecord<FormControl<string | number | boolean | null>>): Record<string, unknown> {
+    return Object.fromEntries(this.fields(schema).flatMap((field) => {
+      const value = form.controls[field.name]?.value;
+      if (value === '' || value === null || value === undefined) return [];
+      return [[field.name, field.type === 'object' || field.type === 'array' ? JSON.parse(String(value)) : field.type === 'integer' || field.type === 'number' ? Number(value) : value]];
+    }));
+  }
+
+  createStore(): Promise<void> {
+    if (!this.companyId() || !this.valid(this.storeForm)) return Promise.resolve();
+    return this.run(async () => {
+      const value = this.storeForm.getRawValue();
+      const store = await this.api.createStore(this.companyId(), { code: value.code.trim(), name: value.name.trim() });
+      this.companyStores.update((stores) => [...stores, store]);
+      this.canonicalStoreId.set(store.id);
+      this.storeForm.reset();
+    });
+  }
+
+  refreshSync(): Promise<void> {
+    return this.run(async () => { this.syncState.set(await this.api.productSyncStatus(this.companyId())); });
+  }
+
+  synchronize(retry = false): Promise<void> {
+    return this.run(async () => {
+      await this.api.synchronize(this.companyId(), retry);
+      this.syncState.set(await this.api.productSyncStatus(this.companyId()));
+    });
+  }
+
+  registerProvider(): Promise<void> {
+    if (!this.valid(this.providerForm)) return Promise.resolve();
+    return this.run(async () => {
+      await this.api.registerProvider(this.providerForm.getRawValue());
+      this.providers.set((await this.api.connectionProviders()).providers);
+      this.providerForm.reset();
+    });
+  }
+
+  setConnectionEnabled(enabled: boolean): Promise<void> {
+    if (!this.connection()) return Promise.resolve();
+    return this.run(async () => {
+      await this.api.setConnectionEnabled(this.companyId(), this.connection()!.id, enabled);
+      await this.refreshConnections(this.connection()!.id);
+    });
   }
 }

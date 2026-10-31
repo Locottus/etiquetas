@@ -8,8 +8,11 @@
     "start": "node --env-file-if-exists=../../.env src/server.js",
     "dev": "node --env-file-if-exists=../../.env --watch src/server.js",
     "db:check": "node --env-file-if-exists=../../.env scripts/database.js check",
+    "db:audit": "node --env-file-if-exists=../../.env scripts/schema-audit.js",
+    "db:backup": "node --env-file-if-exists=../../.env scripts/backup-schema.js",
     "admin:reset-password": "node --env-file-if-exists=../../.env scripts/reset-admin-password.js",
     "db:init": "node --env-file-if-exists=../../.env scripts/database.js init",
+    "db:migrate": "node --env-file-if-exists=../../.env scripts/database.js migrate",
     "zkong:connect": "node --env-file-if-exists=../../.env scripts/zkong-connection.js",
     "secrets:rotate": "node --env-file-if-exists=../../.env scripts/rotate-secret-key.js",
     "test": "node --test"
@@ -19,6 +22,7 @@
     "@esl-v2/shared-contracts": "file:../../packages/shared-contracts",
     "@prisma/adapter-pg": "^6.4.1",
     "@prisma/client": "^6.4.1",
+    "ajv": "^8.18.0",
     "bcryptjs": "^3.0.3",
     "express": "^5.2.1",
     "express-rate-limit": "^8.6.2",
@@ -26,6 +30,7 @@
     "jsonwebtoken": "^9.0.3",
     "pg": "^8.22.0",
     "prisma": "^6.4.1",
+    "validator": "^13.15.26",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   }
 }

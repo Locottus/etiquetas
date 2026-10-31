@@ -40,6 +40,9 @@
     <header class="topbar">
       <div class="breadcrumb"><span>{{ locale.t('storeDesk') }}</span><span>/</span><strong>{{ locale.t(activeView()) }}</strong></div>
       <div class="top-actions">
+        @if (workspace.company() && workspace.syncState()) {
+          <button class="refresh-button sync-action" type="button" [disabled]="workspace.loading() || workspace.busy()" [attr.title]="locale.t('syncLabels')" [attr.aria-label]="locale.t('syncLabels')" (click)="synchronizeLabels()"><svg lucideRefreshCw [size]="16" aria-hidden="true"></svg><span>{{ locale.t('syncLabels') }}</span></button>
+        }
         <span class="workspace-tag">{{ auth.user()?.email }}</span>
         <label class="language-picker"><span>{{ locale.t('language') }}</span><select [value]="locale.currentLanguage()" (change)="changeLanguage($any($event.target).value)">@for (language of locale.availableLanguages; track language.code) {<option [value]="language.code" [selected]="locale.currentLanguage() === language.code">{{ language.label }}</option>}</select></label>
         <button class="logout-button" type="button" [attr.title]="locale.t('signOut')" [attr.aria-label]="locale.t('signOut')" (click)="logout()"><svg lucideLogOut [size]="16" aria-hidden="true"></svg></button>
@@ -52,6 +55,9 @@
       <div class="workspace-feedback error-feedback" role="alert"><span>{{ workspace.error() }}</span><button class="secondary-action" type="button" [disabled]="workspace.loading() || workspace.busy()" (click)="refresh()">{{ locale.t('retry') }}</button></div>
     }
     <div aria-live="polite" aria-atomic="true">
+      @if (workspace.syncState(); as state) {
+        <p class="workspace-feedback" role="status">{{ locale.t('syncPending') }}: {{ state.pending }} · {{ locale.t('syncSent') }}: {{ state.synced }} · {{ locale.t('syncFailed') }}: {{ state.failed }}</p>
+      }
       @if (workspace.loading() || workspace.busy()) {
         <p class="workspace-feedback" role="status">{{ workspace.busy() ? locale.t('saving') : locale.t('loading') }}</p>
       }
@@ -143,6 +149,12 @@
               <span class="product-index mono">{{ product.sku }}</span>
               <div class="product-copy"><strong>{{ product.title }}</strong><span>{{ locale.t('gtin') }} {{ product.gtin }}</span></div>
               <span class="product-price">{{ formatPrice(product) }}</span>
+              @if (workspace.syncState()) {
+                <div class="price-editor top-actions">
+                  <input type="number" min="0" max="9999999" step="0.0001" [value]="priceDrafts()[product.id] ?? product.price ?? ''" [disabled]="workspace.busy()" [attr.aria-label]="locale.t('price') + ' ' + product.title" (input)="setPriceDraft(product.id, $any($event.target).value)">
+                  <button class="refresh-button" type="button" [disabled]="workspace.busy() || !validPriceDraft(product)" [attr.title]="locale.t('savePrice')" [attr.aria-label]="locale.t('savePrice')" (click)="savePrice(product)"><svg lucideSave [size]="16" aria-hidden="true"></svg></button>
+                </div>
+              }
             </article>
           } @empty {
             @if (!workspace.loading()) { <div class="empty-inline">{{ locale.t(workspace.products().length ? 'noMatches' : 'noProducts') }}</div> }

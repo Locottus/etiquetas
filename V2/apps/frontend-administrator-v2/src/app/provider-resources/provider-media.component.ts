@@ -17,7 +17,7 @@ export class ProviderMediaComponent {
   private readonly api = inject(ProviderResourcesService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly fileInput = viewChild<ElementRef<HTMLInputElement>>('fileInput');
-  readonly list = new ProviderResourceList<ProviderMedia>(async () => (await this.api.media(this.scope.companyId(), this.scope.storeId())).media);
+  readonly list = new ProviderResourceList<ProviderMedia>(async () => (await this.api.media(this.scope.companyId(), this.scope.storeId(), this.scope.connectionId())).media);
   readonly file = signal<File | null>(null);
   readonly fileError = signal<string | null>(null);
   readonly form = new FormGroup({

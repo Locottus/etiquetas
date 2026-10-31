@@ -48,6 +48,7 @@ describe('Customer AppShellComponent', () => {
             loading: signal(false),
             busy: signal(false),
             error: signal(null),
+            syncState: signal(null), lastUnbindStatus: signal('unbound'), refreshSync: vi.fn(), synchronizeLabels: vi.fn(), updatePrice: vi.fn(),
             load: vi.fn().mockResolvedValue(undefined),
             bind: vi.fn().mockResolvedValue(true),
             unbind: vi.fn().mockResolvedValue(true)

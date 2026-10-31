@@ -1,4 +1,4 @@
-import { afterRenderEffect, Component, computed, ElementRef, HostListener, inject, signal, viewChild } from '@angular/core';
+import { afterRenderEffect, Component, computed, DestroyRef, ElementRef, HostListener, inject, signal, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import {
   LucideActivity,
@@ -8,7 +8,8 @@ import {
   LucideLogOut,
   LucidePackage,
   LucideRefreshCw,
-  LucideScanLine
+  LucideScanLine,
+  LucideSave
 } from '@lucide/angular';
 import { BackendStatusService } from '../core/backend-status.service';
 import { CustomerLabel, CustomerProduct, CustomerWorkspaceService } from '../core/customer-workspace.service';
@@ -32,6 +33,7 @@ type CaptureTarget = 'product' | 'label';
     LucideRefreshCw,
     LucideScanLine,
     LucideLogOut,
+    LucideSave,
     LoginComponent,
     BarcodeScannerComponent
   ],
@@ -57,6 +59,8 @@ export class AppShellComponent {
   readonly connectionFilter = signal('');
   readonly statusFilter = signal('');
   readonly displayLimit = signal(50);
+  readonly priceDrafts = signal<Partial<Record<string, string>>>({});
+  private readonly destroyRef = inject(DestroyRef);
   private readonly navigation = viewChild<ElementRef<HTMLElement>>('navigation');
   private readonly menuButton = viewChild<ElementRef<HTMLButtonElement>>('menuButton');
   private readonly content = viewChild<ElementRef<HTMLElement>>('content');
@@ -85,6 +89,13 @@ export class AppShellComponent {
     this.status = status;
     this.workspace = workspace;
     this.auth = auth;
+    let checking = false;
+    const timer = setInterval(async () => {
+      if (checking || !this.auth.isAuthenticated() || !this.workspace.syncState()?.pending || this.workspace.busy() || this.workspace.loading()) return;
+      checking = true;
+      try { await this.workspace.refreshSync(this.supportCompanyScope()); } finally { checking = false; }
+    }, 3000);
+    this.destroyRef.onDestroy(() => clearInterval(timer));
     afterRenderEffect(() => {
       this.activeView();
       if (this.mobileMenuOpen()) {
@@ -151,11 +162,12 @@ export class AppShellComponent {
 
   canUnbindLabel(label: CustomerLabel): boolean {
     const connection = this.workspace.connections().find((entry) => entry.id === label.connectionId);
-    return label.bindingStatus === 'active' && !!label.bindingId && !!connection && connection.canUnbind !== false &&
+    return !label.unbindPending && label.bindingStatus === 'active' && !!label.bindingId && !!connection && connection.canUnbind !== false &&
       connection.status === 'active' && connection.providerEnabled && connection.capabilities['unbinding'] === true;
   }
 
   labelState(label: CustomerLabel): string {
+    if (label.unbindPending) return 'pending';
     if (label.bindingStatus === 'active') return 'bound';
     if (label.bindingStatus) return 'pending';
     return this.canBindLabel(label) ? 'available' : 'unavailable';
@@ -222,7 +234,27 @@ export class AppShellComponent {
     const succeeded = companyId
       ? await this.workspace.unbind(bindingId, companyId)
       : await this.workspace.unbind(bindingId);
-    if (succeeded) this.bindNotice.set(this.locale.t('unbindSuccess'));
+    if (succeeded) this.bindNotice.set(this.locale.t(this.workspace.lastUnbindStatus() === 'pending' ? 'pending' : 'unbindSuccess'));
+  }
+
+  synchronizeLabels(): void {
+    void this.workspace.synchronizeLabels(this.supportCompanyScope());
+  }
+
+  setPriceDraft(productId: string, value: string): void {
+    this.priceDrafts.update((drafts) => ({ ...drafts, [productId]: value }));
+  }
+
+  validPriceDraft(product: CustomerProduct): boolean {
+    const value = this.priceDrafts()[product.id];
+    return value !== undefined && value.trim() !== '' && Number.isFinite(Number(value)) && Number(value) >= 0 && Number(value) <= 9999999 && Number(value) !== product.price;
+  }
+
+  async savePrice(product: CustomerProduct): Promise<void> {
+    if (!this.validPriceDraft(product)) return;
+    if (await this.workspace.updatePrice(product.id, Number(this.priceDrafts()[product.id]), this.supportCompanyScope())) {
+      this.priceDrafts.update((drafts) => { const next = { ...drafts }; delete next[product.id]; return next; });
+    }
   }
 
   onAuthenticated(): void {

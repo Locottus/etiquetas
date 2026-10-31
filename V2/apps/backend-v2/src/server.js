@@ -4,6 +4,7 @@ const { app } = require('./app');
 const { pool } = require('./db/pool');
 const { initializeLocalDemoData } = require('./bootstrap/demo-data');
 const { assertProductionConfig } = require('./bootstrap/production-config');
+const { assertRuntimeSchema } = require('./db/schema-health');
 
 const port = Number.parseInt(process.env.PORT ?? '5000', 10);
 
@@ -14,6 +15,8 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 let server;
 let reconcileTimer;
 let outboxTimer;
+let productSyncTimer;
+let emailTimer;
 
 async function start() {
   if (!pool || !app.locals.authService) {
@@ -21,10 +24,38 @@ async function start() {
   }
 
   assertProductionConfig();
+  if (app.locals.productSync) await assertRuntimeSchema(pool);
   if (process.env.V2_DEMO_MODE === 'true') {
     await initializeLocalDemoData(pool);
   }
   await app.locals.authService.bootstrapUsers();
+  if (app.locals.email?.health().enabled) {
+    if (!app.locals.email.health().configured) throw new Error('Email is enabled but SendGrid configuration is incomplete.');
+    await pool.query('SELECT 1 FROM esl_email_jobs LIMIT 0');
+    let running = false;
+    emailTimer = setInterval(async () => {
+      if (running) return;
+      running = true;
+      try { for (let count = 0; count < 10 && await app.locals.email.processBatch(); count++); }
+      catch (error) { console.error('Email worker failed', { code: error.code ?? error.name }); }
+      finally { running = false; }
+    }, 2000);
+    emailTimer.unref();
+  }
+  if (app.locals.productSync) {
+    await pool.query('SELECT 1 FROM esl_product_sync_jobs LIMIT 0');
+    let running = false;
+    productSyncTimer = setInterval(async () => {
+      if (running) return;
+      running = true;
+      try {
+        for (let count = 0; count < 20 && await app.locals.productSync.processBatch(); count++);
+      } catch (error) {
+        console.error('Product synchronization worker failed', { code: error.code ?? error.name });
+      } finally { running = false; }
+    }, 2000);
+    productSyncTimer.unref();
+  }
 
   // Durable outbox worker (only when V2_ASYNC_OPERATIONS=true); drains queued bind/unbind jobs.
   const outboxInterval = Number.parseInt(process.env.V2_OUTBOX_INTERVAL_MS ?? '2000', 10);
@@ -70,7 +101,7 @@ async function start() {
     reconcileTimer.unref();
   }
 
-  server = app.listen(port, () => {
+  server = app.listen(port, process.env.V2_LISTEN_HOST ?? '0.0.0.0', () => {
     console.log(`ESL CRM V2 API listening on port ${port}`);
   });
 }
@@ -83,6 +114,8 @@ start().catch((error) => {
 async function shutdown() {
   clearInterval(reconcileTimer);
   clearInterval(outboxTimer);
+  clearInterval(productSyncTimer);
+  clearInterval(emailTimer);
   if (app.locals.outboxHealth) app.locals.outboxHealth.workerRunning = false;
   if (!server) {
     if (pool) await pool.end();

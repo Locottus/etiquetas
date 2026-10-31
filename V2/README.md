@@ -48,6 +48,8 @@ For a complete Windows/PowerShell walkthrough, including both Angular portals, s
 
 ## Multiprovider workspace improvements
 
+The production synchronization flow now persists independent product/store/connection jobs, supports shared canonical stores, and exposes a single customer update action. See [Multiprovider operations and deployment](./docs/MULTIPROVIDER_OPERATIONS.md). Existing databases require migration 011 with a coordinated backend deployment; do not apply it while the old API is serving traffic.
+
 Both V2 portals share an interaction/accessibility baseline while retaining their
 existing visual identity. Search and provider/connection filters, explicit loading
 and retry feedback, keyboard-friendly mobile navigation, readable inventory rows

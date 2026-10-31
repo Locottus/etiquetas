@@ -18,7 +18,7 @@ public sealed class ProductImportRunner
     {
         var commit = commitOverride ?? config.Target.Commit;
         logger.Info($"Iniciando importación V2 en modo {(commit ? "commit" : "preview")}.");
-        logger.Info($"Destino explícito: companyId={config.Target.CompanyId}, connectionId={config.Target.ConnectionId}, storeId={config.Target.StoreId}.");
+        logger.Info($"Destino: companyId={config.Target.CompanyId}, storeId={config.Target.StoreId}.");
 
         var source = new ProductSource(config, logger);
         var queryResult = await source.ReadAsync(selectedExcelFile, cancellationToken);
@@ -47,10 +47,10 @@ public sealed class ProductImportRunner
                 ? await api.ImportProductsFileAsync(config.Target, workbook, token, commit: true, sync: config.Target.Sync, cancellationToken)
                 : preview;
             summary = summary.Add(result);
-            logger.Info($"Lote {index + 1}/{batches.Length}: válidos={result.Valid}, nuevos={result.Created}, actualizados={result.Updated}, sin cambios={result.Unchanged}, errores={result.Errors}, publicados={result.Published}, fallos proveedor={result.ProviderFailures}.");
+            logger.Info($"Lote {index + 1}/{batches.Length}: válidos={result.Valid}, nuevos={result.Created}, actualizados={result.Updated}, sin cambios={result.Unchanged}, errores={result.Errors}, destinos en cola={result.Queued}, fallos proveedor={result.ProviderFailures}.");
         }
 
-        var successful = summary.Errors == 0 && summary.ProviderFailures == 0;
+        var successful = summary.Errors == 0 && summary.ProviderFailures == 0 && config.Target.Sync && summary.Queued > 0;
         if (commit && successful && config.Source.Type.Equals("sqlserver", StringComparison.OrdinalIgnoreCase))
         {
             await source.RunPostSyncAsync(cancellationToken);
@@ -60,7 +60,7 @@ public sealed class ProductImportRunner
             logger.Warning("Se omitieron las consultas SQL post-sync porque la importación o publicación reportó errores.");
         }
 
-        logger.Info($"Ciclo finalizado: válidos={summary.Valid}, errores={summary.Errors}, publicados={summary.Published}, fallos proveedor={summary.ProviderFailures}.");
+        logger.Info($"Ciclo finalizado: válidos={summary.Valid}, errores={summary.Errors}, destinos en cola={summary.Queued}, fallos proveedor={summary.ProviderFailures}.");
         return summary;
     }
 

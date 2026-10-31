@@ -63,7 +63,7 @@ function fixture({ label = {}, product = {}, adapter = {}, failFinalization = fa
         return rows(p[0] === state.label.id && p[1] === state.label.companyId ? [state.label] : []);
       }
       if (sql.includes('FROM products WHERE')) return rows(p[0] === state.product.id && p[1] === state.product.companyId ? [state.product] : []);
-      if (sql.includes('SELECT status, redacted_payload FROM esl_operation_logs')) {
+      if (/SELECT status, redacted_payload(?:, normalized_code)? FROM esl_operation_logs/.test(sql)) {
         const type = sql.includes("operation_type = 'unbind'") ? 'unbind' : 'bind';
         return rows(state.operations.filter((operation) => operation.companyId === p[0] && operation.key === p[1] && operation.type === type));
       }
@@ -95,6 +95,7 @@ function fixture({ label = {}, product = {}, adapter = {}, failFinalization = fa
           .map(({ fingerprint }) => ({ fingerprint })));
       }
       if (sql.includes('SELECT id FROM labels WHERE')) return rows([{ id: state.label.id }]);
+      if (sql.includes('SELECT id FROM esl_operation_logs')) return rows(state.operations.filter((operation) => operation.id === p[0] && operation.status === 'pending'));
       if (sql.includes("SET status = 'active'")) {
         if (failFinalization) throw new Error('Simulated local persistence failure');
         const binding = state.bindings.find((entry) => entry.id === p[0]);
@@ -125,7 +126,7 @@ function fixture({ label = {}, product = {}, adapter = {}, failFinalization = fa
         assert.equal(binding.metadata.pendingUnbindId, p[1]);
         binding.status = 'unbound';
         delete binding.metadata.pendingUnbindId;
-        return rows([]);
+        return rows([binding]);
       }
       if (sql.includes("SET status = 'available'")) {
         assert.match(sql, /NOT EXISTS/);

@@ -15,6 +15,11 @@ services:
       - fast-price-v2-data:/var/lib/postgresql/data
       - ./infrastructure/db/fast-price-v2.schema.sql:/docker-entrypoint-initdb.d/001-schema.sql:ro
       - ./infrastructure/db/seeds/001_zkong_provider.sql:/docker-entrypoint-initdb.d/002-zkong-provider.sql:ro
+      - ./infrastructure/db/migrations/004_platform_admin_customer_access_audit.sql:/docker-entrypoint-initdb.d/004-audit.sql:ro
+      - ./infrastructure/db/migrations/005_user_password_sessions.sql:/docker-entrypoint-initdb.d/005-users.sql:ro
+      - ./infrastructure/db/migrations/011_multiprovider_product_sync.sql:/docker-entrypoint-initdb.d/011-products.sql:ro
+      - ./infrastructure/db/migrations/012_email_delivery.sql:/docker-entrypoint-initdb.d/012-email.sql:ro
+      - ./infrastructure/db/migrations/013_routing_integrity.sql:/docker-entrypoint-initdb.d/013-routing.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -37,6 +42,10 @@ services:
       V2_BOOTSTRAP_ADMIN_PASSWORD: ${V2_BOOTSTRAP_ADMIN_PASSWORD:?Set V2_BOOTSTRAP_ADMIN_PASSWORD in V2/.env}
       V2_DEMO_CUSTOMER_EMAIL: ${V2_DEMO_CUSTOMER_EMAIL:-}
       V2_DEMO_CUSTOMER_PASSWORD: ${V2_DEMO_CUSTOMER_PASSWORD:-}
+      V2_EMAIL_ENABLED: ${V2_EMAIL_ENABLED:-false}
+      V2_SENDGRID_API_KEY: ${V2_SENDGRID_API_KEY:-}
+      V2_EMAIL_FROM: ${V2_EMAIL_FROM:-}
+      V2_EMAIL_RETENTION_DAYS: ${V2_EMAIL_RETENTION_DAYS:-7}
       PORT: 5000
       DATABASE_URL: postgresql://${V2_DB_USER:-esl_v2_dev}:${V2_DB_PASSWORD}@database:5432/${V2_DB_NAME:-fast-price}
     depends_on:

@@ -2,11 +2,11 @@
 
 const { transaction } = require('../demo/simulator-bindings');
 
-const GRACE_MS = 60_000;
+const GRACE_MS = 300_000;
 
 // Resolves operations left as OPERATION_OUTCOME_UNKNOWN by asking the provider what it actually holds.
 // It only acts on unambiguous evidence; anything else is reported as unresolved for manual review.
-function createReconciliationService({ database, registry, graceMs = GRACE_MS, logger = console }) {
+function createReconciliationService({ database, registry, graceMs = GRACE_MS, logger = console, productSync = null }) {
   const adapterFor = (adapterKey) => registry.list().find((adapter) => adapter.adapterKey === adapterKey && adapter.simulated !== true);
 
   async function pendingOperations(companyId, operationId) {
@@ -15,6 +15,7 @@ function createReconciliationService({ database, registry, graceMs = GRACE_MS, l
              binding.label_id::text AS "labelId", binding.status AS "bindingStatus",
              binding.metadata AS "bindingMetadata", label.display_code AS "displayCode",
              connection.id::text AS "connectionId", connection.config AS "connectionConfig",
+             connection.status AS "connectionStatus", provider.active AS "providerEnabled",
              connection.secret_version AS "secretVersion", provider.adapter_key AS "adapterKey",
              product.id::text AS "productId", product.sku, product.gtin,
              COALESCE(binding.metadata->>'externalStoreId', mapping.external_id) AS "externalStoreId"
@@ -26,7 +27,10 @@ function createReconciliationService({ database, registry, graceMs = GRACE_MS, l
       JOIN esl_providers AS provider ON provider.id = connection.provider_id
       LEFT JOIN esl_store_mappings AS mapping ON mapping.connection_id = binding.connection_id
         AND mapping.store_id = label.store_id AND mapping.company_id = binding.company_id AND mapping.status = 'active'
-      WHERE op.company_id = $1::uuid AND op.status = 'pending' AND op.normalized_code = 'OPERATION_OUTCOME_UNKNOWN'
+      WHERE op.company_id = $1::uuid AND op.status = 'pending'
+        AND (op.normalized_code = 'OPERATION_OUTCOME_UNKNOWN' OR (op.normalized_code IS NULL AND NOT EXISTS (
+          SELECT 1 FROM esl_outbox WHERE operation_id = op.id AND status IN ('queued', 'leased')
+        )))
         AND op.operation_type IN ('bind', 'unbind') AND op.started_at < NOW() - ($2::int * INTERVAL '1 millisecond')
         AND ($3::uuid IS NULL OR op.id = $3::uuid)
       ORDER BY op.started_at
@@ -37,13 +41,23 @@ function createReconciliationService({ database, registry, graceMs = GRACE_MS, l
 
   async function settle(client, op, { binding, label, operation, code }) {
     await client.query('SELECT id FROM labels WHERE id = $1::uuid FOR UPDATE', [op.labelId]);
-    await client.query(binding, [op.bindingId]);
+    const current = (await client.query(`SELECT binding.last_operation_id::text AS "lastOperationId", binding.metadata
+      FROM esl_operation_logs AS operation
+      JOIN product_label_bindings AS binding ON binding.id = operation.local_id AND binding.company_id = operation.company_id
+      WHERE operation.id = $1::uuid AND operation.status = 'pending' AND binding.id = $2::uuid AND binding.label_id = $3::uuid
+      FOR UPDATE OF operation, binding`, [op.operationId, op.bindingId, op.labelId])).rows[0];
+    if (!current || (op.type === 'bind' ? current.lastOperationId !== op.operationId : current.metadata?.pendingUnbindId !== op.operationId)) return false;
+    if (!(await client.query(binding, [op.bindingId])).rowCount) return false;
     if (label) await client.query(label, [op.labelId]);
     await client.query(`
       UPDATE esl_operation_logs SET status = $2, normalized_code = $3, completed_at = NOW(),
         message = 'Resolved by reconciliation against provider state'
       WHERE id = $1::uuid AND status = 'pending'
     `, [op.operationId, operation, code]);
+    if (productSync && op.type === 'bind' && operation === 'succeeded') {
+      await productSync.schedule(client, { companyId: op.companyId, productIds: [op.productId], correlationId: `reconcile:${op.operationId}` });
+    }
+    return true;
   }
 
   const SQL = {
@@ -79,7 +93,9 @@ function createReconciliationService({ database, registry, graceMs = GRACE_MS, l
       let outcome = 'unresolved';
       let reason = 'ADAPTER_UNAVAILABLE';
       try {
-        if (adapter?.listLabels && op.externalStoreId) {
+        if (op.connectionStatus !== 'active' || op.providerEnabled !== true) {
+          reason = 'PROVIDER_CONNECTION_INACTIVE';
+        } else if (adapter?.listLabels && op.externalStoreId) {
           const key = `${op.connectionId}:${op.externalStoreId}`;
           if (!inventories.has(key)) {
             const connection = { id: op.connectionId, companyId, secretVersion: op.secretVersion, config: op.connectionConfig ?? {} };
@@ -87,7 +103,7 @@ function createReconciliationService({ database, registry, graceMs = GRACE_MS, l
             inventories.set(key, new Map(labels.map((entry) => [entry.displayCode, entry.productExternalId])));
           }
           const inventory = inventories.get(key);
-          const expected = adapter.externalProductId({ id: op.productId, sku: op.sku, gtin: op.gtin });
+          const expected = adapter.externalProductId({ id: op.productId, sku: op.sku, gtin: op.gtin }, { companyId, connectionId: op.connectionId, externalStoreId: op.externalStoreId });
           const code = op.bindingMetadata?.externalLabelId ?? op.displayCode;
           const actual = inventory.has(code) ? inventory.get(code) : null;
           const isBind = op.type === 'bind';
@@ -99,9 +115,9 @@ function createReconciliationService({ database, registry, graceMs = GRACE_MS, l
           else if (!isBind && actual === expected) plan = SQL.releaseUnbind;
 
           if (plan) {
-            await transaction(database, (client) => settle(client, op, plan));
-            outcome = plan.code === 'RECONCILED_CONFIRMED' ? 'confirmed' : 'released';
-            reason = plan.code;
+            const settled = await transaction(database, (client) => settle(client, { ...op, companyId }, plan));
+            outcome = settled ? plan.code === 'RECONCILED_CONFIRMED' ? 'confirmed' : 'released' : 'unresolved';
+            reason = settled ? plan.code : 'STALE_OPERATION';
           } else {
             reason = 'PROVIDER_STATE_CONFLICT';
           }
@@ -121,7 +137,7 @@ function createReconciliationService({ database, registry, graceMs = GRACE_MS, l
   async function reconcileAll() {
     const companies = await database.query(`
       SELECT DISTINCT company_id::text AS id FROM esl_operation_logs
-      WHERE status = 'pending' AND normalized_code = 'OPERATION_OUTCOME_UNKNOWN'
+      WHERE status = 'pending' AND (normalized_code = 'OPERATION_OUTCOME_UNKNOWN' OR normalized_code IS NULL)
     `);
     const totals = { checked: 0, confirmed: 0, released: 0, unresolved: 0 };
     for (const { id } of companies.rows) {

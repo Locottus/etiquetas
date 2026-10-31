@@ -4,6 +4,8 @@ export type V2Language = 'en' | 'es' | 'fr' | 'pt';
 
 const strings: Record<V2Language, Record<string, string>> = {
   en: {
+    noSyncTargets: 'There are no linked labels ready to update. Contact your administrator.',
+    syncLabels: 'Update labels', syncPending: 'Pending', syncSent: 'Accepted by provider', syncFailed: 'Needs attention', savePrice: 'Save price', price: 'Price',
     providerCount: 'providers', rejected: 'Rejected', unbindUnavailable: 'Unbinding requires an active connection and enabled unbinding capability.',
     batchLimit: 'Select up to 20 labels per batch.', productAmbiguous: 'This code matches multiple products. Select the product from the list.',
     labelAmbiguous: 'This code exists in multiple connections. Filter by connection or select the exact label from the list.',
@@ -58,6 +60,8 @@ const strings: Record<V2Language, Record<string, string>> = {
     scannerUnsupported: 'Camera scanning is unavailable. Enter the code manually.'
   },
   es: {
+    noSyncTargets: 'No hay etiquetas vinculadas disponibles para actualizar. Contacta al administrador.',
+    syncLabels: 'Actualizar etiquetas', syncPending: 'Pendientes', syncSent: 'Aceptadas por el proveedor', syncFailed: 'Requieren atencion', savePrice: 'Guardar precio', price: 'Precio',
     providerCount: 'proveedores', rejected: 'Rechazada', unbindUnavailable: 'Para desvincular se requiere una conexión activa con esa capacidad habilitada.',
     batchLimit: 'Selecciona hasta 20 etiquetas por lote.', productAmbiguous: 'El código coincide con varios productos. Selecciona el producto de la lista.',
     labelAmbiguous: 'El código existe en varias conexiones. Filtra por conexión o selecciona la etiqueta exacta de la lista.',
@@ -112,6 +116,8 @@ const strings: Record<V2Language, Record<string, string>> = {
     scannerUnsupported: 'Escaneo no disponible. Ingresa el código manualmente.'
   },
   fr: {
+    noSyncTargets: 'Aucune etiquette liee ne peut etre actualisee. Contactez votre administrateur.',
+    syncLabels: 'Actualiser les etiquettes', syncPending: 'En attente', syncSent: 'Acceptees par le fournisseur', syncFailed: 'A verifier', savePrice: 'Enregistrer le prix', price: 'Prix',
     providerCount: 'fournisseurs', rejected: 'Rejetée', unbindUnavailable: 'La déliaison nécessite une connexion active et une capacité de déliaison activée.',
     batchLimit: 'Sélectionnez jusqu’à 20 étiquettes par lot.', productAmbiguous: 'Ce code correspond à plusieurs produits. Choisissez le produit dans la liste.',
     labelAmbiguous: 'Ce code existe dans plusieurs connexions. Filtrez par connexion ou choisissez l’étiquette exacte dans la liste.',
@@ -166,6 +172,8 @@ const strings: Record<V2Language, Record<string, string>> = {
     scannerUnsupported: 'Scanner indisponible. Saisissez le code manuellement.'
   },
   pt: {
+    noSyncTargets: 'Nao ha etiquetas vinculadas disponiveis para atualizar. Contate o administrador.',
+    syncLabels: 'Atualizar etiquetas', syncPending: 'Pendentes', syncSent: 'Aceitas pelo fornecedor', syncFailed: 'Requerem atencao', savePrice: 'Salvar preco', price: 'Preco',
     providerCount: 'fornecedores', rejected: 'Rejeitada', unbindUnavailable: 'Desvincular exige uma conexão ativa com essa capacidade habilitada.',
     batchLimit: 'Selecione até 20 etiquetas por lote.', productAmbiguous: 'O código corresponde a vários produtos. Selecione o produto na lista.',
     labelAmbiguous: 'O código existe em várias conexões. Filtre por conexão ou selecione a etiqueta exata na lista.',

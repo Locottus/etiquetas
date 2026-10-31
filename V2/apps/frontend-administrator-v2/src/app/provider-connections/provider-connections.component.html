@@ -3,6 +3,23 @@
   <p>{{ locale.t('pcHelp') }}</p>
   @if (busy()) { <p role="status">{{ locale.t('loading') }}</p> }
   @if (error()) { <p class="setup-error" role="alert">{{ error() }}</p> }
+  <ng-template #schemaFields let-form="form" let-schema="schema" let-secret="secret">
+    <div [formGroup]="form">
+      @for (field of fields(schema); track field.name) {
+        <label>{{ field.title ?? field.name }}
+          @if (field.enum) {
+            <select [formControlName]="field.name"><option value="">{{ locale.t('selectOption') }}</option>@for (value of field.enum; track value) {<option [ngValue]="value">{{ value }}</option>}</select>
+          } @else if (field.type === 'boolean') {
+            <input type="checkbox" [formControlName]="field.name">
+          } @else if (field.type === 'object' || field.type === 'array') {
+            <textarea [formControlName]="field.name" rows="4"></textarea>
+          } @else {
+            <input [formControlName]="field.name" [type]="secret ? 'password' : field.type === 'integer' || field.type === 'number' ? 'number' : 'text'" [attr.min]="field.minimum" [attr.max]="field.maximum" [attr.maxlength]="field.maxLength" autocomplete="off">
+          }
+        </label>
+      }
+    </div>
+  </ng-template>
 
   <section class="setup-panel">
     <h2>{{ locale.t('pcCompany') }}</h2>
@@ -23,6 +40,16 @@
       </fieldset>
     </form>
   </section>
+  @if (unusedAdapters().length) {
+    <section class="setup-panel"><h2>{{ locale.t('addProvider') }}</h2>
+      <form [formGroup]="providerForm" (ngSubmit)="registerProvider()"><fieldset [disabled]="busy()">
+        <label>{{ locale.t('providerCode') }}<input formControlName="code" maxlength="60"></label>
+        <label>{{ locale.t('pcCompanyName') }}<input formControlName="displayName" maxlength="140"></label>
+        <label>{{ locale.t('installedAdapter') }}<select formControlName="adapterKey"><option value="">{{ locale.t('selectOption') }}</option>@for (adapter of unusedAdapters(); track adapter.adapterKey) {<option [value]="adapter.adapterKey">{{ adapter.adapterKey }} ({{ adapter.version }})</option>}</select></label>
+        <button type="submit" [disabled]="providerForm.invalid">{{ locale.t('addProvider') }}</button>
+      </fieldset></form>
+    </section>
+  }
 
   @if (companyId()) {
     <section class="setup-panel">
@@ -49,14 +76,20 @@
       </div>
     </section>
     <section class="setup-panel">
-      <h2>{{ locale.t('pcCreateConnection') }} · ZKONG</h2>
+      <h2>{{ locale.t('pcCreateConnection') }}</h2>
+      <label>{{ locale.t('pcProvider') }}<select [value]="providerCode()" [disabled]="busy()" (change)="selectProvider($any($event.target).value)">@for (provider of providers(); track provider.code) {<option [value]="provider.code">{{ provider.displayName }}</option>}</select></label>
       <form [formGroup]="connectionForm" (ngSubmit)="createConnection()">
         <fieldset [disabled]="busy()">
           <label>{{ locale.t('connectionName') }}<input formControlName="name" maxlength="180" required></label>
+          @if (providerCode() === 'zkong') {
           <label>{{ locale.t('pcAccount') }}<input formControlName="account" maxlength="200" autocomplete="off" required></label>
           <label>{{ locale.t('pcBaseUrl') }}<input formControlName="baseUrl" type="url" placeholder="https://…"></label>
           <label>{{ locale.t('pcPassword') }}<input formControlName="password" type="password" maxlength="500" autocomplete="new-password" required></label>
-          <button type="submit" [disabled]="connectionForm.invalid">{{ locale.t('pcCreateConnection') }}</button>
+          } @else {
+            <ng-container [ngTemplateOutlet]="schemaFields" [ngTemplateOutletContext]="{ form: configFields, schema: selectedProvider()?.configSchema, secret: false }" />
+            <ng-container [ngTemplateOutlet]="schemaFields" [ngTemplateOutletContext]="{ form: secretFields, schema: selectedProvider()?.secretSchema, secret: true }" />
+          }
+          <button type="submit" [disabled]="!providerCode() || (providerCode() === 'zkong' ? connectionForm.invalid : connectionForm.controls.name.invalid || configFields.invalid || secretFields.invalid)">{{ locale.t('pcCreateConnection') }}</button>
         </fieldset>
       </form>
     </section>
@@ -76,6 +109,7 @@
         <div class="actions">
           <button type="button" [disabled]="busy()" (click)="test()">{{ locale.t('pcRetest') }}</button>
           <button type="button" [disabled]="busy()" (click)="discover()">{{ locale.t('pcDiscover') }}</button>
+          <button type="button" [disabled]="busy()" (click)="setConnectionEnabled(current.status !== 'active')">{{ locale.t(current.status === 'active' ? 'disableConnection' : 'enableConnection') }}</button>
         </div>
         @if (current.providerCode === 'zkong') {
           <h3>{{ locale.t('pcCredentials') }}</h3>
@@ -87,6 +121,13 @@
               <button type="submit" [disabled]="credentialsForm.invalid">{{ locale.t('pcSaveCredentials') }}</button>
             </fieldset>
           </form>
+        } @else {
+          <h3>{{ locale.t('providerConfiguration') }}</h3>
+          <form (ngSubmit)="saveCredentials()"><fieldset [disabled]="busy()">
+            <ng-container [ngTemplateOutlet]="schemaFields" [ngTemplateOutletContext]="{ form: editConfigFields, schema: editingProvider()?.configSchema, secret: false }" />
+            <ng-container [ngTemplateOutlet]="schemaFields" [ngTemplateOutletContext]="{ form: editSecretFields, schema: editingProvider()?.secretSchema, secret: true }" />
+            <button type="submit" [disabled]="editConfigFields.invalid">{{ locale.t('pcSaveCredentials') }}</button>
+          </fieldset></form>
         }
       </section>
       @if (discovered()) {
@@ -102,6 +143,7 @@
                 }
               </select>
             </label>
+            <label>{{ locale.t('canonicalStore') }}<select [value]="canonicalStoreId()" (change)="canonicalStoreId.set($any($event.target).value)"><option value="">{{ locale.t('newProviderStore') }}</option>@for (store of companyStores(); track store.id) {<option [value]="store.id">{{ store.name }} ({{ store.code }})</option>}</select></label>
             <button type="button" [disabled]="!selectedStore()?.enabled || !!selectedStore()?.storeId" (click)="mapStore()">{{ locale.t('pcMapStore') }}</button>
           </fieldset>
           @if (selectedStore()?.storeId) { <p>{{ locale.t('pcMapped') }}: {{ selectedStore()?.storeId }}</p> }
@@ -122,6 +164,28 @@
         </section>
       }
     }
+    <section class="setup-panel">
+      <h2>{{ locale.t('canonicalStore') }}</h2>
+      <form [formGroup]="storeForm" (ngSubmit)="createStore()"><fieldset [disabled]="busy()">
+        <label>{{ locale.t('pcCompanyCode') }}<input formControlName="code" maxlength="80"></label>
+        <label>{{ locale.t('pcCompanyName') }}<input formControlName="name" maxlength="180"></label>
+        <button type="submit" [disabled]="storeForm.invalid">{{ locale.t('createStore') }}</button>
+      </fieldset></form>
+    </section>
+    <section class="setup-panel">
+      <h2>{{ locale.t('syncLabels') }}</h2>
+      <div class="actions">
+        <button type="button" [disabled]="busy()" (click)="synchronize()">{{ locale.t('syncLabels') }}</button>
+        <button type="button" [disabled]="busy()" (click)="refreshSync()">{{ locale.t('refresh') }}</button>
+        <button type="button" [disabled]="busy() || !syncState()?.failed" (click)="synchronize(true)">{{ locale.t('retry') }}</button>
+      </div>
+      @if (syncState(); as state) {
+        <p role="status">{{ locale.t('syncPending') }}: {{ state.pending }} · {{ locale.t('syncSent') }}: {{ state.synced }} · {{ locale.t('syncFailed') }}: {{ state.failed }}</p>
+        <div class="connection-list"><table><thead><tr><th>{{ locale.t('pcProducts') }}</th><th>{{ locale.t('pcProvider') }}</th><th>{{ locale.t('connectionName') }}</th><th>{{ locale.t('canonicalStore') }}</th><th>{{ locale.t('pcStatus') }}</th></tr></thead><tbody>
+          @for (target of state.targets ?? []; track target.id) {<tr><td>{{ target.productTitle }}</td><td>{{ target.providerName }}</td><td>{{ target.connectionName }}</td><td>{{ target.storeName }}</td><td>{{ target.status }} @if (target.errorCode) { ({{ target.errorCode }}) }</td></tr>}
+        </tbody></table></div>
+      }
+    </section>
     <section class="setup-panel">
       <h2>{{ locale.t('pcReconcile') }}</h2>
       <p>{{ locale.t('pcReconcileHelp') }}</p>

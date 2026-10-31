@@ -4,6 +4,8 @@ export type V2Language = 'en' | 'es' | 'fr' | 'pt';
 
 const strings: Record<V2Language, Record<string, string>> = {
   en: {
+    enableConnection: 'Enable connection', disableConnection: 'Disable connection',
+    providerConfiguration: 'Provider configuration', canonicalStore: 'Company store', newProviderStore: 'New store', createStore: 'Create store', syncLabels: 'Update labels', syncPending: 'Pending', syncSent: 'Accepted by provider', syncFailed: 'Needs attention',
     accessPoints: 'Access points', providerTemplates: 'Plantillas', providerMedia: 'Media', providerImport: 'Excel import',
     pcSavedConnections: "Saved connections",
     pcNoConnections: "This company has no connections.",
@@ -144,6 +146,8 @@ const strings: Record<V2Language, Record<string, string>> = {
     companyContext: 'DEMO COMPANY', noProviders: 'No providers registered.', lastCheckLabel: 'LAST CHECK'
   },
   es: {
+    enableConnection: 'Habilitar conexion', disableConnection: 'Deshabilitar conexion',
+    providerConfiguration: 'Configuracion del proveedor', canonicalStore: 'Sucursal de la empresa', newProviderStore: 'Nueva sucursal', createStore: 'Crear sucursal', syncLabels: 'Actualizar etiquetas', syncPending: 'Pendientes', syncSent: 'Aceptadas por el proveedor', syncFailed: 'Requieren atencion',
     accessPoints: 'Access points', providerTemplates: 'Plantillas', providerMedia: 'Media', providerImport: 'Importar Excel',
     pcSavedConnections: "Conexiones guardadas",
     pcNoConnections: "Esta empresa no tiene conexiones.",
@@ -284,6 +288,8 @@ const strings: Record<V2Language, Record<string, string>> = {
     companyContext: 'EMPRESA DEMO', noProviders: 'No hay proveedores registrados.', lastCheckLabel: 'ÚLTIMA REVISIÓN'
   },
   fr: {
+    enableConnection: 'Activer la connexion', disableConnection: 'Desactiver la connexion',
+    providerConfiguration: 'Configuration du fournisseur', canonicalStore: 'Magasin', newProviderStore: 'Nouveau magasin', createStore: 'Creer un magasin', syncLabels: 'Actualiser les etiquettes', syncPending: 'En attente', syncSent: 'Acceptees par le fournisseur', syncFailed: 'A verifier',
     accessPoints: 'Access points', providerTemplates: 'Plantillas', providerMedia: 'Media', providerImport: 'Import Excel',
     routeConfirmHelp: 'Simulateur uniquement : inscrivez explicitement l’identité de cette étiquette dans la connexion cible, puis changez sa route. Choisir une connexion ne modifie rien.',
     targetLabelIdentity: 'ID vérifié de l’étiquette dans le simulateur cible', confirmRoute: 'Confirmer l’identité et changer la route',
@@ -374,6 +380,8 @@ const strings: Record<V2Language, Record<string, string>> = {
     companyContext: 'ENTREPRISE DÉMO', noProviders: 'Aucun fournisseur enregistré.', lastCheckLabel: 'DERNIÈRE VÉRIFICATION'
   },
   pt: {
+    enableConnection: 'Ativar conexao', disableConnection: 'Desativar conexao',
+    providerConfiguration: 'Configuracao do fornecedor', canonicalStore: 'Filial', newProviderStore: 'Nova filial', createStore: 'Criar filial', syncLabels: 'Atualizar etiquetas', syncPending: 'Pendentes', syncSent: 'Aceitas pelo fornecedor', syncFailed: 'Requerem atencao',
     accessPoints: 'Access points', providerTemplates: 'Plantillas', providerMedia: 'Media', providerImport: 'Importar Excel',
     routeConfirmHelp: 'Somente simulador: registre explicitamente a identidade desta etiqueta na conexão de destino e altere sua rota. Selecionar uma conexão não muda nada.',
     targetLabelIdentity: 'ID verificado da etiqueta no simulador de destino', confirmRoute: 'Confirmar identidade e alterar rota',

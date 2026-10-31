@@ -21,7 +21,7 @@ export class ProviderResourceScope {
     return this.run(async () => { const result = await this.api.companies(); if (!this.destroyRef.destroyed) this.companies.set(result.companies); });
   }
 
-  selectCompany(id: string): Promise<void> {
+  selectCompany(id: string, companyOnly = false): Promise<void> {
     if (this.busy()) return Promise.resolve();
     this.companyId.set(id);
     this.connectionId.set('');
@@ -30,6 +30,11 @@ export class ProviderResourceScope {
     this.stores.set([]);
     this.error.set(null);
     return id ? this.run(async () => {
+      if (companyOnly) {
+        const result = await this.api.stores(id);
+        if (!this.destroyRef.destroyed) this.stores.set(result.stores.map((store) => ({ externalId: store.id, name: store.name, enabled: true, storeId: store.id })));
+        return;
+      }
       const result = await this.api.connections(id);
       if (!this.destroyRef.destroyed) this.connections.set(result.connections);
     }) : Promise.resolve();

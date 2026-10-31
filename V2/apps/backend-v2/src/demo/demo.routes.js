@@ -6,6 +6,7 @@ const { createProblemDetails } = require('@esl-v2/shared-contracts');
 const { effectiveCapabilities } = require('@esl-v2/provider-sdk');
 const { installSimulatorOnboarding } = require('./simulator-onboarding');
 const { createSimulatorBindingService } = require('./simulator-bindings');
+const { rateLimit } = require('express-rate-limit');
 
 const DEMO_COMPANY_CODE = 'V2-DEMO-MULTIPROVIDER';
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -36,7 +37,7 @@ function supportAuditDetails(request) {
   return bindingMatch ? { bindingId: bindingMatch[1] } : {};
 }
 
-function createDemoRouter({ database, registry, authenticate, authorizeAdmin, authorizeCustomer, mode = 'demo', allowSupportMode = mode === 'demo', bindingService = null }) {
+function createDemoRouter({ database, registry, authenticate, authorizeAdmin, authorizeCustomer, mode = 'demo', allowSupportMode = mode === 'demo', bindingService = null, productSync = null }) {
   const router = Router();
   const production = mode === 'production';
   const drivable = (adapter) => (adapter.simulated === true) !== production;
@@ -468,6 +469,7 @@ function createDemoRouter({ database, registry, authenticate, authorizeAdmin, au
                  ) AS "storeMapped",
                  product.id::text AS "suggestedProductId", product.title AS "suggestedProductTitle",
                  binding.id::text AS "bindingId", binding.status AS "bindingStatus",
+                 COALESCE(binding.metadata ? 'pendingUnbindId', FALSE) AS "unbindPending",
                  binding.product_id::text AS "boundProductId"
           FROM labels AS label
           JOIN esl_connections AS connection ON connection.id = label.connection_id
@@ -502,6 +504,7 @@ function createDemoRouter({ database, registry, authenticate, authorizeAdmin, au
         }),
         products: products.rows,
         labels: labels.rows,
+        synchronization: productSync ? await productSync.status({ companyId: company.id }) : null,
       });
     } catch (error) {
       next(error);
@@ -552,6 +555,30 @@ function createDemoRouter({ database, registry, authenticate, authorizeAdmin, au
     }
   });
 
+  if (productSync) {
+    router.put('/customer/products/:productId/price', async (request, response, next) => {
+      if (!UUID_PATTERN.test(request.params.productId)) return sendProblem(response, request, 400, 'INVALID_REQUEST', 'Invalid product ID');
+      if (Object.keys(request.body ?? {}).some((key) => !['price', 'companyId'].includes(key))) return sendProblem(response, request, 400, 'ROUTING_OVERRIDE_FORBIDDEN', 'Routing is server controlled');
+      try {
+        response.status(202).json(await productSync.updatePrice({ companyId: request.customerCompanyId, productId: request.params.productId, price: request.body?.price, correlationId: request.correlationId, actor: { id: request.auth.sub, role: request.auth.role } }));
+      } catch (error) {
+        if (error.status >= 400 && error.status < 500) return sendProblem(response, request, error.status, error.code, error.code);
+        next(error);
+      }
+    });
+    router.get('/customer/product-sync', async (request, response, next) => {
+      try { response.json(await productSync.status({ companyId: request.customerCompanyId })); } catch (error) { next(error); }
+    });
+    router.post('/customer/product-sync', rateLimit({ windowMs: 60000, limit: 10, keyGenerator: (request) => request.customerCompanyId,
+      standardHeaders: 'draft-8', legacyHeaders: false, handler: (request, response) => sendProblem(response, request, 429, 'SYNC_RATE_LIMITED', 'Please wait before requesting another update') }), async (request, response, next) => {
+      const body = request.body ?? {};
+      if (Object.keys(body).some((key) => key !== 'companyId')) return sendProblem(response, request, 400, 'ROUTING_OVERRIDE_FORBIDDEN', 'Routing is server controlled');
+      try {
+        response.status(202).json(await productSync.enqueue({ companyId: request.customerCompanyId, boundOnly: true, correlationId: request.correlationId, actor: { id: request.auth.sub, role: request.auth.role } }));
+      } catch (error) { next(error); }
+    });
+  }
+
   router.post('/customer/bindings/:bindingId/unbind', async (request, response, next) => {
     const { idempotencyKey } = request.body ?? {};
     if (idempotencyKey !== undefined &&
@@ -564,6 +591,7 @@ function createDemoRouter({ database, registry, authenticate, authorizeAdmin, au
         idempotencyKey, correlationId: request.correlationId,
       });
       if (outcome.problem) return sendProblem(response, request, ...outcome.problem);
+      if (outcome.status === 'rejected') return sendProblem(response, request, 409, outcome.code, 'Operation was not applied; submit a new intent');
       response.json(outcome);
     } catch (error) {
       next(error);

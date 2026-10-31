@@ -78,4 +78,16 @@ public sealed class ProductMapperTests
         Assert.Equal(1, summary.ProviderFailures);
         Assert.Equal("PROVIDER_UNAVAILABLE", Assert.Single(summary.ErrorCodes));
     }
+
+    [Fact]
+    public void CountsDurablyQueuedTargetsWithoutClaimingProviderCompletion()
+    {
+        using var json = JsonDocument.Parse("""
+        {"valid":2,"errors":0,"providerSync":{"published":0,"queued":4,"failed":0,"errorCodes":[]}}
+        """);
+        var summary = ImportSummary.Parse(json.RootElement);
+        Assert.Equal(0, summary.Published);
+        Assert.Equal(4, summary.Queued);
+        Assert.Equal(8, summary.Add(summary).Queued);
+    }
 }

@@ -7,7 +7,8 @@ import { ProviderConnectionsComponent } from './provider-connections.component';
 describe('ProviderConnectionsComponent', () => {
   const api = {
     companies: vi.fn(), createCompany: vi.fn(), createConnection: vi.fn(), saveCredentials: vi.fn(), connections: vi.fn(),
-    test: vi.fn(), discover: vi.fn(), mapStore: vi.fn(), importStore: vi.fn(), reconcile: vi.fn()
+    test: vi.fn(), discover: vi.fn(), mapStore: vi.fn(), importStore: vi.fn(), reconcile: vi.fn(),
+    connectionProviders: vi.fn(), stores: vi.fn(), createStore: vi.fn(), productSyncStatus: vi.fn(), synchronize: vi.fn(), adapters: vi.fn(), registerProvider: vi.fn(), setConnectionEnabled: vi.fn()
   };
   const ready = { status: 'ready' as const };
   const connection = { id: 'conn-1', name: 'Account', providerCode: 'zkong', status: 'active', account: 'user', baseUrl: 'https://api.zkong.com', secretVersion: 1, lastTestAt: null, lastTestStatus: 'ready' as const, lastErrorCode: null };
@@ -17,6 +18,10 @@ describe('ProviderConnectionsComponent', () => {
     api.companies.mockResolvedValue({ companies: [{ id: 'company-1', code: 'ACME', name: 'Acme' }] });
     api.createConnection.mockResolvedValue({ id: connection.id, name: connection.name, test: ready });
     api.connections.mockResolvedValue({ connections: [connection] });
+    api.connectionProviders.mockResolvedValue({ providers: [{ code: 'zkong', displayName: 'ZKONG', adapterKey: 'zkong', configSchema: {}, secretSchema: {} }] });
+    api.adapters.mockResolvedValue({ adapters: [] });
+    api.stores.mockResolvedValue({ stores: [] });
+    api.productSyncStatus.mockResolvedValue({ total: 0, pending: 0, synced: 0, failed: 0, targets: [] });
     TestBed.configureTestingModule({
       imports: [ProviderConnectionsComponent], providers: [{ provide: ProviderConnectionsService, useValue: api }]
     });
@@ -216,6 +221,38 @@ describe('ProviderConnectionsComponent', () => {
     expect(page.credentialsForm.controls.password.valid).toBe(true);
     expect(TestBed.inject(LocalizationService).t('pcKeepPassword')).toBe('Dejar vacío para conservar la guardada');
     TestBed.inject(LocalizationService).setLanguage('en');
+  });
+
+  it('creates a different installed provider using schema fields and clears its secret', async () => {
+    const { fixture, page } = await setup();
+    page.providers.update((providers) => [...providers, { code: 'vendor-b', displayName: 'Vendor B', adapterKey: 'vendor-b',
+      configSchema: { required: ['tenant'], properties: { tenant: { type: 'string' }, retries: { type: 'integer', minimum: 1 } } },
+      secretSchema: { required: ['apiKey'], properties: { apiKey: { type: 'string' } } },
+    }]);
+    page.selectProvider('vendor-b');
+    page.connectionForm.controls.name.setValue('Second provider');
+    page.configFields.controls['tenant'].setValue('damas');
+    page.configFields.controls['retries'].setValue('2');
+    page.secretFields.controls['apiKey'].setValue('test-only-secret');
+    fixture.detectChanges();
+    await page.createConnection();
+    expect(api.createConnection).toHaveBeenCalledWith('company-1', { providerCode: 'vendor-b', name: 'Second provider', config: { tenant: 'damas', retries: 2 }, secret: { apiKey: 'test-only-secret' } });
+    expect(page.secretFields.controls['apiKey'].value).toBeNull();
+    expect(fixture.nativeElement.textContent).not.toContain('test-only-secret');
+  });
+
+  it('maps a provider store into an existing company branch and queues synchronization', async () => {
+    const { page } = await setup();
+    page.connection.set(connection);
+    page.stores.set([{ externalId: 'external-b', name: 'Vendor B Centro', enabled: true, storeId: null }]);
+    page.selectStore('external-b');
+    page.canonicalStoreId.set('damas-centro');
+    api.mapStore.mockResolvedValue({ storeId: 'damas-centro', externalStoreId: 'external-b' });
+    await page.mapStore();
+    expect(api.mapStore).toHaveBeenCalledWith('company-1', 'conn-1', { externalStoreId: 'external-b', storeId: 'damas-centro' });
+    api.synchronize.mockResolvedValue({ queued: 2 });
+    await page.synchronize();
+    expect(api.synchronize).toHaveBeenCalledWith('company-1', false);
   });
 
 });

@@ -194,7 +194,7 @@ function createOperationsRouter({ database, authenticate, authorizeAdmin, reconc
       const operation = await database.query(`
         SELECT company_id::text AS "companyId"
         FROM esl_operation_logs
-        WHERE id = $1::uuid AND status = 'pending' AND normalized_code = 'OPERATION_OUTCOME_UNKNOWN'
+        WHERE id = $1::uuid AND status = 'pending' AND (normalized_code = 'OPERATION_OUTCOME_UNKNOWN' OR normalized_code IS NULL)
           AND operation_type IN ('bind', 'unbind')
       `, [request.params.operationId]);
       if (!operation.rows[0]) return sendProblem(request, response, 409, 'OPERATION_NOT_RECONCILABLE', 'Operation is not eligible for reconciliation');

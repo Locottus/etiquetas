@@ -8,7 +8,7 @@ Windows Forms product import daemon ported from the V1 C# application. It remain
 - Maps V1 Spanish/legacy column names to V2's provider-neutral product import fields.
 - Exports a timestamped XLSX backup before sending data.
 - Authenticates to `/api/v2/auth/login` and uploads XLSX batches to the V2 admin import endpoint.
-- Uses an explicit `companyId`, `connectionId` and `storeId`; it never chooses a provider or connection implicitly.
+- Uses an explicit company and canonical store; the backend routes publication to all mapped providers. The legacy `connectionId` configuration value is ignored for product import.
 - Previews every batch. `target.commit` defaults to `false`; only set it to `true` to write products and request publication through the V2 provider adapter.
 - Runs configured SQL post-sync steps only after a committed import reports no validation or provider publication errors.
 - Provides manual execution, API/source checks, file logging and an optional daily schedule in the WinForms UI.
@@ -44,7 +44,7 @@ The daily timer runs only when `schedule.enabled` is `true`. The schedule time c
 
 ## Import behavior and limits
 
-V2's import endpoint is `POST /api/v2/admin/companies/{companyId}/connections/{connectionId}/import-file/products?storeId={storeId}&commit={true|false}&sync={true|false}`. The daemon sends raw XLSX request bodies, first with `commit=false`, then with the configured commit/sync values. Server validation, per-row errors, product persistence and provider publication remain owned by V2.
+V2's import endpoint is `POST /api/v2/admin/companies/{companyId}/import-file/products?storeId={storeId}&commit={true|false}&sync={true|false}`. The daemon sends XLSX as `application/octet-stream`, first as a preview, then with the configured commit/sync values. The backend atomically persists canonical products and independent publication jobs for all mapped connections. `queued` counts durable destinations, not completed physical screen updates. SQL post-sync runs only when synchronization was requested, at least one destination was queued and no row/provider errors were reported. Monitor failures/retries in Administrator; a queued target does not depend on the ERP pending flag for recovery. See [multiprovider operations](../../docs/MULTIPROVIDER_OPERATIONS.md).
 
 The default batch size is 1000 rows, below V2's default 5000-row upload limit. SQL values are parameterized at the configuration boundary only by trusted configured queries; review SQL source and post-sync statements before enabling scheduled commits. Logs contain messages and counts, not credentials or JWTs.
 

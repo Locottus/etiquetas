@@ -4,6 +4,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const jwt = require('jsonwebtoken');
 const { createApp } = require('../src/app');
+const express = require('express');
+const { createDemoRouter } = require('../src/demo/demo.routes');
+const { createAuthenticationMiddleware, requireRoles } = require('../src/auth/auth.middleware');
 
 const jwtSecret = 'test-only-platform-support-secret-with-at-least-32-bytes';
 const adminId = '11111111-1111-4111-8111-111111111111';
@@ -137,4 +140,33 @@ test('workspace exposes effective capabilities and lifecycle action flags, never
     assert.deepEqual(connections[2].capabilities, {});
     assert.equal('capabilityOverrides' in connections[0], false);
   });
+});
+
+test('neutral synchronization and price routes derive company scope and reject forged routing', async () => {
+  const database = createDatabase();
+  const calls = [];
+  const app = express();
+  app.use(express.json());
+  app.use('/api/v2', createDemoRouter({ database, registry: { list: () => [] }, mode: 'production',
+    authenticate: createAuthenticationMiddleware({ jwtSecret, database }), authorizeAdmin: requireRoles('platform_admin'), authorizeCustomer: requireRoles('customer'),
+    productSync: {
+      enqueue: async (args) => { calls.push(args); return { queued: 2 }; },
+      updatePrice: async (args) => { calls.push(args); return { providerSync: 'queued' }; },
+      status: async () => ({ total: 2, pending: 2, synced: 0, failed: 0 }),
+    },
+  }));
+  const server = app.listen(0);
+  const baseUrl = `http://127.0.0.1:${server.address().port}/api/v2/customer`;
+  const headers = { authorization: `Bearer ${tokenFor(customerId, 'customer', companyId)}`, 'content-type': 'application/json' };
+  try {
+    assert.equal((await fetch(`${baseUrl}/product-sync`, { method: 'POST', headers, body: '{}' })).status, 202);
+    assert.equal(calls[0].companyId, companyId);
+    assert.equal((await fetch(`${baseUrl}/product-sync`, { method: 'POST', headers, body: JSON.stringify({ companyId: otherCompanyId }) })).status, 403);
+    assert.equal((await fetch(`${baseUrl}/product-sync`, { method: 'POST', headers, body: JSON.stringify({ connectionId: 'forged' }) })).status, 400);
+    assert.equal((await fetch(`${baseUrl}/products/${companyId}/price`, { method: 'PUT', headers, body: '{"price":12}' })).status, 202);
+    assert.equal(calls[1].companyId, companyId);
+    assert.equal((await fetch(`${baseUrl}/products/${companyId}/price`, { method: 'PUT', headers, body: '{"price":12,"providerCode":"forged"}' })).status, 400);
+    assert.equal(calls.length, 2);
+    assert.equal((await fetch(`${baseUrl}/product-sync`, { headers: { authorization: `Bearer ${tokenFor(adminId, 'platform_admin', null)}` } })).status, 403);
+  } finally { await new Promise((resolve) => server.close(resolve)); }
 });

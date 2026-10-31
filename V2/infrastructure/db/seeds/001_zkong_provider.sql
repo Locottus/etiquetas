@@ -19,6 +19,7 @@ VALUES (
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
     "additionalProperties": false,
+    "x-identity-fields": ["account", "baseUrl"],
     "properties": {
       "account": { "type": "string", "minLength": 1 },
       "baseUrl": { "type": "string", "enum": ["https://esl-eu.zkong.com"], "default": "https://esl-eu.zkong.com" },

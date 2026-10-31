@@ -74,9 +74,38 @@ describe('CustomerWorkspaceService', () => {
     const retry = service.unbind('binding-1');
     const retryRequest = http.expectOne('/api/v2/customer/bindings/binding-1/unbind');
     expect(retryRequest.request.body).toEqual({ idempotencyKey: key });
-    retryRequest.flush({});
+    retryRequest.flush({ status: 'unbound' });
     await Promise.resolve();
     http.expectOne('/api/v2/customer/workspace').flush(workspace);
     expect(await retry).toBe(true);
+  });
+
+  it('updates all labels without accepting a connection or provider selection', async () => {
+    const pending = service.synchronizeLabels();
+    const request = http.expectOne('/api/v2/customer/product-sync');
+    expect(request.request.body).toEqual({});
+    request.flush({ queued: 2 });
+    await Promise.resolve();
+    http.expectOne('/api/v2/customer/product-sync').flush({ total: 2, pending: 2, synced: 0, failed: 0 });
+    expect(await pending).toBe(true);
+    expect(service.syncState()?.pending).toBe(2);
+  });
+
+  it('retains a pending unbind outcome instead of claiming business success', async () => {
+    const pending = service.unbind('binding-1');
+    http.expectOne('/api/v2/customer/bindings/binding-1/unbind').flush({ status: 'pending' });
+    await Promise.resolve();
+    http.expectOne('/api/v2/customer/workspace').flush(workspace);
+    expect(await pending).toBe(true);
+    expect(service.lastUnbindStatus()).toBe('pending');
+  });
+
+  it('does not present a zero-destination request as a completed update', async () => {
+    const pending = service.synchronizeLabels();
+    http.expectOne('/api/v2/customer/product-sync').flush({ queued: 0 });
+    await Promise.resolve();
+    http.expectOne('/api/v2/customer/product-sync').flush({ total: 0, pending: 0, synced: 0, failed: 0 });
+    expect(await pending).toBe(false);
+    expect(service.error()).toBeTruthy();
   });
 });

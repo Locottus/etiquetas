@@ -2,13 +2,14 @@
 
 const { readFile } = require('node:fs/promises');
 const path = require('node:path');
+const { createHash } = require('node:crypto');
 const { pool } = require('../src/db/pool');
 
 const dbDirectory = path.resolve(__dirname, '../../../infrastructure/db');
 
 async function main() {
   const action = process.argv[2];
-  if (!['check', 'init'].includes(action)) throw new Error('Use database.js check or init.');
+  if (!['check', 'init', 'migrate'].includes(action)) throw new Error('Use database.js check, init or migrate [--apply].');
   if (!pool) throw new Error('Configure V2_DB_HOST or DATABASE_URL before accessing the database.');
   const client = await pool.connect();
   try {
@@ -21,12 +22,47 @@ async function main() {
 
     const schema = process.env.V2_DB_SCHEMA;
     if (!schema || schema === 'public') {
-      throw new Error('db:init requires a dedicated V2_DB_SCHEMA other than public.');
+      throw new Error('Schema changes require a dedicated V2_DB_SCHEMA other than public.');
+    }
+    if (action === 'migrate') {
+      const history = (await client.query("SELECT to_regclass('esl_schema_migrations') IS NOT NULL AS present")).rows[0].present;
+      const migrations = [];
+      for (const name of ['011_multiprovider_product_sync.sql', '012_email_delivery.sql', '013_routing_integrity.sql']) {
+        const sql = await readFile(path.join(dbDirectory, 'migrations', name), 'utf8');
+        const checksum = createHash('sha256').update(sql.replace(/\r\n/g, '\n')).digest('hex');
+        const previous = history ? (await client.query('SELECT checksum FROM esl_schema_migrations WHERE name = $1', [name])).rows[0] : null;
+        if (previous && previous.checksum !== checksum) throw new Error(`Applied migration checksum differs: ${name}`);
+        console.log('Migration status:', { name, applied: Boolean(previous), mode: process.argv.includes('--apply') ? 'apply' : 'read-only' });
+        if (!previous) migrations.push({ name, sql, checksum });
+      }
+      if (!migrations.length || !process.argv.includes('--apply')) return;
+      const sessions = await client.query("SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND application_name = 'fast-price-v2' AND pid <> pg_backend_pid()");
+      if (sessions.rowCount) throw new Error('Stop all V2 API and worker instances and take a backup before applying this migration.');
+      await client.query('BEGIN');
+      try {
+        await client.query("SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ':schema-migration', 0))");
+        await client.query('CREATE TABLE IF NOT EXISTS esl_schema_migrations (name TEXT PRIMARY KEY, checksum VARCHAR(64) NOT NULL, applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW())');
+        for (const migration of migrations) {
+          const previous = (await client.query('SELECT checksum FROM esl_schema_migrations WHERE name = $1', [migration.name])).rows[0];
+          if (previous) {
+            if (previous.checksum !== migration.checksum) throw new Error(`Migration changed concurrently: ${migration.name}`);
+            continue;
+          }
+          await client.query(migration.sql.replace(/^\s*(BEGIN|COMMIT);/gm, ''));
+          await client.query('INSERT INTO esl_schema_migrations (name, checksum) VALUES ($1, $2)', [migration.name, migration.checksum]);
+        }
+        await client.query('COMMIT');
+        console.log('Migration applied. Deploy the matching backend before reopening traffic.');
+      } catch (error) { await client.query('ROLLBACK'); throw error; }
+      return;
     }
     const baseline = await readFile(path.join(dbDirectory, 'fast-price-v2.schema.sql'), 'utf8');
     const providerSeed = await readFile(path.join(dbDirectory, 'seeds/001_zkong_provider.sql'), 'utf8');
     const auditMigration = await readFile(path.join(dbDirectory, 'migrations/004_platform_admin_customer_access_audit.sql'), 'utf8');
     const passwordMigration = await readFile(path.join(dbDirectory, 'migrations/005_user_password_sessions.sql'), 'utf8');
+    const multiproviderMigration = await readFile(path.join(dbDirectory, 'migrations/011_multiprovider_product_sync.sql'), 'utf8');
+    const emailMigration = await readFile(path.join(dbDirectory, 'migrations/012_email_delivery.sql'), 'utf8');
+    const routingMigration = await readFile(path.join(dbDirectory, 'migrations/013_routing_integrity.sql'), 'utf8');
     await client.query('BEGIN');
     try {
       await client.query(`CREATE SCHEMA IF NOT EXISTS "${schema}"`);
@@ -42,6 +78,9 @@ async function main() {
       await client.query(providerSeed);
       await client.query(auditMigration.replace(/^\s*(BEGIN|COMMIT);/gm, ''));
       await client.query(passwordMigration.replace(/^\s*(BEGIN|COMMIT);/gm, ''));
+      await client.query(multiproviderMigration.replace(/^\s*(BEGIN|COMMIT);/gm, ''));
+      await client.query(emailMigration.replace(/^\s*(BEGIN|COMMIT);/gm, ''));
+      await client.query(routingMigration.replace(/^\s*(BEGIN|COMMIT);/gm, ''));
       await client.query('COMMIT');
       console.log('V2 schema initialized, including authentication and admin access audit. No demo data was inserted.');
     } catch (error) {

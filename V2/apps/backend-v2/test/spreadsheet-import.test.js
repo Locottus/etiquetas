@@ -76,8 +76,8 @@ function createService({ publishFails = false } = {}) {
     labels: model('labels'),
     eslConnectionAuditLogs: model('eslConnectionAuditLogs'),
     eslResourceMappings: {
-      async upsert({ where: { connection_id_resource_type_local_id: key }, create, update }) {
-        const row = tables.eslResourceMappings.find((m) => m.local_id === key.local_id);
+      async upsert({ where: { connection_id_resource_type_local_id_external_store_id: key }, create, update }) {
+        const row = tables.eslResourceMappings.find((mapping) => mapping.local_id === key.local_id && mapping.connection_id === key.connection_id && mapping.external_store_id === key.external_store_id);
         if (row) return Object.assign(row, update);
         tables.eslResourceMappings.push(create);
         return create;
@@ -151,4 +151,42 @@ test('file imports require a mapped store and surface invalid files as client er
   const { service } = createService();
   await assert.rejects(service.importProductsFile({ ...base, storeId: 'other', buffer: catalogue, commit: false }), { code: 'STORE_MAPPING_MISSING' });
   await assert.rejects(service.importLabelsFile({ ...base, buffer: csv('nada\n1\n'), commit: false }), { code: 'IMPORT_FILE_MISSING_LABEL_CODE', status: 400 });
+});
+
+test('price changes route publication and refresh independently to every mapped connection', async () => {
+  const calls = [];
+  let failing = false;
+  const product = { id: 'product', company_id: 'company', store_id: 'store', sku: 'SKU', price: 1 };
+  const mappings = ['account-a', 'account-b'].map((connection_id) => ({ connection_id, store_id: 'store', external_id: connection_id }));
+  const prisma = {
+    products: { findFirst: async () => product, update: async ({ data }) => Object.assign(product, data) },
+    eslStoreMappings: { findMany: async () => mappings },
+    eslConnections: { findUnique: async ({ where }) => ({ id: where.id_company_id.id, company_id: 'company', status: 'active', EslProviders: { active: true, capabilities: { products: true }, adapter_key: where.id_company_id.id } }) },
+    productLabelBindings: { findMany: async ({ where }) => [{ label_id: where.connection_id, metadata: { externalStoreId: where.connection_id, externalLabelId: `external-${where.connection_id}` } }] },
+    labels: { findMany: async ({ where }) => [{ id: where.connection_id, display_code: 'SAME-CODE' }] },
+    eslConnectionAuditLogs: { create: async () => ({}) },
+  };
+  const registry = { list: () => mappings.map((mapping) => ({
+    adapterKey: mapping.connection_id, capabilities: { products: true },
+    publishProduct: async ({ connection, product }) => {
+      calls.push(['publish', connection.id, product.price]);
+      if (failing && connection.id === 'account-a') throw Object.assign(new Error('offline'), { code: 'OFFLINE' });
+      return { externalId: product.sku };
+    },
+    refreshLabels: async ({ connection, labels }) => { calls.push(['refresh', connection.id, labels]); return { refreshed: labels.length }; },
+  })) };
+  const service = createProvisioningService({ prisma, registry });
+  const first = await service.updateProductPrice({ companyId: 'company', productId: 'product', price: 2 });
+  assert.equal(first.providerSync, 'synced');
+  assert.equal(first.refreshedLabels, 2);
+  assert.deepEqual(calls.filter(([kind]) => kind === 'refresh'), [
+    ['refresh', 'account-a', [{ displayCode: 'external-account-a' }]],
+    ['refresh', 'account-b', [{ displayCode: 'external-account-b' }]],
+  ]);
+  failing = true;
+  const partial = await service.updateProductPrice({ companyId: 'company', productId: 'product', price: 3 });
+  assert.equal(partial.providerSync, 'partial');
+  assert.deepEqual(partial.targets.map((target) => target.status), ['failed', 'synced']);
+  product.store_id = null;
+  assert.equal((await service.updateProductPrice({ companyId: 'company', productId: 'product', price: 4 })).targets.length, 2);
 });
