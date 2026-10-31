@@ -152,6 +152,7 @@
       <section class="page-content list-page">
         <div class="heading-row"><div><p class="eyebrow">{{ workspace.company()?.name ?? locale.t('portal') }} / {{ locale.t('catalogEyebrow') }}</p><h1>{{ locale.t('products') }}</h1><p class="subheading">{{ locale.t('productDescription') }}</p></div><span class="empty-tag">{{ totalProducts() }} {{ locale.t('products') }}</span></div>
         <ng-container [ngTemplateOutlet]="filters" />
+        @if (workspace.priceConflict(); as conflict) { <p class="customer-notice" role="status">{{ locale.t('priceChangedMeanwhile').replace('{price}', conflict.previousPrice === null ? '—' : '' + conflict.previousPrice) }}</p> }
         <section class="product-list" aria-label="Products">
           @for (product of filteredProducts().slice(0, displayLimit()); track product.id) {
             <article class="product-row">
@@ -166,7 +167,7 @@
               }
             </article>
           } @empty {
-            @if (!workspace.loading()) { <div class="empty-inline">{{ locale.t(workspace.products().length ? 'noMatches' : 'noProducts') }}</div> }
+            @if (workspace.loading()) { <div class="empty-inline" role="status">{{ locale.t('loadingList') }}</div> } @else { <div class="empty-inline">{{ locale.t(workspace.products().length ? 'noMatches' : 'noProducts') }}</div> }
           }
         </section>
         @if (filteredProducts().length > displayLimit()) { <button class="secondary-action load-more" type="button" (click)="showMore()">{{ locale.t('showMore') }}</button> }
@@ -185,7 +186,7 @@
               <span class="label-status" [class.label-status-bound]="label.bindingStatus === 'active'">{{ locale.t(labelState(label)) }}</span>
             </article>
           } @empty {
-            @if (!workspace.loading()) { <div class="empty-inline">{{ locale.t(workspace.labels().length ? 'noMatches' : 'noLabels') }}</div> }
+            @if (workspace.loading()) { <div class="empty-inline" role="status">{{ locale.t('loadingList') }}</div> } @else { <div class="empty-inline">{{ locale.t(workspace.labels().length ? 'noMatches' : 'noLabels') }}</div> }
           }
         </section>
         @if (filteredLabels().length > displayLimit()) { <button class="secondary-action load-more" type="button" (click)="showMore()">{{ locale.t('showMore') }}</button> }
@@ -209,6 +210,30 @@
             <button type="button" class="scan-button" [disabled]="workspace.busy() || workspace.loading()" (click)="openScanner('label')"><svg lucideScanLine [size]="16" aria-hidden="true"></svg>{{ locale.t('scanLabel') }}</button>
           </article>
         </section>
+        @if (productCandidates().length || labelCandidates().length) {
+          <section class="candidate-panel" [attr.aria-label]="locale.t('chooseMatch')">
+            <p class="eyebrow">{{ locale.t('chooseMatch') }}</p>
+            <div class="candidate-list" role="list">
+              @for (product of productCandidates(); track product.id) {
+                <div class="candidate-row" role="listitem">
+                  <span><strong>{{ product.title }}</strong><small class="mono">{{ product.sku }} · {{ product.gtin }}</small><small>{{ product.storeName ?? locale.t('allStores') }} · {{ formatPrice(product) }}</small></span>
+                  <button type="button" class="secondary-action" [disabled]="workspace.busy()" (click)="chooseProductCandidate(product)">{{ locale.t('choose') }}</button>
+                </div>
+              }
+              @for (label of labelCandidates(); track label.id) {
+                <div class="candidate-row" role="listitem">
+                  <span><strong class="mono">{{ label.displayCode }}</strong><small>{{ label.providerName }} · {{ label.connectionName }} · {{ label.storeName ?? locale.t('storeUnknown') }}</small><small>{{ locale.t(labelState(label)) }}</small></span>
+                  @if (canBindLabel(label)) {
+                    <button type="button" class="secondary-action" [disabled]="workspace.busy()" (click)="chooseLabelCandidate(label)">{{ locale.t('choose') }}</button>
+                  } @else if (canUnbindLabel(label)) {
+                    <button type="button" class="unbind-button" [disabled]="workspace.busy()" (click)="unbindCandidate(label)">{{ locale.t('unbind') }}</button>
+                  }
+                </div>
+              }
+            </div>
+            <button type="button" class="text-action" (click)="productCandidates.set([]); labelCandidates.set([])">{{ locale.t('dismiss') }}</button>
+          </section>
+        }
         <ng-container [ngTemplateOutlet]="filters" />
         <section class="binding-panel">
           <div class="binding-controls">
@@ -234,11 +259,21 @@
                 }
               </label>
             } @empty {
-              @if (!workspace.loading()) { <div class="empty-inline">{{ locale.t(workspace.labels().length ? 'noMatches' : 'noAvailableLabels') }}</div> }
+              @if (workspace.loading()) { <div class="empty-inline" role="status">{{ locale.t('loadingList') }}</div> } @else { <div class="empty-inline">{{ locale.t(workspace.labels().length ? 'noMatches' : 'noAvailableLabels') }}</div> }
             }
           </div>
           @if (filteredLabels().length > displayLimit()) { <button class="secondary-action load-more" type="button" (click)="showMore()">{{ locale.t('showMore') }}</button> }
           <ng-container [ngTemplateOutlet]="paging" />
+          @if (selectedLabelItems().length || selectedProduct()) {
+            <div class="selection-chips" [attr.aria-label]="locale.t('selectedItems')">
+              @if (selectedProduct(); as product) {
+                <span class="chip chip-product">{{ product.title }} · {{ product.sku }}<button type="button" [disabled]="workspace.busy()" [attr.aria-label]="locale.t('removeSelection') + ' ' + product.title" (click)="clearProductSelection()">×</button></span>
+              }
+              @for (label of selectedLabelItems(); track label.id) {
+                <span class="chip"><span class="mono">{{ label.displayCode }}</span> · {{ label.connectionName }}<button type="button" [disabled]="workspace.busy()" [attr.aria-label]="locale.t('removeSelection') + ' ' + label.displayCode" (click)="toggleLabel(label.id, false)">×</button></span>
+              }
+            </div>
+          }
           <div class="selection-summary" role="status"><strong>{{ selectedLabelIds().length }} {{ locale.t('selected') }}</strong><span>{{ selectedConnections() }} {{ locale.t('selectedConnections') }}</span><button class="secondary-action" type="button" [disabled]="workspace.busy() || selectedLabelIds().length === 0" (click)="clearLabelSelection()">{{ locale.t('clearSelection') }}</button></div>
           <div class="binding-footer">
             <span>{{ locale.t('destination') }}</span>

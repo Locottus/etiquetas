@@ -58,7 +58,14 @@ const strings: Record<V2Language, Record<string, string>> = {
     scannerStarting: 'Starting camera…', scannerHint: 'Align the barcode in the frame.',
     scannerPermission: 'Camera permission was denied. Enter the code manually.',
     scannerUnavailable: 'Camera is unavailable. Enter the code manually.',
-    scannerUnsupported: 'Camera scanning is unavailable. Enter the code manually.'
+    scannerUnsupported: 'Camera scanning is unavailable. Enter the code manually.',
+    chooseMatch: 'Several matches — choose the right one', choose: 'Choose', dismiss: 'Dismiss', allStores: 'All stores',
+    selectedItems: 'Selected items', removeSelection: 'Remove from selection', loadingList: 'Loading…',
+    networkError: 'No connection with the server. Check your network and try again; nothing was changed by this attempt.',
+    serverError: 'The server could not complete the request. Try again in a moment.', requestFailed: 'The request could not be completed.',
+    rateLimited: 'Too many requests. Wait a moment and try again.', loginRateLimited: 'Too many sign-in attempts. Wait a few minutes and try again.',
+    sessionExpired: 'Your session expired. Sign in again to continue.', sessionRevoked: 'Your session was closed because your access changed (password, account or company). Sign in again.',
+    priceChangedMeanwhile: 'Saved. Note: someone else had changed this price to {price} after you loaded it; your value replaced it.'
   },
   es: {
     catalogPages: 'Paginas del catalogo', catalogPage: 'Pagina', previousPage: 'Pagina anterior', nextPage: 'Pagina siguiente',
@@ -115,7 +122,14 @@ const strings: Record<V2Language, Record<string, string>> = {
     scannerStarting: 'Iniciando cámara…', scannerHint: 'Centra el código de barras en el marco.',
     scannerPermission: 'Se denegó el permiso de cámara. Ingresa el código manualmente.',
     scannerUnavailable: 'La cámara no está disponible. Ingresa el código manualmente.',
-    scannerUnsupported: 'Escaneo no disponible. Ingresa el código manualmente.'
+    scannerUnsupported: 'Escaneo no disponible. Ingresa el código manualmente.',
+    chooseMatch: 'Hay varias coincidencias: elige la correcta', choose: 'Elegir', dismiss: 'Descartar', allStores: 'Todas las tiendas',
+    selectedItems: 'Elementos seleccionados', removeSelection: 'Quitar de la selección', loadingList: 'Cargando…',
+    networkError: 'Sin conexión con el servidor. Revisa tu red e inténtalo de nuevo; este intento no cambió nada.',
+    serverError: 'El servidor no pudo completar la solicitud. Inténtalo en un momento.', requestFailed: 'No se pudo completar la solicitud.',
+    rateLimited: 'Demasiadas solicitudes. Espera un momento e inténtalo de nuevo.', loginRateLimited: 'Demasiados intentos de ingreso. Espera unos minutos e inténtalo de nuevo.',
+    sessionExpired: 'Tu sesión expiró. Ingresa de nuevo para continuar.', sessionRevoked: 'Tu sesión se cerró porque cambió tu acceso (contraseña, cuenta o empresa). Ingresa de nuevo.',
+    priceChangedMeanwhile: 'Guardado. Atención: otra persona había cambiado este precio a {price} después de que lo cargaste; tu valor lo reemplazó.'
   },
   fr: {
     catalogPages: 'Pages du catalogue', catalogPage: 'Page', previousPage: 'Page precedente', nextPage: 'Page suivante',
@@ -172,7 +186,14 @@ const strings: Record<V2Language, Record<string, string>> = {
     scannerStarting: 'Démarrage de la caméra…', scannerHint: 'Alignez le code-barres dans le cadre.',
     scannerPermission: 'Autorisation caméra refusée. Saisissez le code manuellement.',
     scannerUnavailable: 'Caméra indisponible. Saisissez le code manuellement.',
-    scannerUnsupported: 'Scanner indisponible. Saisissez le code manuellement.'
+    scannerUnsupported: 'Scanner indisponible. Saisissez le code manuellement.',
+    chooseMatch: 'Plusieurs correspondances : choisissez la bonne', choose: 'Choisir', dismiss: 'Ignorer', allStores: 'Tous les magasins',
+    selectedItems: 'Éléments sélectionnés', removeSelection: 'Retirer de la sélection', loadingList: 'Chargement…',
+    networkError: 'Pas de connexion au serveur. Vérifiez le réseau et réessayez ; rien n’a été modifié.',
+    serverError: 'Le serveur n’a pas pu traiter la demande. Réessayez dans un instant.', requestFailed: 'La demande n’a pas abouti.',
+    rateLimited: 'Trop de requêtes. Patientez puis réessayez.', loginRateLimited: 'Trop de tentatives de connexion. Patientez quelques minutes.',
+    sessionExpired: 'Votre session a expiré. Reconnectez-vous.', sessionRevoked: 'Votre session a été fermée car votre accès a changé. Reconnectez-vous.',
+    priceChangedMeanwhile: 'Enregistré. Attention : quelqu’un avait changé ce prix en {price} entre-temps ; votre valeur l’a remplacé.'
   },
   pt: {
     catalogPages: 'Paginas do catalogo', catalogPage: 'Pagina', previousPage: 'Pagina anterior', nextPage: 'Proxima pagina',
@@ -229,7 +250,14 @@ const strings: Record<V2Language, Record<string, string>> = {
     scannerStarting: 'Iniciando câmera…', scannerHint: 'Alinhe o código de barras na moldura.',
     scannerPermission: 'Permissão da câmera negada. Digite o código manualmente.',
     scannerUnavailable: 'Câmera indisponível. Digite o código manualmente.',
-    scannerUnsupported: 'Scanner indisponível. Digite o código manualmente.'
+    scannerUnsupported: 'Scanner indisponível. Digite o código manualmente.',
+    chooseMatch: 'Há várias correspondências: escolha a correta', choose: 'Escolher', dismiss: 'Descartar', allStores: 'Todas as lojas',
+    selectedItems: 'Itens selecionados', removeSelection: 'Remover da seleção', loadingList: 'Carregando…',
+    networkError: 'Sem conexão com o servidor. Verifique a rede e tente novamente; nada foi alterado.',
+    serverError: 'O servidor não conseguiu concluir a solicitação. Tente novamente em instantes.', requestFailed: 'Não foi possível concluir a solicitação.',
+    rateLimited: 'Muitas solicitações. Aguarde e tente novamente.', loginRateLimited: 'Muitas tentativas de login. Aguarde alguns minutos.',
+    sessionExpired: 'Sua sessão expirou. Entre novamente.', sessionRevoked: 'Sua sessão foi encerrada porque seu acesso mudou. Entre novamente.',
+    priceChangedMeanwhile: 'Salvo. Atenção: outra pessoa havia alterado este preço para {price} nesse meio tempo; seu valor o substituiu.'
   }
 };
 

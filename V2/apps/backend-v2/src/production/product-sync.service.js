@@ -82,7 +82,7 @@ function createProductSyncService({ database, registry, logger = console }) {
       if (commit) await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`${companyId}:${storeId}:product-import`]);
       const summary = {
         mode: commit ? 'commit' : 'preview', totalRows: parsed.totalRows, valid: parsed.products.length,
-        created: 0, updated: 0, unchanged: 0, errors: parsed.errors.length, errorDetails: parsed.errors.slice(0, 200), sample: [],
+        created: 0, updated: 0, unchanged: 0, inactive: 0, errors: parsed.errors.length, errorDetails: parsed.errors.slice(0, 200), sample: [],
         providerSync: { requested: Boolean(commit && sync), published: 0, failed: 0, queued: 0, errorCodes: [] },
       };
       const ids = [];
@@ -99,18 +99,20 @@ function createProductSyncService({ database, registry, logger = console }) {
           originalPrice: item.originalPrice, promotionText: item.promotionText, unitName: item.unitName,
           attrCategory: item.attrCategory, attrName: item.attrName, custFeatures: item.custFeatures };
         const unchanged = found?.status === 'active' && productFingerprint(fromRow(found), '') === productFingerprint(product, '');
-        const action = !found ? 'created' : unchanged ? 'unchanged' : 'updated';
+        // An admin-deactivated product keeps its status: data is refreshed but it is not republished.
+        const inactive = Boolean(found) && found.status !== 'active';
+        const action = !found ? 'created' : inactive ? 'inactive' : unchanged ? 'unchanged' : 'updated';
         summary[action]++;
         if (summary.sample.length < 10) summary.sample.push({ row: item.row, code: item.code, title: item.title, price: item.price, action });
         if (!commit) continue;
-        ids.push(product.id);
+        if (!inactive) ids.push(product.id);
         if (unchanged) continue;
         await client.query(`
           INSERT INTO products (id, company_id, store_id, sku, gtin, title, price, original_price, promotion_text, unit_name, attr_category, attr_name, cust_features)
           VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb)
           ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, price = EXCLUDED.price, original_price = EXCLUDED.original_price,
             promotion_text = EXCLUDED.promotion_text, unit_name = EXCLUDED.unit_name, attr_category = EXCLUDED.attr_category,
-            attr_name = EXCLUDED.attr_name, cust_features = EXCLUDED.cust_features, status = 'active', updated_at = NOW()
+            attr_name = EXCLUDED.attr_name, cust_features = EXCLUDED.cust_features, updated_at = NOW()
         `, [product.id, companyId, storeId, product.sku, product.gtin, product.title, product.price, product.originalPrice,
           product.promotionText, product.unitName, product.attrCategory, product.attrName, JSON.stringify(product.custFeatures)]);
       }

@@ -7,6 +7,7 @@ import { V2AuthService } from '../auth/v2-auth.service';
 
 describe('Customer AppShellComponent', () => {
   beforeEach(async () => {
+    localStorage.clear();
     await TestBed.configureTestingModule({
       imports: [AppShellComponent],
       providers: [
@@ -48,7 +49,7 @@ describe('Customer AppShellComponent', () => {
             loading: signal(false),
             busy: signal(false),
             error: signal(null),
-            syncState: signal(null), lastUnbindStatus: signal('unbound'), refreshSync: vi.fn(), synchronizeLabels: vi.fn(), updatePrice: vi.fn(),
+            syncState: signal(null), lastUnbindStatus: signal('unbound'), priceConflict: signal(null), refreshSync: vi.fn(), synchronizeLabels: vi.fn(), updatePrice: vi.fn(),
             pagination: signal(null), counts: signal(null), queryCatalog: vi.fn(), lookupCode: vi.fn(),
             load: vi.fn().mockResolvedValue(undefined),
             bind: vi.fn().mockResolvedValue(true),
@@ -205,9 +206,88 @@ describe('Customer AppShellComponent', () => {
     component.captureCode('label', 'shared');
     expect(component.selectedLabelIds()).toEqual([]);
     expect(component.bindNotice()).toBe(component.locale.t('labelAmbiguous'));
+    expect(component.labelCandidates().map((label) => label.id)).toEqual(['label-1', 'label-2']);
     component.connectionFilter.set('connection-2');
     component.captureCode('label', 'shared');
     expect(component.selectedLabelIds()).toEqual(['label-2']);
+    expect(component.labelCandidates()).toEqual([]);
+  });
+
+  it('lets the user pick one of several matching labels from the candidate list', () => {
+    const fixture = TestBed.createComponent(AppShellComponent);
+    const workspace = TestBed.inject(CustomerWorkspaceService);
+    workspace.labels.update((labels) => labels.map((label) => ({ ...label, displayCode: 'SHARED' })));
+    const component = fixture.componentInstance;
+    component.setView('bindings');
+    component.captureCode('label', 'SHARED');
+    fixture.detectChanges();
+    const rows = (fixture.nativeElement as HTMLElement).querySelectorAll('.candidate-row');
+    expect(rows).toHaveLength(2);
+    expect(rows[1].textContent).toContain('ZKONG2 demo');
+    rows[1].querySelector<HTMLButtonElement>('button')!.click();
+    expect(component.selectedLabelIds()).toEqual(['label-2']);
+    expect(component.labelCandidates()).toEqual([]);
+  });
+
+  it('keeps remote product matches from other pages as choices with their store', async () => {
+    const fixture = TestBed.createComponent(AppShellComponent);
+    const workspace = TestBed.inject(CustomerWorkspaceService);
+    const component = fixture.componentInstance;
+    workspace.pagination.set({ pageSize: 50, products: { offset: 0, hasMore: true, nextOffset: 50 }, labels: { offset: 0, hasMore: false, nextOffset: null } });
+    const matches = [
+      { id: 'remote-1', sku: 'X', gtin: '750', title: 'Leche', price: 1, currency: 'USD', storeId: 's1', storeName: 'Centro' },
+      { id: 'remote-2', sku: 'X', gtin: '750', title: 'Leche', price: 1.2, currency: 'USD', storeId: 's2', storeName: 'Norte' }
+    ];
+    vi.mocked(workspace.lookupCode).mockResolvedValue({ products: matches, labels: [] } as never);
+    component.setView('bindings');
+    component.captureCode('product', '750');
+    await vi.waitFor(() => expect(component.productCandidates()).toHaveLength(2));
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('.candidate-panel')?.textContent).toContain('Norte');
+    component.chooseProductCandidate(component.productCandidates()[1]);
+    expect(component.selectedProductId()).toBe('remote-2');
+    expect(component.pinnedProduct()?.storeName).toBe('Norte');
+  });
+
+  it('shows every selected label, also from other pages, and removes them one by one', () => {
+    const fixture = TestBed.createComponent(AppShellComponent);
+    const workspace = TestBed.inject(CustomerWorkspaceService);
+    const component = fixture.componentInstance;
+    component.selectProduct('product-1');
+    component.toggleLabel('label-1', true);
+    component.toggleLabel('label-2', true);
+    workspace.labels.set([]);
+    workspace.products.set([]);
+    component.setView('bindings');
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelectorAll('.selection-chips .chip')).toHaveLength(3);
+    element.querySelector<HTMLButtonElement>('button[aria-label$="TAG-1"]')!.click();
+    fixture.detectChanges();
+    expect(component.selectedLabelIds()).toEqual(['label-2']);
+    element.querySelector<HTMLButtonElement>('.chip-product button')!.click();
+    expect(component.selectedProductId()).toBe('');
+  });
+
+  it('restores the last view and filters for the same user only', () => {
+    const first = TestBed.createComponent(AppShellComponent);
+    first.componentInstance.setView('labels');
+    first.componentInstance.searchQuery.set('tag-2');
+    first.componentInstance.statusFilter.set('available');
+    first.detectChanges();
+    first.destroy();
+
+    const again = TestBed.createComponent(AppShellComponent);
+    expect(again.componentInstance.activeView()).toBe('labels');
+    expect(again.componentInstance.searchQuery()).toBe('tag-2');
+    expect(again.componentInstance.statusFilter()).toBe('available');
+    again.destroy();
+
+    const auth = TestBed.inject(V2AuthService) as unknown as { user: { set(value: unknown): void } };
+    auth.user.set({ id: 'customer-2', email: 'other@x', displayName: 'Other', role: 'customer', companyId: 'company-1', companyName: 'Demo Company' });
+    const otherUser = TestBed.createComponent(AppShellComponent);
+    expect(otherUser.componentInstance.activeView()).toBe('overview');
+    expect(otherUser.componentInstance.searchQuery()).toBe('');
   });
 
   it('clears a previously selected product when a scanned product is unknown', () => {

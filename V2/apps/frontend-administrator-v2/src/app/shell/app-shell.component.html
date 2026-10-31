@@ -85,6 +85,8 @@
 
     @if (activeView() === 'users') {
       <app-users />
+    } @else if (activeView() === 'companies' && !demo.simulatorMode()) {
+      <app-companies />
     } @else if (activeView() === 'providerConnections') {
       <app-provider-connections />
     } @else if (activeView() === 'operations') {

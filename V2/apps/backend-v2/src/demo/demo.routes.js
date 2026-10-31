@@ -483,8 +483,10 @@ function createDemoRouter({ database, registry, authenticate, authorizeAdmin, au
       const bindableConnections = normalizedConnections.filter((connection) => connection.canBind).map((connection) => connection.id);
       const [products, labels, counts] = await Promise.all([
         include === 'labels' ? { rows: [] } : database.query(`
-          SELECT id::text, store_id::text AS "storeId", sku, gtin, title, price::float8 AS price, currency, status
+          SELECT id::text, store_id::text AS "storeId", (SELECT name FROM stores WHERE stores.id = products.store_id) AS "storeName",
+            sku, gtin, title, price::float8 AS price, currency, status
           FROM products WHERE company_id = $1::uuid AND status = 'active'
+            AND (store_id IS NULL OR EXISTS (SELECT 1 FROM stores WHERE stores.id = products.store_id AND stores.status = 'active'))
             AND ($4 = '%%' OR title ILIKE $4 OR sku ILIKE $4 OR gtin ILIKE $4)
             AND ($5 = '' OR LOWER(sku) = LOWER($5) OR LOWER(gtin) = LOWER($5))
           ORDER BY title,id LIMIT $2 OFFSET $3
@@ -516,7 +518,7 @@ function createDemoRouter({ database, registry, authenticate, authorizeAdmin, au
           LEFT JOIN LATERAL (
             SELECT candidate.id, candidate.title
             FROM products AS candidate
-            WHERE candidate.company_id = label.company_id AND candidate.gtin = label.display_code
+            WHERE candidate.company_id = label.company_id AND candidate.gtin = label.display_code AND candidate.status = 'active'
               AND (candidate.store_id IS NULL OR candidate.store_id = label.store_id)
             LIMIT 1
           ) AS product ON TRUE
@@ -532,7 +534,8 @@ function createDemoRouter({ database, registry, authenticate, authorizeAdmin, au
           ORDER BY "displayCode",id LIMIT $2 OFFSET $3
         `, [company.id, pageSize + 1, labelOffset, pattern(labelSearch), labelCode, providerCode, connectionId || null, state, bindableConnections]),
         database.query(`/* workspace-counts */ SELECT
-          (SELECT COUNT(*)::int FROM products AS product WHERE product.company_id = $1::uuid AND product.status = 'active') AS products,
+          (SELECT COUNT(*)::int FROM products AS product WHERE product.company_id = $1::uuid AND product.status = 'active'
+            AND (product.store_id IS NULL OR EXISTS (SELECT 1 FROM stores WHERE stores.id = product.store_id AND stores.status = 'active'))) AS products,
           (SELECT COUNT(*)::int FROM labels AS label WHERE label.company_id = $1::uuid) AS labels,
           (SELECT COUNT(*)::int FROM product_label_bindings AS binding WHERE binding.company_id = $1::uuid AND binding.status = 'active') AS bindings`, [company.id]),
       ]);

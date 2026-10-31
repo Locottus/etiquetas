@@ -8,6 +8,7 @@ async function assertRuntimeSchema(database) {
     to_regclass('esl_label_resource_operations') IS NOT NULL AS "resourceAssignments",
     to_regclass('esl_import_jobs') IS NOT NULL AS "asyncImports",
     to_regclass('esl_worker_heartbeats') IS NOT NULL AS "operationalMonitoring",
+    to_regclass('admin_entity_audit_logs') IS NOT NULL AS "entityLifecycle",
     EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = to_regclass('product_label_bindings') AND tgname = 'guard_binding_route' AND tgenabled <> 'D') AS "bindingRouteGuard",
     EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = to_regclass('esl_connections') AND tgname = 'guard_connection_identity' AND tgenabled <> 'D') AS "connectionIdentityGuard",
     EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = to_regclass('esl_resource_mappings')

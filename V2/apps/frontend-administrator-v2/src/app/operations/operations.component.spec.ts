@@ -1,5 +1,7 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { OperationRecord, OperationsService } from '../core/operations.service';
+import { V2AuthService } from '../auth/v2-auth.service';
 import { OperationsComponent } from './operations.component';
 
 const operation: OperationRecord = {
@@ -32,6 +34,8 @@ describe('OperationsComponent', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    localStorage.clear();
+    localStorage.setItem('fast-price-v2.language', 'en');
     api.recent.mockImplementation(({ limit, offset, sort, direction }) => Promise.resolve({
       operations: [operation], total: 51, limit, offset, sort, direction
     }));
@@ -45,7 +49,7 @@ describe('OperationsComponent', () => {
     });
     await TestBed.configureTestingModule({
       imports: [OperationsComponent],
-      providers: [{ provide: OperationsService, useValue: api }]
+      providers: [{ provide: OperationsService, useValue: api }, { provide: V2AuthService, useValue: { user: signal({ id: 'admin-1' }) } }]
     }).compileComponents();
   });
 
@@ -75,12 +79,45 @@ describe('OperationsComponent', () => {
     const fixture = TestBed.createComponent(OperationsComponent);
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('QUEUE_STALLED');
-    expect(fixture.nativeElement.textContent).toContain('imports');
+    expect(fixture.nativeElement.textContent).toContain('Queue delayed');
+    expect(fixture.nativeElement.textContent).toContain('Imports');
     const healthTables = fixture.nativeElement.querySelectorAll('.operational-table');
     expect(healthTables).toHaveLength(2);
     for (const table of healthTables) expect(table.parentElement.classList.contains('operation-table-wrap')).toBe(true);
     expect(fixture.componentInstance.operations()).toHaveLength(1);
+  });
+
+  it('acknowledges alerts per administrator until the condition clears, and links them to filtered history', async () => {
+    const alerting = { status: 'degraded', checkedAt: '2026-10-31T12:00:00Z', queues: [], workers: [],
+      alerts: [{ code: 'OUTCOME_UNKNOWN', severity: 'critical', queue: 'bindings', count: 2 }] };
+    api.operationalHealth.mockResolvedValue(alerting);
+    const fixture = TestBed.createComponent(OperationsComponent);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const page = fixture.componentInstance;
+    expect(fixture.nativeElement.querySelectorAll('.alert-card.alert-critical')).toHaveLength(1);
+    expect(fixture.nativeElement.textContent).toContain('Reconcile before retrying');
+
+    page.runAlertAction(alerting.alerts[0]);
+    await fixture.whenStable();
+    expect(api.recent).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'pending', offset: 0 }));
+
+    page.acknowledgeAlert(alerting.alerts[0]);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelectorAll('.alert-card')).toHaveLength(0);
+    expect(fixture.nativeElement.textContent).toContain('1 acknowledged alerts hidden');
+    fixture.destroy();
+
+    const again = TestBed.createComponent(OperationsComponent);
+    await again.whenStable();
+    expect(again.componentInstance.visibleAlerts()).toHaveLength(0);
+    expect(again.componentInstance.statusFilter()).toBe('pending');
+
+    api.operationalHealth.mockResolvedValue({ ...alerting, status: 'ok', alerts: [] });
+    await again.componentInstance.refreshOperational();
+    api.operationalHealth.mockResolvedValue(alerting);
+    await again.componentInstance.refreshOperational();
+    expect(again.componentInstance.visibleAlerts()).toHaveLength(1);
   });
 
   it('keeps the selected details aligned with the current query and page', async () => {

@@ -59,7 +59,7 @@ describe('Customer V2AuthService', () => {
       }
     });
 
-    expect(await loginPromise).toEqual({ success: false, message: 'This account cannot access the customer portal.' });
+    expect(await loginPromise).toEqual({ success: false, message: 'This account cannot access the customer portal.', failure: 'role' });
     expect(service.isAuthenticated()).toBe(false);
     expect(sessionStorage.length).toBe(0);
   });

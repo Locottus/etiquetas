@@ -32,6 +32,8 @@ const { createResourceAssignmentService } = require('./production/resource-assig
 const { createResourceAssignmentRouter } = require('./production/resource-assignment.routes');
 const { createAsyncImportService } = require('./production/async-import.service');
 const { createAsyncImportRouter } = require('./production/async-import.routes');
+const { createLifecycleService } = require('./production/lifecycle.service');
+const { createLifecycleRouter } = require('./production/lifecycle.routes');
 const { createOperationalHealth } = require('./observability/operational-health');
 
 function createApp({
@@ -157,6 +159,7 @@ function createApp({
     app.locals.resourceAssignments = resourceAssignments;
     app.use('/api/v2/admin/companies/:companyId/label-resource-assignments', createResourceAssignmentRouter({ service: resourceAssignments, authenticate, authorizeAdmin: requireRoles('platform_admin') }));
     app.locals.reconciliation = reconciliation;
+    app.use('/api/v2/admin', createLifecycleRouter({ service: createLifecycleService({ database }), authenticate, authorizeAdmin: requireRoles('platform_admin') }));
     app.use('/api/v2/admin', createProvisioningRouter({
       database,
       reconciliation,

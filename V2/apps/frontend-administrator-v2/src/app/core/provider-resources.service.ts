@@ -29,11 +29,12 @@ export interface ResourceOperation { id?: string; labelId: string; resourceId?: 
 export interface ImportRowError { row: number; code: string; message?: string }
 export interface ImportResult {
   mode: 'preview' | 'commit'; totalRows: number; valid: number;
-  created: number; updated?: number; unchanged?: number; existing?: number;
+  created: number; updated?: number; unchanged?: number; existing?: number; inactive?: number;
   errors: number; errorDetails: ImportRowError[]; sample: Record<string, unknown>[];
   providerSync?: { requested: boolean; published: number; failed: number; queued?: number; errorCodes: string[] };
 }
-export interface ImportJob { id: string; companyId: string; storeId: string; filename: string; status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled'; commitRequested: boolean; totalRows: number | null; processedRows: number; summary: ImportResult | null; errorCode: string | null; }
+export interface ImportJob { id: string; companyId: string; storeId: string; filename: string; status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled'; commitRequested: boolean; totalRows: number | null; processedRows: number; summary: ImportResult | null; errorCode: string | null; createdAt?: string; }
+export interface ProductSyncSummary { total: number; pending: number; synced: number; failed: number; lastSyncedAt?: string | null }
 
 @Injectable({ providedIn: 'root' })
 export class ProviderResourcesService {
@@ -48,6 +49,9 @@ export class ProviderResourcesService {
   importJobs(companyId: string, storeId: string): Promise<{ jobs: ImportJob[] }> { return firstValueFrom(this.http.get<{ jobs: ImportJob[] }>(`${this.companyUrl(companyId)}/imports`, { params: { storeId } })); }
   confirmImport(companyId: string, id: string, sync: boolean, key: string): Promise<ImportJob> { return firstValueFrom(this.http.post<ImportJob>(`${this.companyUrl(companyId)}/imports/${encodeURIComponent(id)}/commit`, { sync }, { headers: { 'idempotency-key': key } })); }
   controlImport(companyId: string, id: string, action: 'cancel' | 'retry'): Promise<ImportJob> { return firstValueFrom(this.http.post<ImportJob>(`${this.companyUrl(companyId)}/imports/${encodeURIComponent(id)}/${action}`, {})); }
+  productSyncSummary(companyId: string, storeId: string): Promise<ProductSyncSummary> {
+    return firstValueFrom(this.http.get<ProductSyncSummary>(`${this.companyUrl(companyId)}/product-sync`, { params: { storeId, details: 'false' } }));
+  }
   assignmentTargets(companyId: string, connectionId: string, storeId: string, search: string): Promise<{ labels: AssignmentTarget[] }> {
     return firstValueFrom(this.http.get<{ labels: AssignmentTarget[] }>(`${this.companyUrl(companyId)}/label-resource-assignments/targets`, { params: { connectionId, storeId, search } }));
   }

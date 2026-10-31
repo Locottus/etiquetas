@@ -11,17 +11,36 @@
     </div>
   </div>
 
-  <section aria-label="Estado operativo">
+  <section [attr.aria-label]="locale.t('operationalHealth')">
     <div class="operation-header-actions"><h2>{{ locale.t('operationalHealth') }}</h2><button class="refresh-button" type="button" [disabled]="operationalLoading()" (click)="refreshOperational()">{{ locale.t('refresh') }}</button></div>
     @if (operationalError()) { <p role="alert">{{ locale.t('operationalUnavailable') }}</p> }
     @if (operational(); as health) {
-      <p role="status">{{ health.status }} · {{ formatDate(health.checkedAt) }}</p>
-      @for (alert of health.alerts; track $index) { <p class="queue-error" role="alert">{{ alert.severity }} · {{ alert.code }} · {{ alert.queue ?? alert.worker }} @if (alert.count) { ({{ alert.count }}) } @if (alert.seconds) { {{ alert.seconds }} s }</p> }
+      <p>{{ locale.code('healthStatus', health.status) }} · {{ formatDate(health.checkedAt) }}</p>
+      <div class="alert-list" role="status" aria-live="polite">
+        @for (alert of visibleAlerts(); track alertKey(alert)) {
+          <article class="alert-card" [class.alert-critical]="alert.severity === 'critical'">
+            <div>
+              <strong>{{ locale.code('alertSeverity', alert.severity) }} · {{ locale.code('alertCode', alert.code) }}</strong>
+              <span>{{ alertTarget(alert) }}@if (alert.count) { · {{ alert.count }} }@if (alert.seconds) { · {{ alert.seconds }} s }</span>
+              <small>{{ locale.code('alertHelp', alert.code) }}</small>
+            </div>
+            <div class="alert-actions">
+              @if (alertAction(alert); as action) {
+                <button class="secondary-action" type="button" (click)="runAlertAction(alert)">{{ locale.t('alertAction_' + action) }}</button>
+              }
+              <button class="secondary-action" type="button" [attr.aria-label]="locale.t('alertAcknowledge') + ' ' + locale.code('alertCode', alert.code)" (click)="acknowledgeAlert(alert)">{{ locale.t('alertAcknowledge') }}</button>
+            </div>
+          </article>
+        }
+        @if (hiddenAlertCount() > 0) {
+          <p class="alert-hidden">{{ locale.t('alertsAcknowledged').replace('{count}', '' + hiddenAlertCount()) }} <button class="text-action" type="button" (click)="showAcknowledgedAlerts()">{{ locale.t('alertsShow') }}</button></p>
+        }
+      </div>
       <div class="operation-table-wrap"><table class="operation-table operational-table"><thead><tr><th>{{ locale.t('operationalQueue') }}</th><th>{{ locale.t('queueQueued') }}</th><th>{{ locale.t('queueLeased') }}</th><th>{{ locale.t('operationStatus_failed') }}</th><th>{{ locale.t('operationalUnknown') }}</th><th>{{ locale.t('operationalOverdue') }}</th></tr></thead><tbody>
-        @for (item of health.queues; track item.queue) { <tr><td>{{ item.queue }}</td><td>{{ item.pending }}</td><td>{{ item.active }}</td><td>{{ item.failed }}</td><td>{{ item.unknown }}</td><td>{{ item.overdueSeconds.toFixed(0) }} s</td></tr> }
+        @for (item of health.queues; track item.queue) { <tr><td>{{ locale.code('queueName', item.queue) }}</td><td>{{ item.pending }}</td><td>{{ item.active }}</td><td>{{ item.failed }}</td><td>{{ item.unknown }}</td><td>{{ item.overdueSeconds.toFixed(0) }} s</td></tr> }
       </tbody></table></div>
-      <div class="operation-table-wrap"><table class="operation-table operational-table"><thead><tr><th>Worker</th><th>{{ locale.t('pcStatus') }}</th><th>Heartbeat</th><th>{{ locale.t('queueLastSuccess') }}</th></tr></thead><tbody>
-        @for (worker of health.workers; track worker.worker) { <tr><td>{{ worker.worker }}</td><td>{{ !worker.enabled ? locale.t('queueDisabled') : worker.healthy ? locale.t('pcReady') : locale.t('pcActionRequired') }}</td><td>{{ worker.lastHeartbeatAt ? formatDate(worker.lastHeartbeatAt) : '-' }}</td><td>{{ worker.lastSuccessAt ? formatDate(worker.lastSuccessAt) : '-' }}</td></tr> }
+      <div class="operation-table-wrap"><table class="operation-table operational-table"><thead><tr><th>{{ locale.t('opsWorker') }}</th><th>{{ locale.t('pcStatus') }}</th><th>{{ locale.t('opsHeartbeat') }}</th><th>{{ locale.t('queueLastSuccess') }}</th></tr></thead><tbody>
+        @for (worker of health.workers; track worker.worker) { <tr><td>{{ locale.code('workerName', worker.worker) }}</td><td>{{ !worker.enabled ? locale.t('queueDisabled') : worker.healthy ? locale.t('pcReady') : locale.t('pcActionRequired') }}</td><td>{{ worker.lastHeartbeatAt ? formatDate(worker.lastHeartbeatAt) : '-' }}</td><td>{{ worker.lastSuccessAt ? formatDate(worker.lastSuccessAt) : '-' }}</td></tr> }
       </tbody></table></div>
     }
   </section>
@@ -43,7 +62,7 @@
       @if (health.intervalMs) { <small>{{ locale.t('queueInterval') }} {{ health.intervalMs }} ms</small> }
       @if (health.lastRunAt) { <small>{{ locale.t('queueLastRun') }} {{ formatDate(health.lastRunAt) }}</small> }
       @if (health.lastSuccessAt) { <small>{{ locale.t('queueLastSuccess') }} {{ formatDate(health.lastSuccessAt) }}</small> }
-      @if (health.lastErrorCode) { <small class="queue-error" role="alert">{{ locale.t('queueLastError') }} {{ health.lastErrorCode }}</small> }
+      @if (health.lastErrorCode) { <small class="queue-error" role="alert">{{ locale.t('queueLastError') }} {{ locale.code('errorCode', health.lastErrorCode) }}</small> }
       <small>{{ locale.t('queueCheckedAt') }} {{ formatDate(health.checkedAt) }}</small>
     </section>
   }
@@ -78,7 +97,7 @@
     </label>
     <label>{{ locale.t('operationFrom') }}<input type="date" [value]="fromDate()" [disabled]="loading()" (change)="fromDate.set($any($event.target).value); applyFilters()"></label>
     <label>{{ locale.t('operationTo') }}<input type="date" [value]="toDate()" [disabled]="loading()" (change)="toDate.set($any($event.target).value); applyFilters()"></label>
-    <button class="secondary-action" type="button" [disabled]="loading()" (click)="statusFilter.set(''); companyFilter.set(''); providerFilter.set(''); fromDate.set(''); toDate.set(''); search.set(''); applyFilters()">{{ locale.t('clearFilters') }}</button>
+    <button class="secondary-action" type="button" [disabled]="loading()" (click)="clearFilters()">{{ locale.t('clearFilters') }}</button>
     <span class="list-summary" role="status">{{ firstResult() }}–{{ lastResult() }} {{ locale.t('operationOf') }} {{ total() }}</span>
   </section>
 
@@ -118,9 +137,9 @@
               <td>{{ formatDate(operation.startedAt) }}</td>
               <td><strong>{{ operation.companyName }}</strong><small>{{ operation.connectionName }}</small></td>
               <td>{{ operation.providerName }}</td>
-              <td><strong>{{ operation.operationType }}</strong><small>{{ operation.resourceType }} · #{{ operation.attempt }}</small></td>
+              <td><strong>{{ locale.code('operationType', operation.operationType) }}</strong><small>{{ locale.code('resourceType', operation.resourceType) }} · #{{ operation.attempt }}</small></td>
               <td><span class="operation-status" [class]="statusClass(operation.status)">{{ statusLabel(operation.status) }}</span></td>
-              <td>{{ operation.normalizedCode ?? operation.providerCode ?? '—' }}</td>
+              <td>@if (operation.normalizedCode ?? operation.providerCode; as code) { <span [attr.title]="code">{{ locale.code('errorCode', code) }}</span> } @else { — }</td>
               <td><code>{{ operation.correlationId }}</code><button class="copy-action" type="button" [disabled]="loading()" [attr.aria-label]="locale.t('operationCopyTrace')" (click)="copyCorrelationId(operation)">{{ locale.t('operationCopy') }}</button></td>
               <td><button class="secondary-action" type="button" [disabled]="loading()" (click)="openDetails(operation)">{{ locale.t('operationDetails') }}</button></td>
             </tr>
@@ -146,14 +165,14 @@
         <dl class="operation-detail-grid">
           <div><dt>{{ locale.t('operationCompany') }}</dt><dd>{{ operation.companyName }} · {{ operation.connectionName }}</dd></div>
           <div><dt>{{ locale.t('operationProvider') }}</dt><dd>{{ operation.providerName }}</dd></div>
-          <div><dt>{{ locale.t('operationAction') }}</dt><dd>{{ operation.operationType }} / {{ operation.resourceType }}</dd></div>
+          <div><dt>{{ locale.t('operationAction') }}</dt><dd>{{ locale.code('operationType', operation.operationType) }} / {{ locale.code('resourceType', operation.resourceType) }}</dd></div>
           <div><dt>{{ locale.t('operationStatus') }}</dt><dd><span class="operation-status" [class]="statusClass(operation.status)">{{ statusLabel(operation.status) }}</span></dd></div>
           <div><dt>{{ locale.t('operationAttempts') }}</dt><dd>{{ operation.attempt }}</dd></div>
           <div><dt>{{ locale.t('operationDuration') }}</dt><dd>{{ operation.durationMs === null ? '—' : operation.durationMs + ' ms' }}</dd></div>
           <div><dt>{{ locale.t('operationStarted') }}</dt><dd>{{ formatDate(operation.startedAt) }}</dd></div>
           <div><dt>{{ locale.t('operationCompleted') }}</dt><dd>{{ formatDate(operation.completedAt) }}</dd></div>
           <div><dt>{{ locale.t('operationNextRetry') }}</dt><dd>{{ formatDate(operation.nextRetryAt) }}</dd></div>
-          <div><dt>{{ locale.t('operationCode') }}</dt><dd>{{ operation.normalizedCode ?? operation.providerCode ?? '—' }}</dd></div>
+          <div><dt>{{ locale.t('operationCode') }}</dt><dd>@if (operation.normalizedCode ?? operation.providerCode; as code) { {{ locale.code('errorCode', code) }} <code>{{ code }}</code> } @else { — }</dd></div>
           <div><dt>{{ locale.t('operationTrace') }}</dt><dd><code>{{ operation.correlationId }}</code></dd></div>
         </dl>
         @if (reconcileMessage(); as message) { <p class="reconcile-result" role="status">{{ message }}</p> }

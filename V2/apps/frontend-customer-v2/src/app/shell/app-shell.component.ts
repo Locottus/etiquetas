@@ -1,4 +1,4 @@
-import { afterRenderEffect, Component, computed, DestroyRef, ElementRef, HostListener, inject, signal, viewChild } from '@angular/core';
+import { afterRenderEffect, Component, computed, DestroyRef, effect, ElementRef, HostListener, inject, signal, untracked, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import {
   LucideActivity,
@@ -18,9 +18,12 @@ import { V2AuthService } from '../auth/v2-auth.service';
 import { LoginComponent } from '../auth/login.component';
 import { BarcodeScannerComponent } from '../scanner/barcode-scanner.component';
 import { LocalizationService } from '../core/localization.service';
+import { ViewStateService } from '../core/view-state.service';
 
 type CustomerView = 'overview' | 'products' | 'labels' | 'bindings';
 type CaptureTarget = 'product' | 'label';
+interface PersistedView { view: CustomerView; search: string; provider: string; connection: string; state: string }
+const VIEWS: CustomerView[] = ['overview', 'products', 'labels', 'bindings'];
 
 @Component({
   selector: 'app-root',
@@ -55,6 +58,10 @@ export class AppShellComponent {
   readonly selectedProduct = signal<CustomerProduct | null>(null);
   readonly selectedLabels = signal<CustomerLabel[]>([]);
   readonly scannedLabels = signal<CustomerLabel[]>([]);
+  readonly productCandidates = signal<CustomerProduct[]>([]);
+  readonly labelCandidates = signal<CustomerLabel[]>([]);
+  private readonly viewState = inject(ViewStateService);
+  private viewStateReady = false;
   private queryTimer: ReturnType<typeof setTimeout> | null = null;
   private scanVersion = 0;
   readonly bindNotice = signal<string | null>(null);
@@ -92,6 +99,10 @@ export class AppShellComponent {
   });
   readonly selectedConnections = computed(() => new Set([...this.workspace.labels(), ...this.selectedLabels()]
     .filter((label) => this.selectedLabelIds().includes(label.id)).map((label) => label.connectionId)).size);
+  readonly selectedLabelItems = computed(() => {
+    const known = new Map([...this.workspace.labels(), ...this.scannedLabels(), ...this.selectedLabels()].map((label) => [label.id, label]));
+    return this.selectedLabelIds().map((id) => known.get(id)).filter((label): label is CustomerLabel => !!label);
+  });
 
   constructor(status: BackendStatusService, workspace: CustomerWorkspaceService, auth: V2AuthService) {
     this.status = status;
@@ -117,6 +128,30 @@ export class AppShellComponent {
       }
     });
     if (this.auth.isAuthenticated()) this.initializeWorkspace();
+    effect(() => {
+      const state: PersistedView = { view: this.activeView(), search: this.searchQuery(), provider: this.providerFilter(), connection: this.connectionFilter(), state: this.statusFilter() };
+      if (untracked(() => this.viewStateReady && this.auth.isAuthenticated())) this.viewState.write(this.viewScope(), state);
+    });
+  }
+
+  private viewScope(): string {
+    return this.isPlatformAdministrator() ? `support.${this.selectedSupportCompanyId() || 'none'}` : 'workspace';
+  }
+
+  private restoreViewState(): void {
+    const saved = this.viewState.read<PersistedView>(this.viewScope());
+    if (saved && VIEWS.includes(saved.view as CustomerView)) {
+      this.activeView.set(saved.view as CustomerView);
+      this.searchQuery.set(typeof saved.search === 'string' ? saved.search.slice(0, 100) : '');
+      this.providerFilter.set(typeof saved.provider === 'string' ? saved.provider : '');
+      this.connectionFilter.set(typeof saved.connection === 'string' ? saved.connection : '');
+      this.statusFilter.set(typeof saved.state === 'string' ? saved.state : '');
+    }
+    this.viewStateReady = true;
+  }
+
+  private hasFilters(): boolean {
+    return !!(this.searchQuery() || this.providerFilter() || this.connectionFilter() || this.statusFilter());
   }
 
   setView(view: CustomerView): void {
@@ -183,6 +218,31 @@ export class AppShellComponent {
   totalProducts(): number { return this.workspace.counts()?.products ?? this.workspace.products().length; }
   totalLabels(): number { return this.workspace.counts()?.labels ?? this.workspace.labels().length; }
   clearLabelSelection(): void { this.selectedLabelIds.set([]); this.selectedLabels.set([]); }
+  clearProductSelection(): void { this.selectedProductId.set(''); this.selectedProduct.set(null); }
+
+  chooseProductCandidate(product: CustomerProduct): void {
+    this.selectedProduct.set(product);
+    this.selectedProductId.set(product.id);
+    this.productCandidates.set([]);
+    this.bindNotice.set(`${this.locale.t('productFound')}: ${product.title}`);
+  }
+
+  chooseLabelCandidate(label: CustomerLabel): void {
+    if (!this.canBindLabel(label)) {
+      this.bindNotice.set(this.locale.t('labelUnavailable'));
+      return;
+    }
+    this.scannedLabels.update((labels) => labels.some((entry) => entry.id === label.id) ? labels : [...labels, label]);
+    this.toggleLabel(label.id, true);
+    this.labelCandidates.set([]);
+    this.bindNotice.set(`${this.locale.t('labelSelected')}: ${label.displayCode} · ${label.providerName}`);
+  }
+
+  unbindCandidate(label: CustomerLabel): void {
+    if (!label.bindingId || !this.canUnbindLabel(label)) return;
+    this.labelCandidates.set([]);
+    void this.unbind(label.bindingId);
+  }
 
   private catalogFilters() { return { search: this.searchQuery(), providerCode: this.providerFilter(), connectionId: this.connectionFilter(), state: this.statusFilter() }; }
 
@@ -259,7 +319,7 @@ export class AppShellComponent {
 
   async unbind(bindingId: string): Promise<void> {
     if (this.workspace.busy() || this.workspace.loading()) return;
-    const label = [...this.workspace.labels(), ...this.scannedLabels()].find((entry) => entry.bindingId === bindingId);
+    const label = [...this.workspace.labels(), ...this.scannedLabels(), ...this.labelCandidates()].find((entry) => entry.bindingId === bindingId);
     if (!label || !this.canUnbindLabel(label)) {
       this.bindNotice.set(this.locale.t('unbindUnavailable'));
       return;
@@ -287,7 +347,7 @@ export class AppShellComponent {
 
   async savePrice(product: CustomerProduct): Promise<void> {
     if (!this.validPriceDraft(product)) return;
-    if (await this.workspace.updatePrice(product.id, Number(this.priceDrafts()[product.id]), this.supportCompanyScope())) {
+    if (await this.workspace.updatePrice(product.id, Number(this.priceDrafts()[product.id]), this.supportCompanyScope(), product.price)) {
       this.priceDrafts.update((drafts) => { const next = { ...drafts }; delete next[product.id]; return next; });
     }
   }
@@ -298,6 +358,7 @@ export class AppShellComponent {
   }
 
   logout(): void {
+    this.viewStateReady = false;
     this.auth.logout();
     this.workspace.clear();
     this.clearSelectionCache();
@@ -335,6 +396,7 @@ export class AppShellComponent {
     if (companyId && !this.workspace.supportCompanies().some((company) => company.id === companyId)) return;
 
     this.selectedSupportCompanyId.set(companyId);
+    this.viewStateReady = false;
     this.workspace.resetWorkspace();
     this.clearSelectionCache();
     this.selectedProductId.set('');
@@ -344,7 +406,10 @@ export class AppShellComponent {
     this.bindNotice.set(null);
     this.clearFilters();
     this.activeView.set('overview');
-    if (companyId) this.loadWorkspace();
+    if (companyId) {
+      this.restoreViewState();
+      this.loadWorkspace();
+    }
   }
 
   openScanner(target: CaptureTarget): void {
@@ -367,11 +432,13 @@ export class AppShellComponent {
     if (code && this.workspace.pagination()) { void this.captureRemote(target, code); return; }
     if (target === 'product') {
       this.scannedProductCode.set(code);
+      this.productCandidates.set([]);
       const products = this.workspace.products().filter((entry) =>
         [entry.sku, entry.gtin].some((candidate) => candidate?.toLowerCase() === code.toLowerCase())
       );
       if (products.length > 1) {
-        this.selectedProductId.set('');
+        this.clearProductSelection();
+        this.productCandidates.set(products);
         this.bindNotice.set(this.locale.t('productAmbiguous'));
         return;
       }
@@ -390,8 +457,10 @@ export class AppShellComponent {
     }
 
     this.scannedLabelCode.set(code);
+    this.labelCandidates.set([]);
     const labels = this.labelsForCode(code);
     if (labels.length > 1) {
+      this.labelCandidates.set(labels);
       this.bindNotice.set(this.locale.t('labelAmbiguous'));
       return;
     }
@@ -464,6 +533,8 @@ export class AppShellComponent {
       if (!this.workspace.products().some((product) => product.id === this.selectedProductId()) && this.selectedProduct()?.id !== this.selectedProductId()) this.selectedProductId.set('');
       this.selectedLabelIds.update((ids) => ids.filter((id) =>
         [...this.workspace.labels(), ...this.selectedLabels()].some((label) => label.id === id && this.canBindLabel(label))));
+      // Restored filters must also reach the server when the catalog is paginated.
+      if (this.hasFilters()) this.catalogChanged(false);
     });
   }
 
@@ -472,6 +543,7 @@ export class AppShellComponent {
       void this.workspace.loadSupportCompanies();
       return;
     }
+    this.restoreViewState();
     this.loadWorkspace();
   }
 
@@ -484,6 +556,8 @@ export class AppShellComponent {
     this.selectedProduct.set(null);
     this.selectedLabels.set([]);
     this.scannedLabels.set([]);
+    this.productCandidates.set([]);
+    this.labelCandidates.set([]);
   }
 
   private async captureRemote(target: CaptureTarget, code: string): Promise<void> {
@@ -492,16 +566,22 @@ export class AppShellComponent {
     if (!response || version !== this.scanVersion) return;
     if (target === 'product') {
       this.scannedProductCode.set(code);
+      this.productCandidates.set([]);
       if (response.products.length !== 1) {
-        this.selectedProductId.set(''); this.selectedProduct.set(null);
+        this.clearProductSelection();
+        if (response.products.length > 1) this.productCandidates.set(response.products);
         this.bindNotice.set(this.locale.t(response.products.length ? 'productAmbiguous' : 'productMissing'));
         return;
       }
       this.selectedProduct.set(response.products[0]); this.selectedProductId.set(response.products[0].id);
       this.bindNotice.set(`${this.locale.t('productFound')}: ${response.products[0].title}`);
     } else {
-      this.scannedLabelCode.set(code); this.scannedLabels.set(response.labels);
-      if (response.labels.length !== 1) { this.bindNotice.set(this.locale.t(response.labels.length ? 'labelAmbiguous' : 'labelMissing')); return; }
+      this.scannedLabelCode.set(code); this.scannedLabels.set(response.labels); this.labelCandidates.set([]);
+      if (response.labels.length !== 1) {
+        if (response.labels.length > 1) this.labelCandidates.set(response.labels);
+        this.bindNotice.set(this.locale.t(response.labels.length ? 'labelAmbiguous' : 'labelMissing'));
+        return;
+      }
       if (!this.canBindLabel(response.labels[0])) { this.bindNotice.set(this.locale.t('labelUnavailable')); return; }
       this.toggleLabel(response.labels[0].id, true);
     }

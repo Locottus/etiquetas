@@ -16,6 +16,8 @@ export interface CustomerProduct {
   title: string;
   price: number | null;
   currency: string | null;
+  storeId?: string | null;
+  storeName?: string | null;
 }
 
 export interface CustomerConnection {
@@ -98,6 +100,7 @@ export class CustomerWorkspaceService {
   readonly error = signal<string | null>(null);
   readonly syncState = signal<LabelSynchronization | null>(null);
   readonly lastUnbindStatus = signal<'unbound' | 'pending' | null>(null);
+  readonly priceConflict = signal<{ productId: string; previousPrice: number | null } | null>(null);
   readonly pagination = signal<CatalogPagination | null>(null);
   readonly counts = signal<{ products: number; labels: number; bindings: number } | null>(null);
   private catalogQueries: Partial<Record<'products' | 'labels', { filters: CatalogFilters; offset: number; companyId?: string }>> = {};
@@ -119,6 +122,7 @@ export class CustomerWorkspaceService {
     this.lastResults.set([]);
     this.syncState.set(null);
     this.lastUnbindStatus.set(null);
+    this.priceConflict.set(null);
     this.pagination.set(null);
     this.counts.set(null);
     this.catalogQueries = {};
@@ -298,14 +302,19 @@ export class CustomerWorkspaceService {
     } finally { if (version === this.workspaceVersion) this.busy.set(false); }
   }
 
-  async updatePrice(productId: string, price: number, companyId?: string): Promise<boolean> {
+  async updatePrice(productId: string, price: number, companyId?: string, expectedPrice?: number | null): Promise<boolean> {
     if (this.busy() || this.loading()) return false;
     const version = this.workspaceVersion;
     this.busy.set(true);
     this.error.set(null);
+    this.priceConflict.set(null);
     try {
-      await firstValueFrom(this.http.put(`${this.apiBase}/customer/products/${encodeURIComponent(productId)}/price`, { price, ...(companyId ? { companyId } : {}) }));
+      const response = await firstValueFrom(this.http.put<{ previousPrice: number | null }>(`${this.apiBase}/customer/products/${encodeURIComponent(productId)}/price`, { price, ...(companyId ? { companyId } : {}) }));
       if (version !== this.workspaceVersion) return false;
+      // Last write wins on the server; tell the user when someone else changed the price after it was loaded.
+      if (expectedPrice !== undefined && response?.previousPrice !== undefined && response.previousPrice !== expectedPrice) {
+        this.priceConflict.set({ productId, previousPrice: response.previousPrice });
+      }
       await this.load(companyId);
       return true;
     } catch (error) {
@@ -315,11 +324,14 @@ export class CustomerWorkspaceService {
   }
 
   private getErrorMessage(error: unknown): string {
+    if (error instanceof HttpErrorResponse && error.status === 0) return this.locale.t('networkError');
+    if (error instanceof HttpErrorResponse && error.status === 429) return this.locale.t('rateLimited');
     if (error instanceof HttpErrorResponse && typeof error.error?.detail === 'string') {
       return error.error.detail;
     }
     if (error instanceof HttpErrorResponse && typeof error.error?.title === 'string') return error.error.title;
+    if (error instanceof HttpErrorResponse && error.status >= 500) return this.locale.t('serverError');
 
-    return 'The V2 API could not complete this request.';
+    return this.locale.t('requestFailed');
   }
 }

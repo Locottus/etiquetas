@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { LoginComponent } from './login.component';
 import { V2AuthService } from './v2-auth.service';
@@ -7,7 +8,7 @@ describe('LoginComponent portal identification', () => {
     vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }));
     await TestBed.configureTestingModule({
       imports: [LoginComponent],
-      providers: [{ provide: V2AuthService, useValue: {} }]
+      providers: [{ provide: V2AuthService, useValue: { endReason: signal(null) } }]
     }).compileComponents();
   });
 

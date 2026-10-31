@@ -65,10 +65,22 @@ function restoreSession(): AuthSession | null {
   }
 }
 
+export type SessionEndReason = 'expired' | 'revoked';
+export type LoginFailure = 'credentials' | 'network' | 'rateLimited' | 'role';
+
 @Injectable({ providedIn: 'root' })
 export class V2AuthService {
   private readonly http = inject(HttpClient);
   private readonly session = signal<AuthSession | null>(restoreSession());
+  readonly endReason = signal<SessionEndReason | null>(null);
+
+  constructor() {
+    // Signals do not tick with time: end an expired session proactively instead of on the next failed request.
+    if (typeof window !== 'undefined') window.setInterval(() => {
+      const session = this.session();
+      if (session && isTokenExpired(session.accessToken)) this.logout('expired');
+    }, 30_000);
+  }
 
   readonly user = computed(() => this.session()?.user ?? null);
   readonly isAuthenticated = computed(() => {
@@ -79,14 +91,15 @@ export class V2AuthService {
   });
   readonly isAdministrator = computed(() => this.user()?.role === 'platform_admin');
 
-  async login(email: string, password: string): Promise<{ success: boolean; message?: string }> {
+  async login(email: string, password: string): Promise<{ success: boolean; message?: string; failure?: LoginFailure }> {
+    this.endReason.set(null);
     try {
       const result = await firstValueFrom(
         this.http.post<LoginResponse>('/api/v2/auth/login', { email, password })
       );
       if (result.user.role !== 'platform_admin') {
         this.logout();
-        return { success: false, message: 'This account does not have administrator access.' };
+        return { success: false, message: 'This account does not have administrator access.', failure: 'role' };
       }
 
       const session = { accessToken: result.accessToken, user: result.user };
@@ -95,7 +108,8 @@ export class V2AuthService {
       return { success: true };
     } catch (error) {
       this.logout();
-      return { success: false, message: this.errorMessage(error) };
+      const status = error instanceof HttpErrorResponse ? error.status : -1;
+      return { success: false, message: this.errorMessage(error), failure: status === 0 ? 'network' : status === 429 ? 'rateLimited' : 'credentials' };
     }
   }
 
@@ -104,13 +118,15 @@ export class V2AuthService {
     const claims = session?.accessToken ? decodeClaims(session.accessToken) : null;
     if (!session || isTokenExpired(session.accessToken) || 
         claims?.sub !== session.user.id || claims.role !== 'platform_admin' || session.user.role !== 'platform_admin') {
-      this.logout();
+      if (session) this.logout('expired');
       return null;
     }
     return session.accessToken;
   }
 
-  logout(): void {
+  logout(reason: SessionEndReason | null = null): void {
+    if (reason && this.session()) this.endReason.set(reason);
+    else if (!reason) this.endReason.set(null);
     this.session.set(null);
     if (typeof window !== 'undefined') sessionStorage.removeItem(STORAGE_KEY);
   }

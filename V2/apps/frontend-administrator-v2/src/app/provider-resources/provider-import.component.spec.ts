@@ -5,12 +5,14 @@ import { ProviderImportComponent } from './provider-import.component';
 
 describe('ProviderImportComponent', () => {
   const connections = { companies: vi.fn(), connections: vi.fn(), discover: vi.fn() };
-  const api = { importFile: vi.fn(), importTemplate: vi.fn(), enqueueImport: vi.fn(), importJobs: vi.fn(), confirmImport: vi.fn(), importJob: vi.fn(), controlImport: vi.fn() };
+  const api = { importFile: vi.fn(), importTemplate: vi.fn(), enqueueImport: vi.fn(), importJobs: vi.fn(), confirmImport: vi.fn(), importJob: vi.fn(), controlImport: vi.fn(), productSyncSummary: vi.fn() };
   const preview = { mode: 'preview', totalRows: 3, valid: 2, created: 1, updated: 1, unchanged: 0, errors: 1,
     errorDetails: [{ row: 4, code: 'PRICE_INVALID', message: 'price must be a number' }], sample: [{ code: '1', title: 'Cola', price: 5 }] };
 
   beforeEach(() => {
     vi.resetAllMocks();
+    localStorage.setItem('fast-price-v2.language', 'es');
+    api.productSyncSummary.mockResolvedValue({ total: 2, pending: 1, synced: 1, failed: 0 });
     connections.companies.mockResolvedValue({ companies: [{ id: 'company', code: 'ACME', name: 'Empresa' }] });
     connections.connections.mockResolvedValue({ connections: [{ id: 'connection', name: 'ZKONG', providerCode: 'zkong' }] });
     connections.discover.mockResolvedValue({ stores: [{ externalId: 'ext', name: 'Mapped', storeId: 'store', enabled: true }] });
@@ -63,7 +65,42 @@ describe('ProviderImportComponent', () => {
     expect(api.confirmImport).toHaveBeenCalledWith('company', 'preview-job', true, expect.any(String));
     expect(page.result()?.mode).toBe('commit');
     expect(page.preview()).toBeNull();
-    expect(fixture.nativeElement.textContent).toContain('Importación completada');
+    expect(fixture.nativeElement.textContent).toContain('Filas guardadas');
+    expect(fixture.nativeElement.textContent).toContain('2 destinos en cola');
+    expect(fixture.nativeElement.textContent).toContain('no el redibujado físico');
+  });
+
+  it('tracks provider publication separately after a committed job finishes', async () => {
+    const { fixture, page } = await setup();
+    const running = { id: 'commit-job', companyId: 'company', storeId: 'store', filename: 'productos.csv', status: 'running', commitRequested: true, processedRows: 1, totalRows: 2, summary: null };
+    api.enqueueImport.mockResolvedValue(running);
+    page.setFile(csv());
+    await fixture.whenStable();
+    api.importJob.mockResolvedValue({ ...running, status: 'completed', processedRows: 2,
+      summary: { ...preview, mode: 'commit', providerSync: { requested: true, published: 0, queued: 2, failed: 0, errorCodes: [] } } });
+    await page.refreshJob();
+    await vi.waitFor(() => expect(page.syncProgress()).not.toBeNull());
+    fixture.detectChanges();
+    expect(api.productSyncSummary).toHaveBeenCalledWith('company', 'store');
+    expect(fixture.nativeElement.textContent).toContain('1 pendientes · 1 publicados · 0 fallidos');
+  });
+
+  it('exports row errors as CSV with formula injection neutralised', async () => {
+    const { fixture, page } = await setup();
+    page.setFile(csv());
+    await fixture.whenStable();
+    page.preview.set({ ...preview, errorDetails: [{ row: 4, code: 'PRICE_INVALID', message: '=HYPERLINK("x")' }] } as never);
+    const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:errors');
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    page.exportErrors();
+    const blob = create.mock.calls[0][0] as Blob;
+    const text = await new Promise<string>((resolve) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.readAsText(blob); });
+    expect(text).toContain('"4","PRICE_INVALID","El precio no es válido."');
+    expect(text).toContain(`"'=HYPERLINK(""x"")"`);
+    expect(click).toHaveBeenCalled();
+    expect(revoke).toHaveBeenCalledWith('blob:errors');
+    create.mockRestore(); revoke.mockRestore(); click.mockRestore();
   });
 
   it('switching type clears the current file and preview', async () => {
@@ -75,9 +112,9 @@ describe('ProviderImportComponent', () => {
     expect(page.preview()).toBeNull();
   });
 
-  it('shows persisted progress and supports cancellation without calling the synchronous import', async () => {
+  it('asks for confirmation and explains partial results before cancelling a running import', async () => {
     const { fixture, page } = await setup();
-    const queued = { id: 'queued-job', companyId: 'company', storeId: 'store', filename: 'products.csv', status: 'queued', commitRequested: false, processedRows: 0, totalRows: null, summary: null };
+    const queued = { id: 'queued-job', companyId: 'company', storeId: 'store', filename: 'products.csv', status: 'queued', commitRequested: true, processedRows: 0, totalRows: null, summary: null };
     api.enqueueImport.mockResolvedValue(queued);
     page.setFile(csv());
     await fixture.whenStable();
@@ -86,9 +123,16 @@ describe('ProviderImportComponent', () => {
     await page.refreshJob();
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('250 / 1000');
-    api.controlImport.mockResolvedValue({ ...queued, status: 'cancelled', processedRows: 250 });
+    const element = fixture.nativeElement as HTMLElement;
+    [...element.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Cancelar trabajo')!.click();
+    fixture.detectChanges();
+    expect(api.controlImport).not.toHaveBeenCalled();
+    expect(element.querySelector('.cancel-confirm')?.textContent).toContain('250 de 1000 filas ya están guardadas');
+    api.controlImport.mockResolvedValue({ ...queued, status: 'cancelled', processedRows: 250, totalRows: 1000 });
     await page.controlJob('cancel');
+    fixture.detectChanges();
     expect(page.job()?.status).toBe('cancelled');
+    expect(element.textContent).toContain('250 de 1000 filas ya estaban guardadas');
     expect(api.importFile).not.toHaveBeenCalled();
   });
 });

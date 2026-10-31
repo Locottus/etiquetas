@@ -47,8 +47,10 @@ function createProvisioningRouter({ service, reconciliation, productSync, databa
   router.get('/connection-providers', handle(async (request, response) => {
     response.json({ providers: await service.connectionProviders() });
   }));
+  const statusFilter = (request) => (request.query.status === 'all' ? 'all' : 'active');
   router.get('/companies/:companyId/stores', handle(async (request, response) => {
-    response.json({ stores: (await database.query("SELECT id, code, name FROM stores WHERE company_id = $1::uuid AND status = 'active' ORDER BY name", [request.params.companyId])).rows });
+    response.json({ stores: (await database.query(`SELECT id, code, name, status FROM stores WHERE company_id = $1::uuid
+      AND ($2 = 'all' OR status = 'active') ORDER BY name`, [request.params.companyId, statusFilter(request)])).rows });
   }));
   router.post('/companies/:companyId/stores', handle(async (request, response) => {
     const { code, name } = request.body ?? {};
@@ -62,7 +64,9 @@ function createProvisioningRouter({ service, reconciliation, productSync, databa
 
   if (productSync) {
     router.get('/companies/:companyId/product-sync', handle(async (request, response) => {
-      response.json(await productSync.status({ companyId: request.params.companyId, details: true }));
+      const { storeId, details } = request.query;
+      if (storeId !== undefined && (typeof storeId !== 'string' || !UUID.test(storeId))) return problem(request, response, 400, 'INVALID_REQUEST', 'Invalid storeId');
+      response.json(await productSync.status({ companyId: request.params.companyId, storeId: storeId ?? null, details: details !== 'false' }));
     }));
     router.post('/companies/:companyId/product-sync', handle(async (request, response) => {
       response.status(202).json(await productSync.enqueue({ companyId: request.params.companyId, correlationId: request.correlationId, actor: actor(request) }));
@@ -101,12 +105,12 @@ function createProvisioningRouter({ service, reconciliation, productSync, databa
 
   router.get('/companies', handle(async (request, response) => {
     const result = await database.query(`
-      SELECT id::text AS id, code, name
+      SELECT id::text AS id, code, name, status
       FROM companies
-      WHERE status = 'active'
+      WHERE $1 = 'all' OR status = 'active'
       ORDER BY name
       LIMIT 1000
-    `);
+    `, [statusFilter(request)]);
     response.json({ companies: result.rows });
   }));
 

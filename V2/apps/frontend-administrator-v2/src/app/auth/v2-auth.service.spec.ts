@@ -39,7 +39,7 @@ describe('Admin V2AuthService', () => {
       }
     });
 
-    expect(await loginPromise).toEqual({ success: false, message: 'This account does not have administrator access.' });
+    expect(await loginPromise).toEqual({ success: false, message: 'This account does not have administrator access.', failure: 'role' });
     expect(service.isAuthenticated()).toBe(false);
     expect(sessionStorage.length).toBe(0);
   });

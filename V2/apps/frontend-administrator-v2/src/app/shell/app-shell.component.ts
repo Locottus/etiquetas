@@ -16,6 +16,7 @@ import { LoginComponent } from '../auth/login.component';
 import { V2AuthService } from '../auth/v2-auth.service';
 import { LocalizationService } from '../core/localization.service';
 import { UsersComponent } from '../users/users.component';
+import { CompaniesComponent } from '../companies/companies.component';
 import { ProviderSetupComponent } from '../providers/provider-setup.component';
 
 import { ProviderConnectionsComponent } from '../provider-connections/provider-connections.component';
@@ -54,6 +55,7 @@ type AdminView = 'providerImport' | 'accessPoints' | 'providerTemplates' | 'prov
     LucideScanLine,
     LoginComponent,
     UsersComponent,
+    CompaniesComponent,
     ProviderSetupComponent,
     ProviderConnectionsComponent,
     AccessPointsComponent,

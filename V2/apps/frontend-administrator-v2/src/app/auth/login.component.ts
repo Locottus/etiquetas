@@ -1,4 +1,4 @@
-import { Component, DestroyRef, inject, output, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, output, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { LucideArrowRight, LucideShieldCheck } from '@lucide/angular';
 import { V2AuthService } from './v2-auth.service';
@@ -16,6 +16,10 @@ export class LoginComponent {
   readonly authenticated = output<void>();
   readonly loading = signal(false);
   readonly errorMessage = signal<string | null>(null);
+  readonly sessionNotice = computed(() => {
+    const reason = this.auth.endReason();
+    return reason ? this.locale.t(reason === 'revoked' ? 'sessionRevoked' : 'sessionExpired') : null;
+  });
   readonly activeHeroImage = signal(0);
   readonly form = new FormGroup({
     email: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.email] }),
@@ -40,8 +44,9 @@ export class LoginComponent {
     const result = await this.auth.login(this.form.controls.email.value, this.form.controls.password.value);
     this.loading.set(false);
     if (!result.success) {
-      this.errorMessage.set(result.message?.toLowerCase().includes('administrator')
-        ? this.locale.t('adminOnly')
+      this.errorMessage.set(result.failure === 'network' ? this.locale.t('networkError')
+        : result.failure === 'rateLimited' ? this.locale.t('loginRateLimited')
+        : result.failure === 'role' ? this.locale.t('adminOnly')
         : this.locale.t('loginError'));
       return;
     }

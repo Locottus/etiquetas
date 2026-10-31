@@ -113,7 +113,7 @@ function createAsyncImportService({ database, productSync, environment = process
       const content = decryptSecret(job.file_ciphertext, `import:${job.id}`, environment).content;
       const parsed = await parseFile(Buffer.from(content, 'base64'), maxRows);
       const summary = job.summary ?? { mode: job.commit_requested ? 'commit' : 'preview', totalRows: parsed.totalRows, valid: parsed.products.length,
-        created: 0, updated: 0, unchanged: 0, errors: parsed.errors.length, errorDetails: parsed.errors.slice(0, 200), sample: [],
+        created: 0, updated: 0, unchanged: 0, inactive: 0, errors: parsed.errors.length, errorDetails: parsed.errors.slice(0, 200), sample: [],
         providerSync: { requested: job.commit_requested && job.sync_requested, published: 0, failed: 0, queued: 0, errorCodes: [] } };
       await database.query('UPDATE esl_import_jobs SET total_rows = $3,summary = $4 WHERE id = $1 AND lease_token = $2 AND status = \'running\'', [job.id, token, parsed.products.length, JSON.stringify(summary)]);
       for (let offset = job.processed_rows; offset < parsed.products.length; offset += batchSize) {
@@ -124,7 +124,7 @@ function createAsyncImportService({ database, productSync, environment = process
           if (!(await client.query("SELECT 1 FROM app_users WHERE id = $1 AND active AND role = 'platform_admin' AND valid_from <= NOW() AND (valid_until IS NULL OR valid_until >= NOW())", [job.requested_by])).rowCount) throw problem('IMPORT_REQUESTOR_INACTIVE');
           const part = await productSync.importProductRows({ companyId: job.company_id, storeId: job.store_id, commit: job.commit_requested,
             sync: job.sync_requested, actor, correlationId: job.correlation_id, parsed: { totalRows: rows.length, products: rows, errors: [] }, client });
-          for (const field of ['created', 'updated', 'unchanged', 'errors']) summary[field] += part[field];
+          for (const field of ['created', 'updated', 'unchanged', 'inactive', 'errors']) summary[field] = (summary[field] ?? 0) + (part[field] ?? 0);
           summary.errorDetails.push(...part.errorDetails.slice(0, 200 - summary.errorDetails.length));
           summary.sample.push(...part.sample.slice(0, 10 - summary.sample.length));
           for (const field of ['published', 'failed', 'queued']) summary.providerSync[field] += part.providerSync[field];

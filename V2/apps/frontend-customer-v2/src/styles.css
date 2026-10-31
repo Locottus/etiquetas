@@ -25,3 +25,15 @@ select {
 .mono {
   font-family: 'Space Mono', monospace;
 }
+
+/* Binding workspace: ambiguous-code candidates and selection chips. */
+.candidate-panel { margin: 12px 0; padding: 12px; background: #fffbeb; border: 1px solid #f3d38a; border-radius: 4px; }
+.candidate-list { display: grid; gap: 6px; margin: 6px 0; }
+.candidate-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px; background: white; border: 1px solid var(--v2-line); border-radius: 3px; }
+.candidate-row > span { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.candidate-row small { color: var(--v2-muted); font-size: 10px; }
+.selection-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px 2px 9px; background: white; border: 1px solid var(--v2-line); border-radius: 999px; font-size: 10px; }
+.chip-product { border-color: #378753; }
+.chip button { min-width: 28px; min-height: 28px; border: 0; border-radius: 50%; background: transparent; cursor: pointer; font-size: 14px; }
+.chip button:hover:not(:disabled) { background: #fee2e2; }

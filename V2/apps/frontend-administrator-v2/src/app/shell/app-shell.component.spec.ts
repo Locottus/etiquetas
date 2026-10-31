@@ -60,6 +60,7 @@ describe('AppShellComponent', () => {
             isAdministrator: signal(true),
             user: signal({ id: 'admin-1', email: 'admin@fast-price.local', displayName: 'Admin', role: 'platform_admin', companyId: null, companyName: null }),
             getToken: vi.fn().mockReturnValue('test-token'),
+            endReason: signal(null),
             logout: vi.fn()
           }
         }

@@ -1,10 +1,15 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, OnDestroy, output, signal } from '@angular/core';
+import { Component, computed, effect, inject, OnDestroy, output, signal } from '@angular/core';
 import { LocalizationService } from '../core/localization.service';
 import { OperationRecord, OperationsService, QueueHealth, OperationalHealth } from '../core/operations.service';
+import { ViewStateService } from '../core/view-state.service';
 
 type OperationStatusFilter = '' | 'pending' | 'succeeded' | 'failed';
 type OperationSort = 'startedAt' | 'company' | 'provider' | 'operation' | 'status';
+type OperationalAlert = OperationalHealth['alerts'][number];
+interface PersistedFilters { search: string; status: OperationStatusFilter; company: string; provider: string; from: string; to: string; sort: OperationSort; direction: 'asc' | 'desc' }
+const SORTS: OperationSort[] = ['startedAt', 'company', 'provider', 'operation', 'status'];
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 @Component({
   selector: 'app-operations',
@@ -14,6 +19,10 @@ type OperationSort = 'startedAt' | 'company' | 'provider' | 'operation' | 'statu
 export class OperationsComponent implements OnDestroy {
   readonly locale = inject(LocalizationService);
   private readonly api = inject(OperationsService);
+  private readonly viewState = inject(ViewStateService);
+  readonly dismissedAlerts = signal<string[]>([]);
+  readonly visibleAlerts = computed(() => (this.operational()?.alerts ?? []).filter((alert) => !this.dismissedAlerts().includes(this.alertKey(alert))));
+  readonly hiddenAlertCount = computed(() => (this.operational()?.alerts.length ?? 0) - this.visibleAlerts().length);
   readonly returnOverview = output<void>();
   readonly providerConnections = output<void>();
   readonly operations = signal<OperationRecord[]>([]);
@@ -75,6 +84,12 @@ export class OperationsComponent implements OnDestroy {
   }
 
   constructor() {
+    this.restoreFilters();
+    effect(() => {
+      const filters: PersistedFilters = { search: this.search(), status: this.statusFilter(), company: this.companyFilter(), provider: this.providerFilter(),
+        from: this.fromDate(), to: this.toDate(), sort: this.sort(), direction: this.direction() };
+      this.viewState.write('operations.filters', filters);
+    });
     void this.refreshOperational();
     this.operationalTimer = setInterval(() => { if (!document.hidden) void this.refreshOperational(); }, 15000);
     void this.loadFilters();
@@ -85,9 +100,81 @@ export class OperationsComponent implements OnDestroy {
   async refreshOperational(): Promise<void> {
     if (this.operationalLoading()) return;
     this.operationalLoading.set(true);
-    try { const health = await this.api.operationalHealth(); if (!this.destroyed) { this.operational.set(health); this.operationalError.set(false); } }
+    try {
+      const health = await this.api.operationalHealth();
+      if (!this.destroyed) {
+        this.operational.set(health);
+        this.operationalError.set(false);
+        // Acknowledgements expire once the condition clears, so a recurrence is shown again.
+        const current = new Set(health.alerts.map((alert) => this.alertKey(alert)));
+        const kept = this.dismissedAlerts().filter((key) => current.has(key));
+        if (kept.length !== this.dismissedAlerts().length) this.setDismissed(kept);
+      }
+    }
     catch { if (!this.destroyed) this.operationalError.set(true); }
     finally { if (!this.destroyed) this.operationalLoading.set(false); }
+  }
+
+  alertKey(alert: OperationalAlert): string {
+    return [alert.code, alert.queue ?? '', alert.worker ?? ''].join('|');
+  }
+
+  alertTarget(alert: OperationalAlert): string {
+    return alert.queue ? this.locale.code('queueName', alert.queue) : alert.worker ? this.locale.code('workerName', alert.worker) : '';
+  }
+
+  acknowledgeAlert(alert: OperationalAlert): void {
+    this.setDismissed([...new Set([...this.dismissedAlerts(), this.alertKey(alert)])]);
+  }
+
+  showAcknowledgedAlerts(): void {
+    this.setDismissed([]);
+  }
+
+  alertAction(alert: OperationalAlert): 'pending' | 'failed' | 'connections' | null {
+    if (alert.queue === 'bindings' && alert.code === 'OUTCOME_UNKNOWN') return 'pending';
+    if (alert.queue === 'bindings' && alert.code === 'QUEUE_FAILED') return 'failed';
+    if (alert.queue === 'productSync' || alert.queue === 'resources') return 'connections';
+    return null;
+  }
+
+  runAlertAction(alert: OperationalAlert): void {
+    const action = this.alertAction(alert);
+    if (action === 'connections') { this.providerConnections.emit(); return; }
+    if (!action) return;
+    this.statusFilter.set(action);
+    this.applyFilters();
+  }
+
+  private setDismissed(keys: string[]): void {
+    this.dismissedAlerts.set(keys);
+    this.viewState.write('operations.acknowledgedAlerts', { keys });
+  }
+
+  private restoreFilters(): void {
+    const saved = this.viewState.read<PersistedFilters>('operations.filters');
+    if (saved) {
+      if (typeof saved.search === 'string') this.search.set(saved.search.slice(0, 200));
+      if (saved.status === 'pending' || saved.status === 'succeeded' || saved.status === 'failed') this.statusFilter.set(saved.status);
+      if (typeof saved.company === 'string') this.companyFilter.set(saved.company);
+      if (typeof saved.provider === 'string') this.providerFilter.set(saved.provider);
+      if (typeof saved.from === 'string' && DATE.test(saved.from)) this.fromDate.set(saved.from);
+      if (typeof saved.to === 'string' && DATE.test(saved.to)) this.toDate.set(saved.to);
+      if (saved.sort && SORTS.includes(saved.sort)) this.sort.set(saved.sort);
+      if (saved.direction === 'asc' || saved.direction === 'desc') this.direction.set(saved.direction);
+    }
+    const acknowledged = this.viewState.read<{ keys: string[] }>('operations.acknowledgedAlerts');
+    if (Array.isArray(acknowledged?.keys)) this.dismissedAlerts.set(acknowledged.keys.filter((key): key is string => typeof key === 'string').slice(0, 50));
+  }
+
+  clearFilters(): void {
+    this.statusFilter.set('');
+    this.companyFilter.set('');
+    this.providerFilter.set('');
+    this.fromDate.set('');
+    this.toDate.set('');
+    this.search.set('');
+    this.applyFilters();
   }
 
   async loadFilters(): Promise<void> {
@@ -223,7 +310,7 @@ export class OperationsComponent implements OnDestroy {
       const result = await this.api.reconcile(operation.id);
       const detail = result.details[0];
       const message = detail
-        ? `${this.locale.t('operationReconcileResult')}: ${this.locale.t(`operationOutcome_${detail.outcome}`)} (${detail.reason})`
+        ? `${this.locale.t('operationReconcileResult')}: ${this.locale.t(`operationOutcome_${detail.outcome}`)} (${this.locale.code('errorCode', detail.reason)})`
         : this.locale.t('operationReconcileNoResult');
       this.reconcilePrompt.set(false);
       await Promise.all([this.refresh(), this.openDetails(operation)]);
@@ -248,10 +335,7 @@ export class OperationsComponent implements OnDestroy {
   }
 
   statusLabel(status: string): string {
-    if (['pending', 'succeeded', 'failed'].includes(status)) {
-      return this.locale.t(`operationStatus_${status}`);
-    }
-    return status;
+    return this.locale.code('operationStatus', status);
   }
 
   private problemCode(error: unknown): string | null {

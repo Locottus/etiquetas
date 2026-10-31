@@ -291,7 +291,7 @@ export class ProviderConnectionsComponent {
       if (!this.destroyRef.destroyed) {
         // Only render the problem code: upstream details may contain account data.
         const code = error instanceof HttpErrorResponse && typeof error.error?.code === 'string' ? error.error.code : null;
-        this.error.set(`${this.locale.t('pcRequestFailed')}${code ? ` (${code})` : ''}`);
+        this.error.set(`${this.locale.t('pcRequestFailed')}${code ? ` (${this.locale.code('errorCode', code)})` : ''}`);
       }
     } finally {
       this.busy.set(false);

@@ -1,0 +1,79 @@
+<section class="companies-page">
+  <header>
+    <p class="eyebrow">{{ locale.t('platform') }} / {{ locale.t('companies') }}</p>
+    <h1>{{ locale.t('companies') }}</h1>
+    <p>{{ locale.t('companiesLifecycleHelp') }}</p>
+  </header>
+  @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+  @if (message()) { <p class="success" role="status">{{ message() }}</p> }
+  @if (loading()) { <p role="status">{{ locale.t('lifecycleLoading') }}</p> }
+
+  <div class="layout">
+    <section class="panel" [attr.aria-label]="locale.t('companies')">
+      <div class="panel-head"><h2>{{ locale.t('companies') }}</h2><button type="button" (click)="loadCompanies()" [disabled]="loading() || saving()">{{ locale.t('reload') }}</button></div>
+      @for (company of companies(); track company.id) {
+        <article [class.selected]="selected()?.id === company.id" [class.muted]="company.status !== 'active'">
+          <button type="button" class="link" (click)="select(company)" [attr.aria-pressed]="selected()?.id === company.id">
+            <strong>{{ company.name }}</strong><span class="mono">{{ company.code }}</span>
+          </button>
+          <app-status-toggle [active]="company.status === 'active'" [name]="company.name" [busy]="saving()" (changed)="changeCompany(company, $event)" />
+          <button type="button" class="link small" (click)="showHistory('company', company.id, company.name)">{{ locale.t('lifecycleHistory') }}</button>
+        </article>
+      } @empty { @if (!loading()) { <p>{{ locale.t('noRecords') }}</p> } }
+    </section>
+
+    @if (selected(); as company) {
+      <section class="panel" [attr.aria-label]="locale.t('lifecycleStores')">
+        <div class="panel-head"><h2>{{ locale.t('lifecycleStores') }} · {{ company.name }}</h2></div>
+        @if (company.status !== 'active') { <p class="note">{{ locale.t('companyInactiveNote') }}</p> }
+        @for (store of stores(); track store.id) {
+          <article [class.muted]="store.status !== 'active'">
+            <div><strong>{{ store.name }}</strong><span class="mono">{{ store.code ?? '—' }}</span></div>
+            <app-status-toggle [active]="store.status === 'active'" [name]="store.name" [busy]="saving()" [disabled]="store.status !== 'active' && company.status !== 'active'" (changed)="changeStore(store, $event)" />
+            <button type="button" class="link small" (click)="showHistory('store', store.id, store.name)">{{ locale.t('lifecycleHistory') }}</button>
+          </article>
+        } @empty { @if (!loading()) { <p>{{ locale.t('noRecords') }}</p> } }
+      </section>
+
+      <section class="panel wide" [attr.aria-label]="locale.t('productsTitle')">
+        <div class="panel-head"><h2>{{ locale.t('productsTitle') }}</h2></div>
+        <form class="filters" (submit)="$event.preventDefault(); searchProducts(0)">
+          <label>{{ locale.t('search') }}<input type="search" maxlength="100" [value]="productSearch()" (input)="setProductSearch($any($event.target).value)" [placeholder]="locale.t('productSearchPlaceholder')"></label>
+          <label>{{ locale.t('lifecycleStatus') }}
+            <select [value]="productStatus()" (change)="setProductStatus($any($event.target).value)">
+              <option value="all">{{ locale.t('allStatuses') }}</option>
+              <option value="active">{{ locale.t('entityActive') }}</option>
+              <option value="inactive">{{ locale.t('entityInactive') }}</option>
+            </select>
+          </label>
+          <button type="submit" [disabled]="loading()">{{ locale.t('search') }}</button>
+        </form>
+        @for (product of products(); track product.id) {
+          <article [class.muted]="product.status !== 'active'">
+            <div>
+              <strong>{{ product.title }}</strong>
+              <span class="mono">{{ product.sku ?? '—' }} · {{ product.gtin ?? '—' }}</span>
+              <span>{{ product.storeName ?? locale.t('allStores') }} · {{ product.price ?? '—' }}@if (product.bound) { · <b>{{ locale.t('productBound') }}</b> }</span>
+            </div>
+            <app-status-toggle [active]="product.status === 'active'" [name]="product.title" [busy]="saving()" [disabled]="product.status === 'active' && product.bound" (changed)="changeProduct(product, $event)" />
+            <button type="button" class="link small" (click)="showHistory('product', product.id, product.title)">{{ locale.t('lifecycleHistory') }}</button>
+          </article>
+        } @empty { @if (!loading()) { <p>{{ locale.t('noRecords') }}</p> } }
+        <div class="pagination">
+          <button type="button" (click)="searchProducts(productOffset() - pageSize)" [disabled]="productOffset() === 0 || loading()">{{ locale.t('previousPage') }}</button>
+          <span>{{ productOffset() + 1 }}–{{ productOffset() + products().length }}</span>
+          <button type="button" (click)="searchProducts(productOffset() + pageSize)" [disabled]="!productsHasMore() || loading()">{{ locale.t('nextPage') }}</button>
+        </div>
+      </section>
+    }
+  </div>
+
+  @if (history(); as panel) {
+    <section class="panel history" [attr.aria-label]="locale.t('lifecycleHistory')">
+      <div class="panel-head"><h2>{{ locale.t('lifecycleHistory') }} · {{ panel.title }}</h2><button type="button" (click)="history.set(null)">{{ locale.t('close') }}</button></div>
+      @for (entry of panel.entries; track entry.createdAt + entry.eventType) {
+        <p><span class="mono">{{ entry.createdAt }}</span> · {{ locale.t('lifecycleEvent_' + entry.eventType.split('_').at(-1)) }} · {{ entry.actorEmail ?? '—' }}@if (entry.reason) { · “{{ entry.reason }}” }</p>
+      } @empty { <p>{{ locale.t('noRecords') }}</p> }
+    </section>
+  }
+</section>

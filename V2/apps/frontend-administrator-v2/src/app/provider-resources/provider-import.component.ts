@@ -1,24 +1,20 @@
 import { Component, DestroyRef, effect, ElementRef, inject, signal, untracked, viewChild } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
-import { ImportKind, ImportResult, ProviderResourcesService, ImportJob } from '../core/provider-resources.service';
+import { ImportKind, ImportResult, ProviderResourcesService, ImportJob, ProductSyncSummary } from '../core/provider-resources.service';
+import { LocalizationService } from '../core/localization.service';
 import { ProviderResourceScope } from './provider-resource-scope';
 import { ProviderResourceSelectorComponent } from './provider-resource-selector.component';
 
 export const IMPORT_MAX_BYTES = 10 * 1024 * 1024;
 const ALLOWED_EXTENSIONS = ['.xlsx', '.xls', '.csv'];
+const SYNC_TRACK_MS = 10 * 60 * 1000;
 
-const ROW_ERRORS: Record<string, string> = {
-  CODE_REQUIRED: 'Falta el código (gtin o sku).',
-  CODE_INVALID: 'El código contiene caracteres no permitidos.',
-  CODE_DUPLICATED: 'Código repetido en el archivo; se usa la primera fila.',
-  TITLE_REQUIRED: 'Falta el nombre del producto.',
-  PRICE_INVALID: 'El precio no es válido.',
-  ORIGINAL_PRICE_INVALID: 'El precio original no es válido.',
-  UNIT_INVALID: 'La unidad no es válida.',
-  LABEL_CODE_REQUIRED: 'Falta el código de la etiqueta.',
-  LABEL_CODE_INVALID: 'El código de etiqueta no es válido.',
-  LABEL_DUPLICATED: 'Etiqueta repetida en el archivo.'
-};
+// Spreadsheet apps execute cells starting with these characters as formulas.
+function csvCell(value: unknown): string {
+  let text = value === null || value === undefined ? '' : String(value);
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return `"${text.replace(/"/g, '""')}"`;
+}
 
 @Component({
   selector: 'app-provider-import',
@@ -29,6 +25,7 @@ const ROW_ERRORS: Record<string, string> = {
 })
 export class ProviderImportComponent {
   readonly scope = inject(ProviderResourceScope);
+  readonly locale = inject(LocalizationService);
   private readonly api = inject(ProviderResourcesService);
   private readonly fileInput = viewChild<ElementRef<HTMLInputElement>>('fileInput');
   readonly kind = signal<ImportKind>('products');
@@ -42,6 +39,10 @@ export class ProviderImportComponent {
   readonly job = signal<ImportJob | null>(null);
   readonly jobs = signal<ImportJob[]>([]);
   readonly jobError = signal<string | null>(null);
+  readonly cancelPrompt = signal(false);
+  readonly syncProgress = signal<ProductSyncSummary | null>(null);
+  private syncTrackUntil = 0;
+  private syncPolling = false;
   private readonly destroyRef = inject(DestroyRef);
   private jobVersion = 0;
   private polling = false;
@@ -52,11 +53,56 @@ export class ProviderImportComponent {
       this.scope.storeId();
       untracked(() => { this.reset(); if (this.scope.storeId()) void this.loadJobs(); });
     });
-    const timer = setInterval(() => { if (this.jobActive() && !this.polling && !this.scope.busy()) void this.refreshJob(); }, 2000);
+    const timer = setInterval(() => {
+      if (this.jobActive() && !this.polling && !this.scope.busy()) void this.refreshJob();
+      if (Date.now() < this.syncTrackUntil && !this.syncPolling) void this.refreshSync();
+    }, 2000);
     this.destroyRef.onDestroy(() => { this.jobVersion++; clearInterval(timer); });
   }
 
-  rowError(code: string): string { return ROW_ERRORS[code] ?? code; }
+  rowError(code: string): string { return this.locale.code('impRow', code); }
+
+  statusLabel(status: string): string { return this.locale.code('impStatus', status); }
+
+  jobLabel(job: ImportJob): string {
+    const when = job.createdAt ? new Date(job.createdAt).toLocaleString(this.locale.currentLanguage()) : '';
+    const mode = this.locale.t(job.commitRequested ? 'impModeCommit' : 'impModePreview');
+    return [job.filename, mode, this.statusLabel(job.status), `${job.processedRows}/${job.totalRows ?? 0}`, when].filter(Boolean).join(' · ');
+  }
+
+  exportErrors(): void {
+    const summary = this.preview() ?? this.result();
+    if (!summary?.errorDetails.length) return;
+    const lines = [['row', 'code', 'problem', 'detail'].map(csvCell).join(',')]
+      .concat(summary.errorDetails.map((error) => [error.row, error.code, this.rowError(error.code), error.message ?? ''].map(csvCell).join(',')));
+    const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${this.locale.t('impErrorsFile')}-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async refreshSync(): Promise<void> {
+    const storeId = this.scope.storeId();
+    if (!storeId) return;
+    this.syncPolling = true;
+    try {
+      const summary = await this.api.productSyncSummary(this.scope.companyId(), storeId);
+      this.syncProgress.set(summary);
+      if (!summary.pending) this.syncTrackUntil = 0;
+    } catch {
+      this.syncTrackUntil = 0;
+    } finally {
+      this.syncPolling = false;
+    }
+  }
+
+  private trackSync(): void {
+    this.syncTrackUntil = Date.now() + SYNC_TRACK_MS;
+    void this.refreshSync();
+  }
 
   sampleColumns(): string[] {
     const rows = (this.preview() ?? this.result())?.sample ?? [];
@@ -97,11 +143,11 @@ export class ProviderImportComponent {
     if (!file) return;
     const name = file.name.toLowerCase();
     if (!ALLOWED_EXTENSIONS.some((ext) => name.endsWith(ext))) {
-      this.fileError.set('Formato no permitido. Usa .xlsx, .xls o .csv.');
+      this.fileError.set(this.locale.t('impFileFormat'));
     } else if (file.size === 0) {
-      this.fileError.set('El archivo está vacío.');
+      this.fileError.set(this.locale.t('impFileEmpty'));
     } else if (file.size > IMPORT_MAX_BYTES) {
-      this.fileError.set('El archivo supera el máximo de 10 MB.');
+      this.fileError.set(this.locale.t('impFileTooLarge'));
     } else {
       this.file.set(file);
       void this.runImport(false);
@@ -115,10 +161,10 @@ export class ProviderImportComponent {
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `plantilla-${this.kind() === 'products' ? 'productos' : 'etiquetas'}.xlsx`;
+      link.download = `${this.locale.t(this.kind() === 'products' ? 'impTemplateProducts' : 'impTemplateLabels')}.xlsx`;
       link.click();
       URL.revokeObjectURL(url);
-    } catch { this.templateError.set('No se pudo descargar la plantilla.'); }
+    } catch { this.templateError.set(this.locale.t('impTemplateFailed')); }
   }
 
   confirm(): Promise<void> {
@@ -148,7 +194,7 @@ export class ProviderImportComponent {
       }
       const outcome = await this.api.importFile(this.scope.companyId(), this.scope.connectionId(), this.kind(), file,
         { storeId: this.scope.storeId(), commit, sync: this.sync() });
-      if (commit) { this.result.set(outcome); this.preview.set(null); this.clearFile(); }
+      if (commit) { this.result.set(outcome); this.preview.set(null); this.clearFile(); if (outcome.providerSync?.requested) this.trackSync(); }
       else this.preview.set(outcome);
     });
   }
@@ -159,6 +205,9 @@ export class ProviderImportComponent {
     this.jobs.set([]);
     this.intent = null;
     this.jobError.set(null);
+    this.cancelPrompt.set(false);
+    this.syncProgress.set(null);
+    this.syncTrackUntil = 0;
     this.preview.set(null);
     this.result.set(null);
     this.clearFile();
@@ -167,11 +216,16 @@ export class ProviderImportComponent {
   jobActive(): boolean { return this.job()?.status === 'queued' || this.job()?.status === 'running'; }
 
   private applyJob(job: ImportJob): void {
+    const wasRunningCommit = this.job()?.id === job.id && this.job()?.status !== 'completed' && job.commitRequested;
     this.job.set(job);
     this.jobError.set(null);
+    if (job.status !== 'queued' && job.status !== 'running') this.cancelPrompt.set(false);
     this.jobs.update((jobs) => [job, ...jobs.filter((entry) => entry.id !== job.id)].slice(0, 20));
     if (job.status === 'completed' && job.summary) {
-      if (job.commitRequested) { this.result.set(job.summary); this.preview.set(null); this.clearFile(); }
+      if (job.commitRequested) {
+        this.result.set(job.summary); this.preview.set(null); this.clearFile();
+        if (wasRunningCommit && job.summary.providerSync?.requested) this.trackSync();
+      }
       else { this.preview.set(job.summary); this.result.set(null); }
     }
   }
@@ -201,6 +255,7 @@ export class ProviderImportComponent {
   controlJob(action: 'cancel' | 'retry'): Promise<void> {
     const job = this.job();
     if (!job) return Promise.resolve();
+    this.cancelPrompt.set(false);
     const version = this.jobVersion;
     return this.scope.run(async () => { const next = await this.api.controlImport(this.scope.companyId(), job.id, action); if (version === this.jobVersion) this.applyJob(next); });
   }

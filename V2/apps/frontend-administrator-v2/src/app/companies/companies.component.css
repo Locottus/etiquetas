@@ -1,0 +1,32 @@
+:host { display: block; }
+.companies-page { width: min(1280px, 100%); margin: 0 auto; padding: 38px 36px; }
+h1 { font-size: 32px; margin: 4px 0 8px; }
+h2 { font-size: 18px; margin: 0; }
+p, span { color: var(--v2-muted); }
+.eyebrow { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.panel { background: var(--v2-panel); border: 1px solid var(--v2-line); border-radius: 4px; padding: 16px; min-width: 0; }
+.panel.wide, .panel.history { grid-column: 1 / -1; }
+.panel.history { margin-top: 20px; }
+.panel-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+article { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--v2-line); }
+article > div, .link { display: grid; gap: 4px; overflow-wrap: anywhere; text-align: left; }
+article.selected { background: rgba(217, 249, 157, .25); }
+article.muted strong { color: var(--v2-muted); text-decoration: line-through; }
+button { padding: 8px 12px; border: 1px solid var(--v2-line); border-radius: 4px; background: white; color: var(--v2-ink); cursor: pointer; }
+button:disabled { opacity: .5; cursor: default; }
+button.link { border: 0; background: transparent; padding: 0; }
+button.small { grid-column: 1 / -1; justify-self: start; font-size: 12px; text-decoration: underline; color: var(--v2-muted); }
+.filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-bottom: 8px; }
+.filters label { display: grid; gap: 6px; flex: 1 1 200px; }
+input, select { min-height: 38px; padding: 6px 8px; border: 1px solid var(--v2-line); border-radius: 4px; background: white; color: var(--v2-ink); }
+.pagination { display: flex; gap: 10px; align-items: center; margin-top: 12px; }
+.mono { font-family: ui-monospace, monospace; font-size: 12px; }
+.note { padding: 8px; border-left: 3px solid var(--v2-coral); background: #fff7ed; }
+.error { color: var(--v2-coral); }
+.success { color: var(--v2-green); }
+@media (max-width: 900px) {
+  .companies-page { padding: 24px 16px; }
+  .layout { grid-template-columns: 1fr; }
+  article { grid-template-columns: 1fr; }
+}

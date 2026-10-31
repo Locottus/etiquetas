@@ -68,7 +68,7 @@
               <tr [class.selected]="connection()?.id === item.id">
                 <td><button type="button" [disabled]="busy()" [attr.aria-pressed]="connection()?.id === item.id" (click)="selectConnection(item.id)">{{ item.name }}</button></td>
                 <td>{{ item.providerCode }}</td><td>{{ item.account ?? '-' }}</td><td>{{ item.baseUrl ?? '-' }}</td>
-                <td>{{ item.status }}</td><td>{{ item.lastTestAt ?? locale.t('pcNeverTested') }} &middot; {{ item.lastTestStatus ? locale.t(item.lastTestStatus === 'ready' ? 'pcReady' : 'pcActionRequired') : '-' }} @if (item.lastErrorCode) { ({{ item.lastErrorCode }}) }</td>
+                <td>{{ locale.code('connectionStatus', item.status) }}</td><td>{{ item.lastTestAt ?? locale.t('pcNeverTested') }} &middot; {{ item.lastTestStatus ? locale.t(item.lastTestStatus === 'ready' ? 'pcReady' : 'pcActionRequired') : '-' }} @if (item.lastErrorCode) { (<span [attr.title]="item.lastErrorCode">{{ locale.code('errorCode', item.lastErrorCode) }}</span>) }</td>
               </tr>
             }
           </tbody>
@@ -101,7 +101,7 @@
         <div aria-live="polite">
           @if (testResult(); as result) {
             <p>{{ locale.t('pcTestResult') }}: <strong>{{ locale.t(result.status === 'ready' ? 'pcReady' : 'pcActionRequired') }}</strong>
-              @if (result.errorCode) { <span> ({{ result.errorCode }})</span> }
+              @if (result.errorCode) { <span [attr.title]="result.errorCode"> ({{ locale.code('errorCode', result.errorCode) }})</span> }
             </p>
           }
           @if (secretVersion() !== null) { <p>{{ locale.t('pcSecretVersion') }}: {{ secretVersion() }}</p> }
@@ -116,7 +116,7 @@
           <form [formGroup]="credentialsForm" (ngSubmit)="saveCredentials()">
             <fieldset [disabled]="busy()">
               <label>{{ locale.t('pcAccount') }}<input formControlName="account" maxlength="200" autocomplete="off" required></label>
-              <label>{{ locale.t('pcBaseUrl') }}<input formControlName="baseUrl" type="url" placeholder="https://?"></label>
+              <label>{{ locale.t('pcBaseUrl') }}<input formControlName="baseUrl" type="url" placeholder="https://…"></label>
               <label>{{ locale.t('pcPassword') }}<input formControlName="password" type="password" maxlength="500" autocomplete="new-password" [placeholder]="locale.t('pcKeepPassword')"></label>
               <button type="submit" [disabled]="credentialsForm.invalid">{{ locale.t('pcSaveCredentials') }}</button>
             </fieldset>
@@ -182,7 +182,7 @@
       @if (syncState(); as state) {
         <p role="status">{{ locale.t('syncPending') }}: {{ state.pending }} · {{ locale.t('syncSent') }}: {{ state.synced }} · {{ locale.t('syncFailed') }}: {{ state.failed }}</p>
         <div class="connection-list"><table><thead><tr><th>{{ locale.t('pcProducts') }}</th><th>{{ locale.t('pcProvider') }}</th><th>{{ locale.t('connectionName') }}</th><th>{{ locale.t('canonicalStore') }}</th><th>{{ locale.t('pcStatus') }}</th></tr></thead><tbody>
-          @for (target of state.targets ?? []; track target.id) {<tr><td>{{ target.productTitle }}</td><td>{{ target.providerName }}</td><td>{{ target.connectionName }}</td><td>{{ target.storeName }}</td><td>{{ target.status }} @if (target.errorCode) { ({{ target.errorCode }}) }</td></tr>}
+          @for (target of state.targets ?? []; track target.id) {<tr><td>{{ target.productTitle }}</td><td>{{ target.providerName }}</td><td>{{ target.connectionName }}</td><td>{{ target.storeName }}</td><td>{{ locale.code('syncStatus', target.status) }} @if (target.errorCode) { (<span [attr.title]="target.errorCode">{{ locale.code('errorCode', target.errorCode) }}</span>) }</td></tr>}
         </tbody></table></div>
       }
     </section>

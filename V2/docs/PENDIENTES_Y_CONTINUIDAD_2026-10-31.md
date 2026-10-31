@@ -1,6 +1,6 @@
 # Pendientes y continuidad V2
 
-Ultima verificacion: 31/10/2026, aproximadamente 17:40 UTC.
+Ultima verificacion: 31/10/2026, aproximadamente 23:30 UTC.
 Leer este documento al retomar. El estado descrito es el ultimo observado;
 comprobarlo de nuevo antes de actuar. No contiene credenciales.
 
@@ -9,16 +9,16 @@ comprobarlo de nuevo antes de actuar. No contiene credenciales.
 | Elemento | Ultimo estado verificado |
 | --- | --- |
 | AWS RDS | PostgreSQL 18.3, base postgres, esquema esl_v2 |
-| Migraciones | 011 a 014 aplicadas; **015 pendiente** |
-| Reintento de 015 | Bloqueado antes de aplicar cambios por otra sesion V2 |
-| Instancia externa | Sesion fast-price-v2 desde 52.2.76.232; verificar de nuevo su origen |
+| Migraciones | **011 a 015 aplicadas** en RDS. **016 (`016_admin_entity_lifecycle.sql`) implementada y probada, NO aplicada** |
+| Codigo local nuevo (sin desplegar) | Desactivacion auditada, mejoras UX/resiliencia en ambos portales, daemon en bandeja, SQL delta SAP probado. Ver seccion 10 |
+| Instancia externa | 52.2.76.232 (`api.fast-price.com`) actualizada por el usuario; ready 200 con codigo 015 (~21:53 UTC) |
 | Acceso AWS disponible | Perfil predeterminado falla con InvalidClientTokenId |
 | SSH local | Solo known_hosts; sin clave/configuracion disponible en el perfil consultado |
-| API local esl-v2-backend | **Detenida**; no se restauro en el ultimo intento |
-| Angular y APIs de revision | **Detenidos** en 4204-4207, 5004 y 5006 |
+| API local esl-v2-backend | **Detenida** por instruccion del usuario (~22:00 UTC); produccion solo en la instancia publica |
+| Angular y APIs de revision | Locales **detenidos** en 4204-4207, 5004 y 5006 |
+| Frontends publicos | www (customer) y admin.fast-price.com actualizados; bundles identicos a los builds locales (main-4VI4KTHE / main-I5GIJGK3) |
 | PostgreSQL local del proyecto | fast-price-v2-db y esl-v2-multiprovider-test **detenidos**, sin borrar volumenes |
-| Puertos locales comprobados | Cero listeners en 4204-4207, 5002, 5004, 5006, 5433 y 55434 |
-| Codigo y builds | Implementados y probados; imagen nueva preparada, no desplegada contra RDS |
+| Codigo y builds | Desplegado en la instancia publica y en el API local; ambos contra RDS |
 | Git | Commit final de la revision f107886 subido a origin/main; este documento se crea despues |
 | Email | Desactivado, sin integracion con eventos ni frontends |
 
@@ -31,18 +31,19 @@ de nombre.
 
 ## 2. P0: Desbloquear La Migracion RDS
 
-- [ ] Recuperar acceso AWS/SSH autorizado para el servidor de ESL V2, o pedir
-  al operador que detenga alli todas las instancias API/workers V2.
-- [ ] Verificar cuenta, region, servidor y proyecto antes de detener servicios.
-  No usar perfiles AWS de otros proyectos ni asumir que la IP sigue identificando
-  la misma instancia.
-- [ ] Detener tambien supervisores/reinicios automaticos de esa aplicacion durante
-  la ventana. Cerrar una conexion PostgreSQL no equivale a detener el servicio.
-- [ ] Confirmar en RDS que no quedan sesiones fast-price-v2, aparte de la propia
-  conexion de mantenimiento.
-- [ ] Crear un respaldo nuevo inmediatamente antes de migrar; los respaldos
-  anteriores no sustituyen uno actualizado si hubo actividad remota.
-- [ ] Aplicar 015 sin modificar ni saltarse las protecciones del migrador.
+**Resuelto el 31/10/2026 ~21:40 UTC.** Tras reiniciar RDS no quedaba ninguna
+sesion fast-price-v2 (incluida 52.2.76.232). 015 es aditiva (dos tablas e
+indices) y el chequeo de esquema solo exige existencia de objetos, por lo que una
+reconexion de la instancia antigua no se rompe por el esquema.
+
+- [x] Confirmar en RDS que no quedan sesiones fast-price-v2 (verificado con
+  pg_stat_activity, solo conexion de mantenimiento).
+- [x] Respaldo nuevo inmediatamente antes de migrar (ver abajo); pg_restore
+  --list legible, 21 entradas de datos.
+- [x] Aplicar 015 con el migrador y sus protecciones intactas; estado posterior
+  read-only: 015 applied.
+- [ ] Acceso AWS/SSH autorizado a 52.2.76.232 sigue sin estar disponible; necesario
+  para el punto 3 (instancia publica).
 
 **No usar pg_terminate_backend para ganar una carrera contra un servicio que se
 reconecta. No quitar la comprobacion de sesiones del migrador. No arrancar el
@@ -52,13 +53,16 @@ claves, tokens o contrasenas a traves del chat.
 
 ### Respaldo Existente
 
-Ultimo respaldo con TLS verificado:
+Respaldo pre-015 con TLS verificado (pg_dump 18, esquema esl_v2):
 
 ```text
-%TEMP%/esl-v2-backups/esl_v2-2026-10-31T17-40-22-872Z.dump
+%TEMP%/esl-v2-backups/esl_v2-2026-10-31T21-39-38-068Z.dump
 Bytes: 1375186
-SHA256: e52ee0f7342ad15ec8749b2808d96bd8f08cbdc0dd788dfdefab328e15d783b9
+SHA256: bc55785850d66eac85835c3dbeec2aef99444dc13cfca3332bd83d5a379442b0
 ```
+
+El host no tiene `pg` instalado: el respaldo se hizo con el mismo comando
+pg_dump que usa backup-schema.js, credenciales solo en el entorno del proceso.
 
 Tambien hay un export previo del runtime en
 `%TEMP%/esl-v2-backups/backend-pre015.tar`. Estos archivos pueden desaparecer al
@@ -100,19 +104,45 @@ vuelve a detectar sesiones, no continuar al arranque ni forzar la migracion.
 
 ## 3. P0: Desplegar Y Comprobar El Backend Nuevo
 
-- [ ] Confirmar EMAIL_ENABLED/V2_EMAIL_ENABLED desactivado; no activar SendGrid ni
-  vincular email con eventos durante este despliegue.
-- [ ] Arrancar la imagen coincidente solo despues de aplicar 015.
-- [ ] Desplegar de forma coordinada las otras instancias V2; no dejarlas ejecutando
-  versiones incompatibles ni reabrir trafico antes de las comprobaciones.
-- [ ] Readiness HTTP 200 y auditoria de esquema lista, con TLS verificado.
-- [ ] Comparar conteos de negocio antes/despues; no borrar datos ni colas para
-  corregir una validacion fallida.
-- [ ] Validar acceso administrador y cliente, aislamiento de empresa, preview y
-  confirmacion de importacion, pagina/busqueda y consola operativa en el entorno
-  desplegado con datos de prueba autorizados.
-- [ ] Comprobar workers/heartbeats y colas. No confundir aceptacion del fabricante
-  con actualizacion fisica de pantalla.
+- [x] EMAIL_ENABLED no definido en V2/.env (default false); /admin/mail/health
+  responde enabled:false, configured:false.
+- [x] Imagen reconstruida con el codigo actual y arrancada tras 015 (esl-v2-backend,
+  127.0.0.1:5002), healthy en 5 s.
+- [x] Readiness 200; db:audit con TLS: los 9 controles de esquema en true, 0 codigos
+  canonicos duplicados.
+- [x] Conteos identicos antes/despues: 2 empresas, 2 tiendas, 2 conexiones,
+  17257 productos, 8 etiquetas, 25 bindings, 3 usuarios, outbox 4, sync jobs 0.
+- [x] Login administrador 200; /admin/observability 200 (status ok, sin alertas,
+  todas las colas en 0); sin token 401. Sesiones API solo desde el host local.
+- [x] Heartbeats: imports, productSync, reconciliation y resources activos;
+  bindings y email deshabilitados por configuracion; sin last_error_code.
+- [x] **Instancia publica** actualizada por el usuario: `https://api.fast-price.com/api/v2/ready`
+  200; login admin 200; /admin/observability 200 (ok, 0 alertas, colas en 0);
+  mail enabled:false; companies 2; sin token 401. Workers con 2 instancias sanas
+  (publica + local), conteos sin cambios. /api/v2/metrics 404 porque
+  V2_METRICS_TOKEN no esta configurado (ver P1).
+- [x] Frontends publicos: www y admin 200, rutas SPA profundas 200, proxy
+  same-origin /api/v2/ready 200 en ambos hosts; login admin y /admin/observability,
+  /admin/companies, /admin/operations 200 via admin.fast-price.com; sin token 401.
+- [x] CORS: **decision del usuario** mantener CORS abierto; la seguridad es
+  autenticacion + JWT. Verificado en produccion: sin token, token basura, alg=none,
+  HS256 con secreto ajeno y token de cliente con rol alterado -> 401; cliente en
+  ruta admin o con companyId ajeno -> 403; cambio de contrasena revoca el token
+  anterior (401). JWT HS256 fijado, iss/aud/exp, revalidacion en BD por peticion.
+  Brechas conocidas: login limitado 10/15 min por IP en memoria por instancia y
+  sin bloqueo por cuenta.
+- [x] API local detenida (esl-v2-backend Exited); restart unless-stopped no la
+  reinicia.
+- [x] Portal cliente verificado en produccion via www.fast-price.com/api/v2 con
+  empresa QA aislada `QA-SMOKE-202610312205` (sin conexiones de proveedor, sync=false):
+  import preview/commit (3 validas, 1 error), job async completado, login cliente,
+  paginacion 2+1, busqueda, lookup exacto sin mayusculas, cambio de precio 202
+  persistido (not_configured), precio invalido 400, busqueda amplia sin filas de
+  otras empresas. Empresa QA dejada `inactive` y su usuario `active=false` (no hay
+  endpoints de baja); 3 productos QA permanecen en esa empresa inactiva.
+  Datos reales intactos: V1-ZKONG-LIVE 400 + V1-DAMAS 16857 productos.
+- [x] Validacion funcional cliente/admin en el entorno publicado (ver arriba).
+  Pendiente solo prueba visual en navegador real y hardware.
 
 ```powershell
 docker compose --env-file V2/.env -f V2/docker-compose.rds.yml up -d --no-deps backend
@@ -141,25 +171,34 @@ ni levantar una imagen antigua a ciegas.
 
 ## 5. P1: Experiencia De Frontend Pendiente
 
-- [ ] Ampliar E2E a desconexion, sesion expirada, concurrencia, errores de red y
-  resultados parciales. Los recorridos normales ya se probaron; no rehacerlos
-  como si toda la revision estuviera pendiente.
+Implementado y probado localmente el 31/10 (sin desplegar; ver seccion 10):
+
+- [x] Resiliencia: motivo de cierre de sesion (expirada/revocada) visible en el
+  login, expiracion proactiva en reposo, errores de red/servidor/429 localizados,
+  aviso de precio cambiado por otro usuario, resultados parciales por etiqueta.
+  Pruebas en `src/app/resilience.spec.ts` de ambos portales (unitarias con HTTP
+  simulado; no sustituyen un E2E en navegador real).
 - [ ] Auditar accesibilidad con teclado/lector de pantalla y dispositivos reales;
   probar camara y lector handheld. Solo se verifico captura escrita y movil emulado.
-- [ ] Unificar idiomas del wizard y Operaciones; traducir estados/codigos con
-  acciones claras sin ocultar el diagnostico tecnico.
-- [ ] Mostrar selecciones fijadas fuera de pagina y permitir quitarlas una a una.
-- [ ] Desambiguar codigos coincidentes con un selector que permita identificar
-  todas las opciones pertinentes, tambien fuera de pagina.
-- [ ] Persistir filtros/navegacion por usuario y mejorar conteos filtrados y estados
-  de carga/vacio/error. La conservacion tras guardar ya esta implementada.
-- [ ] Exportar errores de filas, ampliar historial y explicar claramente las
-  cancelaciones parciales antes de confirmarlas.
-- [ ] Distinguir progreso de importacion, publicacion y refresco de pantalla.
-- [ ] Ofrecer detalle y acciones seguras en alertas, con reconocimiento persistente.
+- [x] Idiomas: importacion Excel, Operaciones y wizard completos en en/es/fr/pt
+  (fr/pt carecian de 50 claves); estados, alertas y codigos traducidos con el
+  codigo tecnico visible como tooltip/detalle (`locale.code()`).
+- [x] Selecciones fuera de pagina visibles como chips y removibles una a una.
+- [x] Codigos ambiguos: selector de candidatos (local y remoto) con proveedor,
+  conexion, tienda y estado; productos incluyen `storeName`.
+- [x] Filtros/navegacion persistidos por usuario (cliente y Operaciones) en
+  localStorage, nunca tokens; estados de carga en listas vacias.
+- [x] Importacion: exportar errores a CSV (con proteccion contra formulas),
+  historial con fecha/modo/progreso, confirmacion de cancelacion explicando filas
+  ya guardadas. Historial sigue limitado a 20 por tienda.
+- [x] Tres etapas tras importar: filas guardadas / enviado a proveedores (cola de
+  la tienda en vivo) / refresco solicitado (sin prometer redibujado fisico).
+- [x] Alertas con texto de ayuda, accion segura (filtrar historial o abrir
+  conexiones) y reconocimiento por administrador que expira al resolverse.
+  Reconocimiento local (navegador), no compartido entre administradores.
 - [ ] Evaluar cursores/instantaneas para catalogos que cambian durante la paginacion.
-- [ ] Revisar el menu Empresas informativo: el alta funcional esta actualmente
-  en Conexiones de proveedor; evitar presentar el menu como un CRUD terminado.
+- [x] Menu Empresas funcional: empresas, sucursales y productos con
+  desactivar/reactivar, motivo obligatorio e historial (ver seccion 10).
 
 ## 6. P1: Validacion Fisica Y Fabricantes
 
@@ -209,8 +248,44 @@ V2_TEST_DATABASE_URL; el contenedor esta ahora detenido.
 
 ## 9. Primera Accion De La Proxima Sesion
 
-Leer este documento y verificar el estado real de servicios y sesiones. Resolver
-el acceso/parada de la instancia externa antes de volver a intentar 015. No
-continuar con desarrollo de UX para ocultar el bloqueo de despliegue. Al cerrar
+Leer este documento y verificar el estado real de servicios y sesiones. RDS esta
+en 015 y produccion (52.2.76.232 + frontends publicos) corre el codigo de 015.
+El codigo local nuevo requiere 016 antes de desplegarse (seccion 10). Al cerrar
 la siguiente intervencion, actualizar los checkboxes, resultados y fecha de este
 documento, sin secretos, y distinguir siempre implementado, probado y desplegado.
+
+## 10. Cambios Del 31/10 Noche (Implementado Y Probado, No Desplegado)
+
+**Despliegue: el backend nuevo exige la migracion 016.** `assertRuntimeSchema`
+ahora valida `admin_entity_audit_logs`; desplegar la imagen sin 016 deja
+`/ready` en 503. Orden: respaldo nuevo, detener la instancia publica (el
+migrador rechaza sesiones activas), `db:migrate -- --apply`, desplegar backend,
+luego frontends. 016 es aditiva (tabla de auditoria + indices); la imagen
+anterior sigue funcionando sobre 016.
+
+- **Desactivacion auditada (punto 2):** `PATCH /api/v2/admin/companies/:id/status`,
+  `.../stores/:id/status`, `.../products/:id/status`, `/api/v2/admin/users/:id/status`
+  con `{active, reason}` (motivo obligatorio al desactivar), listado admin de
+  productos e historial `/api/v2/admin/lifecycle/:tipo/:id/history`. Bloquea si hay
+  importaciones en curso o vinculos pendientes/activos (409 con conteos), exige
+  padres activos para reactivar, impide auto-desactivarse y dejar cero
+  administradores, revoca tokens del usuario. La importacion ya no reactiva
+  productos desactivados (cuenta `inactive`); el portal cliente oculta productos
+  de sucursales inactivas. La empresa QA de prueba puede gestionarse desde aqui.
+- **SQL delta SAP (punto 3):** `V2/SAP/test/run-tests.ps1` levanta SQL Server 2022
+  desechable, simula tablas SAP, ejecuta `product.sql` legado y luego
+  `product_delta.sql`: 13/13 escenarios (migracion de pendientes, compatibilidad
+  con snapshot legado sin volcado, precio, promo general, promo duplicada, alta,
+  baja, mayusculas, lote sin duplicados, cambio durante envio, reintento de lote
+  fallido, proteccion de borrado masivo, sin promo general, idempotencia) y
+  reinstalacion idempotente.
+- **DamaProductD.V2:** al cerrar (X) queda en la bandeja con el icono de
+  Fast Price; menu Abrir / Ejecutar ahora / Salir (Salir confirma si hay
+  importacion en curso); `--minimized` para iniciar oculto; errores en segundo
+  plano como notificacion, no dialogos bloqueantes; log rotado por dia;
+  retencion `retentionDays` (30) de logs y respaldos XLSX; manejo global de
+  excepciones. `@RunId` por ciclo para lotes SAP.
+- **Verificacion final:** backend 168/168 (incluye PostgreSQL real desechable),
+  SDK/contratos 6/6, daemon 7/7, Administrator 92/92, Customer 46/46, ambos
+  builds de produccion sin advertencias, imagen Docker construida, `npm audit`
+  produccion 0 vulnerabilidades, `git diff --check` limpio. Sin commit.

@@ -4,6 +4,8 @@ import { AbstractControl, FormControl, FormGroup, ReactiveFormsModule, Validatio
 import { firstValueFrom } from 'rxjs';
 import { LocalizationService } from '../core/localization.service';
 import { V2AuthService } from '../auth/v2-auth.service';
+import { LifecycleService, StatusChange } from '../core/lifecycle.service';
+import { StatusToggleComponent } from '../shared/status-toggle.component';
 
 interface ManagedUser {
   id: string;
@@ -34,7 +36,7 @@ function passwordForm(own: boolean) {
 
 @Component({
   selector: 'app-users',
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, StatusToggleComponent],
   templateUrl: './users.component.html',
   styleUrl: './users.component.css'
 })
@@ -42,6 +44,7 @@ export class UsersComponent {
   readonly locale = inject(LocalizationService);
   readonly auth = inject(V2AuthService);
   private readonly http = inject(HttpClient);
+  private readonly lifecycle = inject(LifecycleService);
   private readonly destroyRef = inject(DestroyRef);
   readonly users = signal<ManagedUser[]>([]);
   readonly companies = signal<{ id: string; name: string }[]>([]);
@@ -137,6 +140,15 @@ export class UsersComponent {
     });
   }
 
+  async changeStatus(user: ManagedUser, change: StatusChange): Promise<void> {
+    if (this.saving() || this.loading()) return;
+    await this.mutate(async () => {
+      const updated = await this.lifecycle.setUserStatus(user.id, change);
+      this.users.update((users) => users.map((item) => (item.id === user.id ? { ...item, active: updated.active } : item)));
+      this.message.set(this.locale.t(updated.active ? 'userReactivated' : 'userDeactivated'));
+    });
+  }
+
   private async mutate(action: () => Promise<void>): Promise<void> {
     this.saving.set(true);
     this.error.set(null);
@@ -151,7 +163,13 @@ export class UsersComponent {
   }
 
   private setError(error: unknown): void {
-    const title: unknown = error instanceof HttpErrorResponse ? error.error?.title : null;
+    const body = error instanceof HttpErrorResponse ? error.error as { code?: unknown; title?: unknown } | null : null;
+    const known = typeof body?.code === 'string' ? this.locale.t(`lifecycle_${body.code}`) : '';
+    if (known && typeof body?.code === 'string' && known !== `lifecycle_${body.code}`) {
+      this.error.set(known);
+      return;
+    }
+    const title: unknown = body?.title;
     this.error.set(typeof title === 'string' ? title : this.locale.t('userRequestFailed'));
   }
 }

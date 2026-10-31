@@ -10,6 +10,7 @@
       <input id="customer-email" type="email" formControlName="email" autocomplete="username" placeholder="you@company.com" required>
       <label for="customer-password">{{ locale.t('password') }}</label>
       <input id="customer-password" type="password" formControlName="password" autocomplete="current-password" required>
+      @if (sessionNotice() && !errorMessage()) { <p class="auth-error" role="status">{{ sessionNotice() }}</p> }
       @if (errorMessage()) { <p class="auth-error" role="alert">{{ errorMessage() }}</p> }
       <button class="submit-button" type="submit" [disabled]="form.invalid || loading()">
         <span>{{ loading() ? locale.t('signingIn') : locale.t('signIn') }}</span><svg lucideArrowRight [size]="17" aria-hidden="true"></svg>

@@ -13,6 +13,8 @@ public sealed class DaemonConfig
     public Dictionary<string, string[]> Mappings { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public List<SqlQueryStep> SqlQueries { get; set; } = [];
     public string ExportDirectory { get; set; } = "Exportaciones";
+    // Days to keep logs and exported XLSX backups; 0 keeps them forever.
+    public int RetentionDays { get; set; } = 30;
     [JsonIgnore] public string ConfigPath { get; private set; } = string.Empty;
 
     public static DaemonConfig Load(string? filePath = null)
@@ -54,6 +56,7 @@ public sealed class DaemonConfig
         if (Target.Commit && Source.Type.Equals("excel", StringComparison.OrdinalIgnoreCase) && SqlQueries.Any(query => query.RunAfterSync))
             throw new InvalidOperationException("SQL post-sync steps require a SQL Server source.");
         if (!TimeSpan.TryParse(Schedule.Time, out _)) throw new InvalidOperationException("schedule.time must use HH:mm format.");
+        if (RetentionDays is < 0 or > 3650) throw new InvalidOperationException("retentionDays must be between 0 and 3650.");
 
         if (Source.Type.Equals("sqlserver", StringComparison.OrdinalIgnoreCase))
         {

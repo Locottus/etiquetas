@@ -1,116 +1,149 @@
 <section class="resource-page" [attr.aria-busy]="scope.busy()">
-  <h1>Importar desde Excel</h1>
-  <p class="lead">Carga productos o etiquetas desde un archivo. Siempre verás una vista previa antes de guardar.</p>
+  <h1>{{ locale.t('impTitle') }}</h1>
+  <p class="lead">{{ locale.t('impLead') }}</p>
 
-  <ol class="steps" aria-label="Pasos de la importación">
-    <li [class.done]="scope.storeId()" [attr.aria-current]="!scope.storeId() ? 'step' : null"><span>1</span> Tienda</li>
-    <li [class.done]="file()" [attr.aria-current]="scope.storeId() && !file() && !result() ? 'step' : null"><span>2</span> Archivo</li>
-    <li [class.done]="result()" [attr.aria-current]="preview() ? 'step' : null"><span>3</span> Revisar y confirmar</li>
+  <ol class="steps" [attr.aria-label]="locale.t('impSteps')">
+    <li [class.done]="scope.storeId()" [attr.aria-current]="!scope.storeId() ? 'step' : null"><span>1</span> {{ locale.t('impStepStore') }}</li>
+    <li [class.done]="file()" [attr.aria-current]="scope.storeId() && !file() && !result() ? 'step' : null"><span>2</span> {{ locale.t('impStepFile') }}</li>
+    <li [class.done]="result()" [attr.aria-current]="preview() ? 'step' : null"><span>3</span> {{ locale.t('impStepReview') }}</li>
   </ol>
 
-  <h2>1. Elige la tienda destino</h2>
-  <div class="kind-switch" role="radiogroup" aria-label="Tipo de importacion">
-    <button type="button" role="radio" class="kind" [attr.aria-checked]="kind() === 'products'" [class.active]="kind() === 'products'" [disabled]="scope.busy() || jobActive()" (click)="setKind('products')">Productos</button>
-    <button type="button" role="radio" class="kind" [attr.aria-checked]="kind() === 'labels'" [class.active]="kind() === 'labels'" [disabled]="scope.busy() || jobActive()" (click)="setKind('labels')">Etiquetas</button>
+  <h2>{{ locale.t('impChooseStore') }}</h2>
+  <div class="kind-switch" role="radiogroup" [attr.aria-label]="locale.t('impKind')">
+    <button type="button" role="radio" class="kind" [attr.aria-checked]="kind() === 'products'" [class.active]="kind() === 'products'" [disabled]="scope.busy() || jobActive()" (click)="setKind('products')">{{ locale.t('impProducts') }}</button>
+    <button type="button" role="radio" class="kind" [attr.aria-checked]="kind() === 'labels'" [class.active]="kind() === 'labels'" [disabled]="scope.busy() || jobActive()" (click)="setKind('labels')">{{ locale.t('impLabels') }}</button>
   </div>
   <app-provider-resource-selector [companyOnly]="kind() === 'products'" />
 
   @if (scope.storeId()) {
-    @if (jobError()) { <p class="error" role="alert">{{ jobError() }}</p> }
+    @if (jobError()) { <p class="error" role="alert">{{ locale.code('impError', jobError()) }}</p> }
     @if (jobs().length) {
-      <label>Trabajos de importacion<select [value]="job()?.id ?? ''" [disabled]="scope.busy()" (change)="selectJob($any($event.target).value)">
-        @for (entry of jobs(); track entry.id) { <option [value]="entry.id">{{ entry.filename }} · {{ entry.status }} · {{ entry.id }}</option> }
+      <label>{{ locale.t('impHistory') }}<select [value]="job()?.id ?? ''" [disabled]="scope.busy()" (change)="selectJob($any($event.target).value)">
+        @for (entry of jobs(); track entry.id) { <option [value]="entry.id">{{ jobLabel(entry) }}</option> }
       </select></label>
+      <p class="hint">{{ locale.t('impHistoryHint') }}</p>
     }
     @if (job(); as current) {
-      <section aria-label="Progreso de importacion" aria-live="polite">
-        <p>{{ current.filename }} · {{ current.status }} · {{ current.processedRows }} / {{ current.totalRows ?? 0 }}</p>
-        <progress [value]="current.processedRows" [max]="current.totalRows || 1" aria-label="Filas validas procesadas"></progress>
-        @if (current.errorCode) { <p class="error" role="alert">{{ current.errorCode }}</p> }
+      <section [attr.aria-label]="locale.t('impProgress')" aria-live="polite">
+        <p>{{ current.filename }} · {{ locale.t(current.commitRequested ? 'impModeCommit' : 'impModePreview') }} · <strong>{{ statusLabel(current.status) }}</strong> · {{ current.processedRows }} / {{ current.totalRows ?? 0 }} {{ locale.t('impRows') }}</p>
+        <progress [value]="current.processedRows" [max]="current.totalRows || 1" [attr.aria-label]="locale.t('impRowsProcessed')"></progress>
+        @if (current.errorCode) { <p class="error" role="alert">{{ locale.code('impError', current.errorCode) }}</p> }
+        @if (current.status === 'cancelled') {
+          <p class="banner warn" role="status">{{ locale.t(current.commitRequested ? 'impCancelledCommit' : 'impCancelledPreview').replace('{done}', '' + current.processedRows).replace('{total}', '' + (current.totalRows ?? 0)) }}</p>
+        }
         <div class="actions">
-          <button type="button" class="secondary" [disabled]="scope.busy()" (click)="refreshJob()">Actualizar estado</button>
-          @if (jobActive()) { <button type="button" [disabled]="scope.busy()" (click)="controlJob('cancel')">Cancelar trabajo</button> }
-          @if (current.status === 'failed') { <button type="button" [disabled]="scope.busy()" (click)="controlJob('retry')">Reintentar trabajo</button> }
+          <button type="button" class="secondary" [disabled]="scope.busy()" (click)="refreshJob()">{{ locale.t('impRefresh') }}</button>
+          @if (jobActive()) {
+            @if (cancelPrompt()) {
+              <div class="cancel-confirm" role="group" [attr.aria-label]="locale.t('impCancelJob')">
+                <p>{{ locale.t(current.commitRequested ? 'impCancelCommitHelp' : 'impCancelPreviewHelp').replace('{done}', '' + current.processedRows).replace('{total}', '' + (current.totalRows ?? 0)) }}</p>
+                <button type="button" [disabled]="scope.busy()" (click)="controlJob('cancel')">{{ locale.t('impCancelConfirm') }}</button>
+                <button type="button" class="secondary" [disabled]="scope.busy()" (click)="cancelPrompt.set(false)">{{ locale.t('impKeepRunning') }}</button>
+              </div>
+            } @else {
+              <button type="button" [disabled]="scope.busy()" (click)="cancelPrompt.set(true)">{{ locale.t('impCancelJob') }}</button>
+            }
+          }
+          @if (current.status === 'failed') { <button type="button" [disabled]="scope.busy()" (click)="controlJob('retry')">{{ locale.t('impRetryJob') }}</button> }
         </div>
       </section>
     }
-    <h2>2. Elige qué importar y sube el archivo</h2>
+    <h2>{{ locale.t('impChooseFile') }}</h2>
 
     @if (kind() === 'products') {
-      <p class="hint">Columnas: <strong>gtin o sku</strong>, <strong>nombre</strong>, <strong>precio</strong> (obligatorias); precio original, texto de promoción y unidad (opcionales). Los productos existentes se actualizan.</p>
+      <p class="hint">{{ locale.t('impProductColumns') }}</p>
     } @else {
-      <p class="hint">Columna: <strong>etiqueta</strong> (código de la etiqueta).</p>
+      <p class="hint">{{ locale.t('impLabelColumns') }}</p>
     }
-    <button type="button" class="secondary" (click)="downloadTemplate()">Descargar plantilla Excel</button>
+    <button type="button" class="secondary" (click)="downloadTemplate()">{{ locale.t('impDownloadTemplate') }}</button>
     @if (templateError()) { <p class="error" role="alert">{{ templateError() }}</p> }
 
     <div class="dropzone" [class.dragging]="dragging()" [class.disabled]="scope.busy()"
       (dragover)="onDragOver($event)" (dragleave)="dragging.set(false)" (drop)="onDrop($event)">
-      <p><strong>Arrastra tu archivo aquí</strong> o</p>
-      <label class="file-picker">Seleccionar archivo
+      <p><strong>{{ locale.t('impDropHere') }}</strong> {{ locale.t('impOr') }}</p>
+      <label class="file-picker">{{ locale.t('impSelectFile') }}
         <input #fileInput type="file" accept=".xlsx,.xls,.csv" [disabled]="scope.busy() || jobActive()" (change)="chooseFile($event)">
       </label>
-      <p class="hint">.xlsx, .xls o .csv · máximo 10 MB</p>
+      <p class="hint">{{ locale.t('impFileHint') }}</p>
       @if (file()) { <p class="file-name">📄 {{ file()!.name }} ({{ (file()!.size / 1024).toFixed(1) }} KB)</p> }
     </div>
     @if (fileError()) { <p class="error" role="alert">{{ fileError() }}</p> }
-    <div aria-live="polite">@if (scope.busy()) { <p role="status">Procesando archivo…</p> }</div>
+    <div aria-live="polite">@if (scope.busy()) { <p role="status">{{ locale.t('impProcessing') }}</p> }</div>
 
     @if (preview(); as p) {
-      <h2>3. Revisa y confirma</h2>
-      <p class="banner info" role="status">Vista previa: todavía no se ha guardado nada.</p>
+      <h2>{{ locale.t('impReviewTitle') }}</h2>
+      <p class="banner info" role="status">{{ locale.t('impPreviewBanner') }}</p>
       <dl class="counters">
-        <div><dt>Filas</dt><dd>{{ p.totalRows }}</dd></div>
-        <div><dt>Válidas</dt><dd>{{ p.valid }}</dd></div>
-        <div><dt>Nuevas</dt><dd>{{ p.created }}</dd></div>
+        <div><dt>{{ locale.t('impCountRows') }}</dt><dd>{{ p.totalRows }}</dd></div>
+        <div><dt>{{ locale.t('impCountValid') }}</dt><dd>{{ p.valid }}</dd></div>
+        <div><dt>{{ locale.t('impCountNew') }}</dt><dd>{{ p.created }}</dd></div>
         @if (kind() === 'products') {
-          <div><dt>Actualizadas</dt><dd>{{ p.updated ?? 0 }}</dd></div>
-          <div><dt>Sin cambios</dt><dd>{{ p.unchanged ?? 0 }}</dd></div>
-        } @else { <div><dt>Ya existentes</dt><dd>{{ p.existing ?? 0 }}</dd></div> }
-        <div [class.bad]="p.errors"><dt>Con errores</dt><dd>{{ p.errors }}</dd></div>
+          <div><dt>{{ locale.t('impCountUpdated') }}</dt><dd>{{ p.updated ?? 0 }}</dd></div>
+          <div><dt>{{ locale.t('impCountUnchanged') }}</dt><dd>{{ p.unchanged ?? 0 }}</dd></div>
+          @if (p.inactive) { <div><dt>{{ locale.t('impCountInactive') }}</dt><dd>{{ p.inactive }}</dd></div> }
+        } @else { <div><dt>{{ locale.t('impCountExisting') }}</dt><dd>{{ p.existing ?? 0 }}</dd></div> }
+        <div [class.bad]="p.errors"><dt>{{ locale.t('impCountErrors') }}</dt><dd>{{ p.errors }}</dd></div>
       </dl>
+      @if (p.inactive) { <p class="hint">{{ locale.t('impInactiveHint') }}</p> }
 
       @if (p.sample.length) {
-        <h3>Primeras filas válidas</h3>
+        <h3>{{ locale.t('impSample') }}</h3>
         <div class="table-scroll"><table>
           <thead><tr>@for (c of sampleColumns(); track c) { <th scope="col">{{ c }}</th> }</tr></thead>
-          <tbody>@for (row of p.sample; track $index) { <tr>@for (c of sampleColumns(); track c) { <td>{{ row[c] }}</td> }</tr> }</tbody>
+          <tbody>@for (row of p.sample; track $index) { <tr>@for (c of sampleColumns(); track c) { <td>{{ c === 'action' ? locale.code('impAction', $any(row[c])) : row[c] }}</td> }</tr> }</tbody>
         </table></div>
       }
 
       @if (p.errorDetails.length) {
-        <h3>Filas con errores (no se importarán)</h3>
+        <div class="errors-head">
+          <h3>{{ locale.t('impErrorRows') }}</h3>
+          <button type="button" class="secondary" (click)="exportErrors()">{{ locale.t('impExportErrors') }}</button>
+        </div>
         <div class="table-scroll"><table>
-          <thead><tr>          <th scope="col">Fila</th><th scope="col">Problema</th><th scope="col">Detalle</th></tr></thead>
-                    <tbody>@for (e of p.errorDetails; track $index) { <tr><td>{{ e.row }}</td><td>{{ rowError(e.code) }}</td><td>{{ e.message ?? '' }}</td></tr> }</tbody>
+          <thead><tr><th scope="col">{{ locale.t('impColRow') }}</th><th scope="col">{{ locale.t('impColProblem') }}</th><th scope="col">{{ locale.t('impColDetail') }}</th></tr></thead>
+          <tbody>@for (e of p.errorDetails; track $index) { <tr><td>{{ e.row }}</td><td>{{ rowError(e.code) }}</td><td>{{ e.message ?? '' }}</td></tr> }</tbody>
         </table></div>
-        @if (p.errors > p.errorDetails.length) { <p class="hint">Se muestran los primeros {{ p.errorDetails.length }} errores.</p> }
+        @if (p.errors > p.errorDetails.length) { <p class="hint">{{ locale.t('impErrorsTruncated').replace('{shown}', '' + p.errorDetails.length).replace('{total}', '' + p.errors) }}</p> }
       }
 
       @if (kind() === 'products') {
         <label class="check"><input type="checkbox" [checked]="sync()" (change)="sync.set($any($event.target).checked)">
-          Sincronizar etiquetas</label>
+          {{ locale.t('impSyncLabels') }}</label>
       }
       <div class="actions">
         <button type="button" [disabled]="scope.busy() || jobActive() || !p.valid" (click)="confirm()">
-          Confirmar importación de {{ p.valid }} {{ kind() === 'products' ? 'productos' : 'etiquetas' }}
+          {{ locale.t(kind() === 'products' ? 'impConfirmProducts' : 'impConfirmLabels').replace('{count}', '' + p.valid) }}
         </button>
-        <button type="button" class="secondary" [disabled]="scope.busy() || jobActive()" (click)="reset()">Cancelar</button>
+        <button type="button" class="secondary" [disabled]="scope.busy() || jobActive()" (click)="reset()">{{ locale.t('impDiscardPreview') }}</button>
       </div>
-      @if (!p.valid) { <p class="error" role="alert">No hay filas válidas para importar. Corrige el archivo y vuelve a subirlo.</p> }
+      @if (!p.valid) { <p class="error" role="alert">{{ locale.t('impNoValidRows') }}</p> }
     }
 
     @if (result(); as r) {
-      <p class="banner success" role="status">
-        Importación completada: {{ r.created }} nuevas@if (kind() === 'products') {, {{ r.updated ?? 0 }} actualizadas, {{ r.unchanged ?? 0 }} sin cambios}.
-      </p>
-      @if (r.providerSync?.requested) {
-        <p class="banner" [class.success]="!r.providerSync!.failed" [class.warn]="r.providerSync!.failed" role="status">
-          Destinos en cola: {{ r.providerSync!.queued ?? 0 }} @if (r.providerSync!.failed) { · {{ r.providerSync!.failed }} requieren atencion ({{ r.providerSync!.errorCodes.join(', ') }}) }
-        </p>
-      }
-      @if (r.errors) { <p class="hint">{{ r.errors }} filas con errores no se importaron.</p> }
-      <button type="button" class="secondary" (click)="reset()">Importar otro archivo</button>
+      <ol class="stages" [attr.aria-label]="locale.t('impStages')">
+        <li class="stage done">
+          <strong>1 · {{ locale.t('impStageSaved') }}</strong>
+          <span>{{ r.created }} {{ locale.t('impCountNew') }}@if (kind() === 'products') { · {{ r.updated ?? 0 }} {{ locale.t('impCountUpdated') }} · {{ r.unchanged ?? 0 }} {{ locale.t('impCountUnchanged') }} }@if (r.inactive) { · {{ r.inactive }} {{ locale.t('impCountInactive') }} }</span>
+          @if (r.errors) { <span class="hint">{{ locale.t('impNotImported').replace('{count}', '' + r.errors) }}</span> }
+        </li>
+        @if (r.providerSync?.requested) {
+          <li class="stage" [class.done]="syncProgress() && !syncProgress()!.pending" [class.warn]="r.providerSync!.failed || syncProgress()?.failed">
+            <strong>2 · {{ locale.t('impStageProvider') }}</strong>
+            <span>{{ locale.t('impQueued').replace('{count}', '' + (r.providerSync!.queued ?? 0)) }}@if (r.providerSync!.failed) { · {{ locale.t('impNeedAttention').replace('{count}', '' + r.providerSync!.failed) }} ({{ r.providerSync!.errorCodes.join(', ') }}) }</span>
+            @if (syncProgress(); as s) {
+              <span aria-live="polite">{{ locale.t('impSyncCounts').replace('{pending}', '' + s.pending).replace('{synced}', '' + s.synced).replace('{failed}', '' + s.failed) }}</span>
+            }
+          </li>
+          <li class="stage" [class.done]="syncProgress() && !syncProgress()!.pending && !syncProgress()!.failed">
+            <strong>3 · {{ locale.t('impStageRefresh') }}</strong>
+            <span class="hint">{{ locale.t('impRefreshHelp') }}</span>
+          </li>
+        } @else if (kind() === 'products') {
+          <li class="stage"><strong>2 · {{ locale.t('impStageProvider') }}</strong><span class="hint">{{ locale.t('impSyncSkipped') }}</span></li>
+        }
+      </ol>
+      @if (r.errorDetails.length) { <button type="button" class="secondary" (click)="exportErrors()">{{ locale.t('impExportErrors') }}</button> }
+      <button type="button" class="secondary" (click)="reset()">{{ locale.t('impAnother') }}</button>
     }
   }
 </section>

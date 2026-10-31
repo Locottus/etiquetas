@@ -1,4 +1,4 @@
-import { HttpInterceptorFn } from '@angular/common/http';
+import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { catchError, throwError } from 'rxjs';
 import { V2AuthService } from './v2-auth.service';
@@ -12,8 +12,8 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
 
   return next(authenticatedRequest).pipe(
     catchError((error: unknown) => {
-      if (error && typeof error === 'object' && 'status' in error && error.status === 401) {
-        auth.logout();
+      if (authenticatedRequest !== request && error instanceof HttpErrorResponse && error.status === 401) {
+        auth.logout(error.error?.code === 'AUTH_SESSION_REVOKED' ? 'revoked' : 'expired');
       }
       return throwError(() => error);
     })

@@ -12,21 +12,32 @@ public sealed class MainForm : Form
     private readonly Button testApiButton = new() { Text = "Probar API", AutoSize = true };
     private readonly Button testSourceButton = new() { Text = "Probar origen", AutoSize = true };
     private readonly System.Windows.Forms.Timer scheduler = new() { Interval = 30000 };
+    private readonly NotifyIcon trayIcon = new();
+    private readonly ContextMenuStrip trayMenu = new();
+    private readonly ToolStripMenuItem trayRunItem = new("Ejecutar importación ahora");
     private readonly DaemonLogger logger;
+    private readonly bool startMinimized;
     private DaemonConfig? config;
     private bool loadingSchedule;
     private bool executing;
+    private bool exitRequested;
+    private bool trayHintShown;
     private DateTime lastScheduledRun = DateTime.MinValue;
 
-    public MainForm()
+    private const int MaxLogCharacters = 400_000;
+
+    public MainForm(DaemonLogger logger, bool startMinimized = false)
     {
         Text = "DamaProductD V2";
         MinimumSize = new Size(820, 560);
         Size = new Size(1040, 720);
         StartPosition = FormStartPosition.CenterScreen;
-        logger = new DaemonLogger(Path.Combine(AppContext.BaseDirectory, "logs"));
+        Icon = LoadIcon(SystemInformation.IconSize);
+        this.logger = logger;
+        this.startMinimized = startMinimized;
         logger.LineWritten += AppendLog;
         BuildLayout();
+        BuildTray();
         Load += OnLoad;
         FormClosing += OnClosing;
         scheduler.Tick += OnSchedulerTick;
@@ -61,8 +72,87 @@ public sealed class MainForm : Form
         Controls.Add(root);
     }
 
+    private void BuildTray()
+    {
+        var openItem = new ToolStripMenuItem("Abrir DamaProductD") { Font = new Font(trayMenu.Font, FontStyle.Bold) };
+        openItem.Click += (_, _) => RestoreFromTray();
+        trayRunItem.Click += async (_, _) => await RunManualAsync();
+        var exitItem = new ToolStripMenuItem("Salir");
+        exitItem.Click += (_, _) => ExitApplication();
+        trayMenu.Items.AddRange([openItem, trayRunItem, new ToolStripSeparator(), exitItem]);
+
+        trayIcon.Icon = LoadIcon(SystemInformation.SmallIconSize);
+        trayIcon.Text = "DamaProductD V2";
+        trayIcon.ContextMenuStrip = trayMenu;
+        trayIcon.Visible = true;
+        trayIcon.DoubleClick += (_, _) => RestoreFromTray();
+    }
+
+    private static Icon LoadIcon(Size size)
+    {
+        using var stream = typeof(MainForm).Assembly.GetManifestResourceStream("DamaProductD.V2.app.ico");
+        return stream is null ? (Icon)SystemIcons.Application.Clone() : new Icon(stream, size);
+    }
+
+    protected override void SetVisibleCore(bool value)
+    {
+        // Starting with --minimized keeps the window hidden until the tray icon is used.
+        if (startMinimized && !IsHandleCreated)
+        {
+            CreateHandle();
+            OnLoad(this, EventArgs.Empty);
+            value = false;
+        }
+        base.SetVisibleCore(value);
+    }
+
+    private void HideToTray()
+    {
+        Hide();
+        ShowInTaskbar = false;
+        if (trayHintShown) return;
+        trayHintShown = true;
+        trayIcon.ShowBalloonTip(4000, "DamaProductD V2 sigue activo",
+            "La importación programada continúa en segundo plano. Usa el menú del icono para abrir o salir.", ToolTipIcon.Info);
+    }
+
+    private void RestoreFromTray()
+    {
+        ShowInTaskbar = true;
+        Show();
+        if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+        Activate();
+    }
+
+    private void ExitApplication()
+    {
+        if (executing && MessageBox.Show(
+                "Hay una importación en curso. Si sales ahora se interrumpirá y los cambios pendientes se reenviarán en el siguiente ciclo. ¿Salir de todos modos?",
+                "Salir de DamaProductD V2", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+            return;
+        exitRequested = true;
+        Close();
+    }
+
+    private void Notify(string title, string message, ToolTipIcon icon)
+    {
+        if (Visible)
+        {
+            MessageBox.Show(this, message, title, MessageBoxButtons.OK, icon switch
+            {
+                ToolTipIcon.Error => MessageBoxIcon.Error,
+                ToolTipIcon.Warning => MessageBoxIcon.Warning,
+                _ => MessageBoxIcon.Information
+            });
+            return;
+        }
+        // Never block an unattended daemon with a modal dialog.
+        trayIcon.ShowBalloonTip(8000, title, message.Length > 250 ? message[..250] + "…" : message, icon);
+    }
+
     private void OnLoad(object? sender, EventArgs args)
     {
+        if (config is not null) return;
         try
         {
             var configPath = Environment.GetEnvironmentVariable("DAMAPRODUCTD_CONFIG");
@@ -74,27 +164,57 @@ public sealed class MainForm : Form
             scheduler.Start();
             logger.Info($"DamaProductD V2 iniciado. Empresa={config.Target.CompanyId}, sucursal={config.Target.StoreId}.");
             logger.Info($"Log: {logger.FilePath}");
+            ApplyRetention();
         }
         catch (Exception exception)
         {
             logger.Error("No se pudo cargar la configuración", exception);
-            MessageBox.Show(exception.Message, "Configuración requerida", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            Notify("Configuración requerida", exception.Message, ToolTipIcon.Error);
             SetEnabled(false);
         }
     }
 
+    private void ApplyRetention()
+    {
+        if (config is null || config.RetentionDays == 0) return;
+        var exports = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(config.ConfigPath)!, config.ExportDirectory));
+        var deletedLogs = DaemonLogger.DeleteOlderThan(logger.LogDirectory, "DamaProductD_*.log", config.RetentionDays);
+        var deletedExports = DaemonLogger.DeleteOlderThan(exports, "resultado_query_*.xlsx", config.RetentionDays);
+        if (deletedLogs + deletedExports > 0)
+            logger.Info($"Retención {config.RetentionDays} días: {deletedLogs} logs y {deletedExports} respaldos eliminados.");
+    }
+
     private void OnClosing(object? sender, FormClosingEventArgs args)
     {
+        if (!exitRequested && args.CloseReason == CloseReason.UserClosing)
+        {
+            args.Cancel = true;
+            HideToTray();
+            return;
+        }
         scheduler.Stop();
+        trayIcon.Visible = false;
         logger.Info("Scheduler detenido. Cerrando DamaProductD V2.");
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            trayIcon.Dispose();
+            trayMenu.Dispose();
+            scheduler.Dispose();
+        }
+        base.Dispose(disposing);
     }
 
     private async Task RunManualAsync()
     {
-        if (config is null) return;
+        if (config is null || executing) return;
         string? selectedFile = null;
         if (config.Source.Type.Equals("excel", StringComparison.OrdinalIgnoreCase))
         {
+            if (!Visible) RestoreFromTray();
             using var picker = new OpenFileDialog
             {
                 Title = "Selecciona los productos para importar",
@@ -113,21 +233,25 @@ public sealed class MainForm : Form
         if (config is null || executing) return;
         executing = true;
         SetEnabled(false);
+        trayIcon.Text = "DamaProductD V2 - importando…";
         try
         {
             ApplySessionCredentials();
             var runner = new ProductImportRunner(config, logger);
-            await runner.RunAsync(selectedFile);
+            var summary = await runner.RunAsync(selectedFile);
+            if (!Visible && (summary.Errors > 0 || summary.ProviderFailures > 0))
+                Notify("Importación con errores", $"Errores de filas: {summary.Errors}; fallos de proveedor: {summary.ProviderFailures}. Revisa el log.", ToolTipIcon.Warning);
         }
         catch (Exception exception)
         {
             logger.Error("Falló el ciclo de importación", exception);
-            MessageBox.Show(exception.Message, "Error de importación", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            Notify("Error de importación", exception.Message, ToolTipIcon.Error);
         }
         finally
         {
             executing = false;
             SetEnabled(true);
+            trayIcon.Text = "DamaProductD V2";
         }
     }
 
@@ -200,6 +324,7 @@ public sealed class MainForm : Form
     private void SetEnabled(bool enabled)
     {
         runButton.Enabled = enabled;
+        trayRunItem.Enabled = enabled;
         testApiButton.Enabled = enabled;
         testSourceButton.Enabled = enabled;
         scheduleInput.Enabled = enabled;
@@ -215,6 +340,11 @@ public sealed class MainForm : Form
         {
             BeginInvoke(() => AppendLog(line));
             return;
+        }
+        if (logOutput.TextLength > MaxLogCharacters)
+        {
+            // Keeps the on-screen log bounded; the full history stays in the log file.
+            logOutput.Text = logOutput.Text[^(MaxLogCharacters / 2)..];
         }
         logOutput.AppendText(line + Environment.NewLine);
     }

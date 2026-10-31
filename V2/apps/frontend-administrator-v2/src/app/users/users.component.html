@@ -35,6 +35,9 @@
       <article>
         <div><strong>{{ user.displayName }}</strong><span>{{ user.email }}</span><span>{{ user.role === 'customer' ? locale.t('customerRole') : locale.t('platformAdmin') }} · {{ user.companyName ?? '—' }} · {{ user.active ? locale.t('userActive') : locale.t('userInactive') }}</span></div>
         <button type="button" (click)="selectUser(user)" [disabled]="saving() || loading()">{{ locale.t('resetPassword') }}</button>
+        @if (user.id !== auth.user()?.id) {
+          <app-status-toggle [active]="user.active" [name]="user.email" [busy]="saving() || loading()" (changed)="changeStatus(user, $event)" />
+        }
       </article>
     } @empty { @if (!loading()) { <p>{{ locale.t('noRecords') }}</p> } }
   </div>

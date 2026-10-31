@@ -22,6 +22,7 @@ services:
       - ./infrastructure/db/migrations/013_routing_integrity.sql:/docker-entrypoint-initdb.d/013-routing.sql:ro
       - ./infrastructure/db/migrations/014_label_resource_assignments.sql:/docker-entrypoint-initdb.d/014-assignments.sql:ro
       - ./infrastructure/db/migrations/015_workspace_import_observability.sql:/docker-entrypoint-initdb.d/015-workflows.sql:ro
+      - ./infrastructure/db/migrations/016_admin_entity_lifecycle.sql:/docker-entrypoint-initdb.d/016-lifecycle.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s

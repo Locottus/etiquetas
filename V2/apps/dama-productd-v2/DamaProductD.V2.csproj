@@ -7,7 +7,11 @@
     <Nullable>enable</Nullable>
     <RootNamespace>DamaProductD.V2</RootNamespace>
     <AssemblyName>DamaProductD.V2</AssemblyName>
+    <ApplicationIcon>app.ico</ApplicationIcon>
   </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="app.ico" LogicalName="DamaProductD.V2.app.ico" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="ClosedXML" Version="0.104.2" />
     <PackageReference Include="Microsoft.Data.SqlClient" Version="6.0.2" />

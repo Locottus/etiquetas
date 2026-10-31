@@ -12,10 +12,14 @@ Windows Forms product import daemon ported from the V1 C# application. It remain
 - Previews every batch. `target.commit` defaults to `false`; only set it to `true` to write products and request publication through the V2 provider adapter.
 - Runs configured SQL post-sync steps only after a committed import reports no validation or provider publication errors.
 - Provides manual execution, API/source checks, file logging and an optional daily schedule in the WinForms UI.
+- Runs as a tray daemon: closing the window (X) keeps it running in the Windows notification area with the Fast Price icon. Double-click the icon to reopen it; its menu offers *Ejecutar importación ahora* and *Salir*, which is the only way to exit completely (it asks for confirmation while an import is running). Start it with `--minimized` (e.g. from a Startup shortcut) to launch directly into the tray. While hidden, errors are shown as tray notifications instead of blocking dialogs.
+- Rotates the log file daily and deletes logs and exported XLSX backups older than `retentionDays` (default 30, `0` keeps everything).
 
 ## Configure
 
-Create `appsettings.json` beside the project from `appsettings.json.example`. The example carries over the V1 SQL Server host/port/database/login, pending-change query, post-sync statement, product mappings and 22:00 daily schedule. Review these values for the V2 deployment and set the V2 company, provider connection and store UUIDs before running.
+Create `appsettings.json` beside the project from `appsettings.json.example`. The example carries over the V1 SQL Server host/port/database/login, product mappings and 22:00 daily schedule. Review these values for the V2 deployment and set the V2 company, provider connection and store UUIDs before running.
+
+For SAP Business One, install [product_delta.sql](../../SAP/product_delta.sql) once in the integration database. The configured `sqlQueries` then detect the day's deltas (`usp_Etiquetas_DetectarCambios`), claim a batch (`usp_Etiquetas_TomarLote @LoteId = @RunId`) and confirm only that batch after a successful publication (`usp_Etiquetas_ConfirmarLote`). `@RunId` is a per-cycle GUID passed as a SQL parameter; unconfirmed batches are reclaimed on the next cycle.
 
 Provide secrets through process environment variables, not JSON. API credentials can also be entered into the password-protected session fields in the WinForms window and are never saved:
 
