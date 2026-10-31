@@ -1,15 +1,18 @@
 ﻿import { HttpErrorResponse } from '@angular/common/http';
 import { Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { ProviderConnectionsService } from '../core/provider-connections.service';
 import { ProviderResourcesService } from '../core/provider-resources.service';
 import { AccessPointsComponent } from './access-points.component';
 import { ProviderTemplatesComponent } from './provider-templates.component';
 import { ProviderMediaComponent } from './provider-media.component';
+import { LabelResourceAssignmentComponent } from './label-resource-assignment.component';
 
 describe('Provider resource pages', () => {
   const connections = { companies: vi.fn(), connections: vi.fn(), discover: vi.fn() };
-  const api = { accessPoints: vi.fn(), templates: vi.fn(), media: vi.fn(), syncAccessPoints: vi.fn(), syncTemplates: vi.fn(), uploadImage: vi.fn() };
+  const api = { accessPoints: vi.fn(), templates: vi.fn(), media: vi.fn(), syncAccessPoints: vi.fn(), syncTemplates: vi.fn(), uploadImage: vi.fn(),
+    assignmentTargets: vi.fn(), assignResource: vi.fn(), resourceOperations: vi.fn(), reconcileResource: vi.fn() };
   const point = { id: 'ap1', connectionId: 'connection', storeId: 'store', externalId: 'external-ap', name: 'Access point', mac: '00:11:22', model: 'AP', serialNumber: 'serial', online: true, operstate: 'up', comment: 'Main', lastSeenAt: '2026-10-19', syncedAt: '2026-10-19' };
   const template = { id: 't1', connectionId: 'connection', storeId: 'store', externalId: 'external-t', name: 'Template', sceneNumber: 1, hardwareType: 'ESL', size: '2.9', resolution: '296x128', attrCategory: 'product', attrName: 'price', itemCount: 2, enabled: true, syncedAt: '2026-10-19' };
 
@@ -24,6 +27,8 @@ describe('Provider resource pages', () => {
     api.accessPoints.mockResolvedValue({ accessPoints: [point] });
     api.templates.mockResolvedValue({ templates: [template] });
     api.media.mockResolvedValue({ media: [] });
+    api.assignmentTargets.mockResolvedValue({ labels: [{ id: 'label1', displayCode: 'TAG', productTitle: 'Product' }] });
+    api.resourceOperations.mockResolvedValue({ operations: [] });
     api.syncAccessPoints.mockResolvedValue({ synced: 2, markedOffline: 1 });
     api.syncTemplates.mockResolvedValue({ synced: 3, disabled: 1 });
     api.uploadImage.mockResolvedValue({ id: 'image', mediaPath: '/image', contentType: 'image/png', sizeBytes: 5 });
@@ -74,7 +79,7 @@ describe('Provider resource pages', () => {
     expect(fixture.nativeElement.querySelector('.badge').textContent).toContain('Fuera de línea');
   });
 
-  it('filters templates by size and enabled status and indicates read-only behavior', async () => {
+  it('filters templates by size and enabled status and exposes assignment history', async () => {
     api.templates.mockResolvedValue({ templates: [template, { ...template, id: 't2', size: '4.2', enabled: false }] });
     const { fixture, page } = await setup(ProviderTemplatesComponent);
     page.sizeFilter.set('4.2');
@@ -83,11 +88,38 @@ describe('Provider resource pages', () => {
     page.enabledFilter.set('enabled');
     expect(page.filtered()).toHaveLength(0);
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('Solo lectura');
+    expect(fixture.nativeElement.textContent).toContain('Asignacion a etiquetas');
     expect(fixture.nativeElement.textContent).toContain('No hay plantillas');
     await page.sync();
     expect(api.syncTemplates).toHaveBeenCalledWith('company', 'connection', 'store');
     expect(page.list.message()).toContain('Deshabilitadas: 1');
+  });
+
+  it('queues an access point assignment by canonical label IDs and preserves its key after transport failure', async () => {
+    const { fixture, page } = await setup(AccessPointsComponent);
+    page.assignmentResourceId.set('ap1');
+    await fixture.whenStable();
+    const assignment = fixture.debugElement.query(By.directive(LabelResourceAssignmentComponent)).componentInstance as LabelResourceAssignmentComponent;
+    assignment.toggle('label1', true);
+    api.assignResource.mockRejectedValueOnce(new HttpErrorResponse({ status: 503 }));
+    await assignment.assign();
+    const first = api.assignResource.mock.calls[0][1];
+    expect(first.kind).toBe('accessPoint');
+    expect(first.resourceId).toBe('ap1');
+    expect(first.labelIds).toEqual(['label1']);
+    expect(first.connectionId).toBeUndefined();
+    api.assignResource.mockResolvedValue({ results: [{ id: 'operation1', labelId: 'label1', status: 'queued' }] });
+    await assignment.assign();
+    expect(api.assignResource.mock.calls[1][1].idempotencyKey).toBe(first.idempotencyKey);
+    expect(assignment.selected()).toEqual([]);
+  });
+
+  it('consults unknown assignment state without creating another assignment', async () => {
+    const { fixture } = await setup(AccessPointsComponent);
+    const assignment = fixture.debugElement.query(By.directive(LabelResourceAssignmentComponent)).componentInstance as LabelResourceAssignmentComponent;
+    await assignment.reconcile({ id: 'operation1', labelId: 'label1', status: 'unknown' });
+    expect(api.reconcileResource).toHaveBeenCalledWith('company', 'operation1');
+    expect(api.assignResource).not.toHaveBeenCalled();
   });
 
   it('does not show resources for another connection and supports empty and failed lists', async () => {

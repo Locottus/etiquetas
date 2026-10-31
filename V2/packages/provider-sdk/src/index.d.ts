@@ -9,6 +9,8 @@ export interface ProviderAdapter {
   secretSchema?: Readonly<Record<string, unknown>>;
   productPublicationIdempotent?: boolean;
   productUpdatesRefreshLabels?: boolean;
+  supportedTemplateScenes?: readonly number[];
+  requiresAssignmentBindingProof?: boolean;
   validateConfiguration?(config: Record<string, unknown>): void;
   connectionIdentity?(config: Record<string, unknown>): unknown;
   externalProductId?(product: Record<string, unknown>, context?: { companyId: string; connectionId: string; externalStoreId: string }): string;

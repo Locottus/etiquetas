@@ -26,7 +26,8 @@ describe('OperationsComponent', () => {
     filters: vi.fn(),
     queueHealth: vi.fn(),
     detail: vi.fn(),
-    reconcile: vi.fn()
+    reconcile: vi.fn(),
+    operationalHealth: vi.fn()
   };
 
   beforeEach(async () => {
@@ -36,6 +37,7 @@ describe('OperationsComponent', () => {
     }));
     api.filters.mockResolvedValue({ companies: [{ id: 'company-1', name: 'Acme' }], providers: [{ code: 'zkong', displayName: 'ZKONG' }] });
     api.queueHealth.mockResolvedValue({ enabled: true, reconciliationEnabled: true, counts: { queued: 2, leased: 1, dead: 0, done: 8 }, checkedAt: '2026-10-22T12:00:00Z' });
+    api.operationalHealth.mockResolvedValue({ status: 'ok', checkedAt: '2026-10-31T12:00:00Z', queues: [], workers: [], alerts: [] });
     api.detail.mockResolvedValue({ operation });
     api.reconcile.mockResolvedValue({
       checked: 1, confirmed: 1, released: 0, unresolved: 0,
@@ -63,6 +65,19 @@ describe('OperationsComponent', () => {
     fixture.componentInstance.changePage(50);
     await fixture.whenStable();
     expect(api.recent).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 50 }));
+  });
+
+  it('renders operational alerts and workers separately from operation history', async () => {
+    api.operationalHealth.mockResolvedValueOnce({ status: 'degraded', checkedAt: '2026-10-31T12:00:00Z',
+      queues: [{ queue: 'imports', pending: 2, active: 1, failed: 1, unknown: 0, overdueSeconds: 600 }],
+      workers: [{ worker: 'imports', healthy: 0, enabled: 1, lastHeartbeatAt: null, lastSuccessAt: null }],
+      alerts: [{ code: 'QUEUE_STALLED', severity: 'critical', queue: 'imports' }] });
+    const fixture = TestBed.createComponent(OperationsComponent);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('QUEUE_STALLED');
+    expect(fixture.nativeElement.textContent).toContain('imports');
+    expect(fixture.componentInstance.operations()).toHaveLength(1);
   });
 
   it('keeps the selected details aligned with the current query and page', async () => {

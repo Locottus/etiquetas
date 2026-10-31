@@ -49,6 +49,7 @@ describe('Customer AppShellComponent', () => {
             busy: signal(false),
             error: signal(null),
             syncState: signal(null), lastUnbindStatus: signal('unbound'), refreshSync: vi.fn(), synchronizeLabels: vi.fn(), updatePrice: vi.fn(),
+            pagination: signal(null), counts: signal(null), queryCatalog: vi.fn(), lookupCode: vi.fn(),
             load: vi.fn().mockResolvedValue(undefined),
             bind: vi.fn().mockResolvedValue(true),
             unbind: vi.fn().mockResolvedValue(true)
@@ -96,6 +97,19 @@ describe('Customer AppShellComponent', () => {
 
     expect(workspace.bind).toHaveBeenCalledWith('product-1', ['label-1', 'label-2']);
     expect(component.selectedLabelIds()).toEqual([]);
+  });
+
+  it('preserves selected product and labels when the visible page changes', async () => {
+    const fixture = TestBed.createComponent(AppShellComponent);
+    const component = fixture.componentInstance;
+    const workspace = TestBed.inject(CustomerWorkspaceService);
+    component.selectProduct('product-1');
+    component.toggleLabel('label-1', true);
+    workspace.products.set([]);
+    workspace.labels.set([]);
+    await component.submitBinding();
+    expect(workspace.bind).toHaveBeenCalledWith('product-1', ['label-1']);
+    expect(component.selectedConnections()).toBe(1);
   });
 
   it('retains unsuccessful selections instead of reporting complete success', async () => {

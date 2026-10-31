@@ -11,6 +11,10 @@ function createMetrics() {
     const key = `${name}{${Object.entries(labels).map(([k, v]) => `${k}="${String(v).replace(/[\\"\n]/g, '')}"`).join(',')}}`;
     counters.set(key, (counters.get(key) ?? 0) + value);
   };
+  const gauge = (name, labels = {}, value = 0) => {
+    const key = `${name}{${Object.entries(labels).map(([field, entry]) => `${field}="${String(entry).replace(/[\\"\n]/g, '')}"`).join(',')}}`;
+    counters.set(key, Number.isFinite(value) ? value : 0);
+  };
 
   const routeGroup = (path) => {
     const match = path.match(/^\/api\/v2\/([a-z-]+)/);
@@ -34,18 +38,21 @@ function createMetrics() {
   }
 
   // Disabled (404) unless V2_METRICS_TOKEN is configured; compared in constant time.
-  function handler(token) {
-    return (request, response) => {
+  function handler(token, collect = null) {
+    return async (request, response) => {
       const supplied = Buffer.from(request.get('authorization') ?? '');
       const expected = Buffer.from(`Bearer ${token ?? ''}`);
       if (!token || supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
         return response.status(token ? 401 : 404).end();
       }
-      return response.type('text/plain; version=0.0.4').send(render());
+      try {
+        if (collect) await collect();
+        return response.type('text/plain; version=0.0.4').send(render());
+      } catch { return response.status(503).end(); }
     };
   }
 
-  return Object.freeze({ inc, middleware, render, handler });
+  return Object.freeze({ inc, gauge, middleware, render, handler });
 }
 
 module.exports = { createMetrics };

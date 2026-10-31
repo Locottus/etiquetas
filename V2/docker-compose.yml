@@ -20,6 +20,8 @@ services:
       - ./infrastructure/db/migrations/011_multiprovider_product_sync.sql:/docker-entrypoint-initdb.d/011-products.sql:ro
       - ./infrastructure/db/migrations/012_email_delivery.sql:/docker-entrypoint-initdb.d/012-email.sql:ro
       - ./infrastructure/db/migrations/013_routing_integrity.sql:/docker-entrypoint-initdb.d/013-routing.sql:ro
+      - ./infrastructure/db/migrations/014_label_resource_assignments.sql:/docker-entrypoint-initdb.d/014-assignments.sql:ro
+      - ./infrastructure/db/migrations/015_workspace_import_observability.sql:/docker-entrypoint-initdb.d/015-workflows.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -46,6 +48,10 @@ services:
       V2_SENDGRID_API_KEY: ${V2_SENDGRID_API_KEY:-}
       V2_EMAIL_FROM: ${V2_EMAIL_FROM:-}
       V2_EMAIL_RETENTION_DAYS: ${V2_EMAIL_RETENTION_DAYS:-7}
+      V2_METRICS_TOKEN: ${V2_METRICS_TOKEN:-}
+      V2_ASYNC_IMPORT_MAX_ROWS: ${V2_ASYNC_IMPORT_MAX_ROWS:-50000}
+      V2_WORKER_STALE_SECONDS: ${V2_WORKER_STALE_SECONDS:-90}
+      V2_QUEUE_ALERT_SECONDS: ${V2_QUEUE_ALERT_SECONDS:-300}
       PORT: 5000
       DATABASE_URL: postgresql://${V2_DB_USER:-esl_v2_dev}:${V2_DB_PASSWORD}@database:5432/${V2_DB_NAME:-fast-price}
     depends_on:

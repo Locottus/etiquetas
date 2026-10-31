@@ -28,6 +28,7 @@ function createProviderRegistry() {
       }
       for (const [capability, method] of Object.entries({
         bindings: 'bindLabel', unbinding: 'unbindLabel', products: 'publishProduct',
+        templateAssignment: 'assignTemplate', accessPointAssignment: 'assignAccessPoint',
       })) {
         if (adapter.capabilities[capability] === true && typeof adapter[method] !== 'function') {
           throw new TypeError(`Capability '${capability}' requires '${method}'.`);

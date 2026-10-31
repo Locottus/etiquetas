@@ -49,6 +49,14 @@ function createProvisioningService({ prisma, secretStore, registry, productSync 
     id: connection.id, companyId: connection.company_id, secretVersion: connection.secret_version, config: connection.config ?? {},
   });
 
+  async function assignmentCapability(companyId, connectionId, name) {
+    if (!connectionId) return { enabled: false, adapter: null };
+    const connection = await loadConnection(companyId, connectionId);
+    const adapter = registry.list().find((entry) => entry.adapterKey === connection.EslProviders.adapter_key && entry.simulated !== true);
+    return { adapter, enabled: connection.status === 'active' && connection.EslProviders.active
+      && effectiveCapabilities(adapter, connection.EslProviders.capabilities, connection.capability_overrides)[name] === true };
+  }
+
   const validateConfiguration = (adapter, config, secret) => {
     if (!validator.validate(adapter.configSchema ?? { type: 'object' }, config)
       || !validator.validate(adapter.secretSchema ?? { type: 'object' }, secret)) {
@@ -333,6 +341,7 @@ function createProvisioningService({ prisma, secretStore, registry, productSync 
     },
 
     async listAccessPoints({ companyId, storeId, connectionId }) {
+      const assignment = await assignmentCapability(companyId, connectionId, 'accessPointAssignment');
       const rows = await prisma.eslAccessPoints.findMany({
         where: { company_id: companyId, ...(storeId ? { store_id: storeId } : {}), ...(connectionId ? { connection_id: connectionId } : {}) },
         orderBy: [{ name: 'asc' }, { mac: 'asc' }],
@@ -340,6 +349,7 @@ function createProvisioningService({ prisma, secretStore, registry, productSync 
       return rows.map((row) => ({
         id: row.id, connectionId: row.connection_id, storeId: row.store_id, externalId: row.external_id, mac: row.mac, name: row.name,
         model: row.model, serialNumber: row.serial_number, online: row.online, operstate: row.operstate, comment: row.comment,
+        assignable: assignment.enabled && row.online,
         lastSeenAt: row.last_seen_at, syncedAt: row.synced_at,
       }));
     },
@@ -379,6 +389,7 @@ function createProvisioningService({ prisma, secretStore, registry, productSync 
     },
 
     async listTemplates({ companyId, storeId, connectionId }) {
+      const assignment = await assignmentCapability(companyId, connectionId, 'templateAssignment');
       const rows = await prisma.eslTemplates.findMany({
         where: { company_id: companyId, ...(storeId ? { store_id: storeId } : {}), ...(connectionId ? { connection_id: connectionId } : {}) },
         orderBy: [{ name: 'asc' }, { external_id: 'asc' }],
@@ -387,6 +398,7 @@ function createProvisioningService({ prisma, secretStore, registry, productSync 
         id: row.id, connectionId: row.connection_id, storeId: row.store_id, externalId: row.external_id, name: row.name,
         sceneNumber: row.scene_number, hardwareType: row.hardware_type, size: row.size, resolution: row.resolution,
         attrCategory: row.attr_category, attrName: row.attr_name, itemCount: row.item_count, enabled: row.enabled, syncedAt: row.synced_at,
+        assignable: assignment.enabled && row.enabled && (!assignment.adapter.supportedTemplateScenes || assignment.adapter.supportedTemplateScenes.includes(row.scene_number)),
       }));
     },
 

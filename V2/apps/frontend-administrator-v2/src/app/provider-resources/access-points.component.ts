@@ -1,12 +1,13 @@
-﻿import { Component, inject } from '@angular/core';
+﻿import { Component, effect, inject, signal } from '@angular/core';
 import { AccessPoint, ProviderResourcesService } from '../core/provider-resources.service';
 import { ProviderResourceScope } from './provider-resource-scope';
 import { ProviderResourceList } from './provider-resource-list';
 import { ProviderResourceSelectorComponent } from './provider-resource-selector.component';
+import { LabelResourceAssignmentComponent } from './label-resource-assignment.component';
 
 @Component({
   selector: 'app-access-points',
-  imports: [ProviderResourceSelectorComponent],
+  imports: [ProviderResourceSelectorComponent, LabelResourceAssignmentComponent],
   providers: [ProviderResourceScope],
   templateUrl: './access-points.component.html',
   styleUrl: './provider-resources.css'
@@ -14,6 +15,8 @@ import { ProviderResourceSelectorComponent } from './provider-resource-selector.
 export class AccessPointsComponent {
   readonly scope = inject(ProviderResourceScope);
   private readonly api = inject(ProviderResourcesService);
+  readonly assignmentResourceId = signal('');
+  constructor() { effect(() => { this.scope.storeId(); this.assignmentResourceId.set(''); }); }
   readonly list = new ProviderResourceList<AccessPoint>(async () => (await this.api.accessPoints(this.scope.companyId(), this.scope.storeId(), this.scope.connectionId())).accessPoints);
 
   sync(): Promise<void> {

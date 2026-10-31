@@ -48,6 +48,8 @@ VALUES (
     "unbinding": true,
     "refresh": true,
     "templates": true,
+    "templateAssignment": true,
+    "accessPointAssignment": true,
     "accessPoints": true,
     "media": true,
     "reconciliation": false

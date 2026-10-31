@@ -1,12 +1,13 @@
-﻿import { Component, computed, inject, signal } from '@angular/core';
+﻿import { Component, computed, effect, inject, signal } from '@angular/core';
 import { ProviderResourcesService, ProviderTemplate } from '../core/provider-resources.service';
 import { ProviderResourceScope } from './provider-resource-scope';
 import { ProviderResourceList } from './provider-resource-list';
 import { ProviderResourceSelectorComponent } from './provider-resource-selector.component';
+import { LabelResourceAssignmentComponent } from './label-resource-assignment.component';
 
 @Component({
   selector: 'app-provider-templates',
-  imports: [ProviderResourceSelectorComponent],
+  imports: [ProviderResourceSelectorComponent, LabelResourceAssignmentComponent],
   providers: [ProviderResourceScope],
   templateUrl: './provider-templates.component.html',
   styleUrl: './provider-resources.css'
@@ -16,6 +17,8 @@ export class ProviderTemplatesComponent {
   private readonly api = inject(ProviderResourcesService);
   readonly list = new ProviderResourceList<ProviderTemplate>(async () => (await this.api.templates(this.scope.companyId(), this.scope.storeId(), this.scope.connectionId())).templates);
   readonly sizeFilter = signal('');
+  readonly assignmentResourceId = signal('');
+  constructor() { effect(() => { this.scope.storeId(); this.assignmentResourceId.set(''); }); }
   readonly enabledFilter = signal('');
   readonly sizes = computed(() => [...new Set(this.list.rows().map((item) => item.size).filter((size): size is string => size !== null))].sort());
   readonly filtered = computed(() => this.list.rows().filter((item) =>

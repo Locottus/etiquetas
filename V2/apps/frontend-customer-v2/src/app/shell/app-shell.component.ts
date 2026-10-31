@@ -9,7 +9,8 @@ import {
   LucidePackage,
   LucideRefreshCw,
   LucideScanLine,
-  LucideSave
+  LucideSave,
+  LucideChevronLeft, LucideChevronRight
 } from '@lucide/angular';
 import { BackendStatusService } from '../core/backend-status.service';
 import { CustomerLabel, CustomerProduct, CustomerWorkspaceService } from '../core/customer-workspace.service';
@@ -34,6 +35,7 @@ type CaptureTarget = 'product' | 'label';
     LucideScanLine,
     LucideLogOut,
     LucideSave,
+    LucideChevronLeft, LucideChevronRight,
     LoginComponent,
     BarcodeScannerComponent
   ],
@@ -50,6 +52,11 @@ export class AppShellComponent {
   readonly selectedSupportCompanyId = signal('');
   readonly selectedProductId = signal('');
   readonly selectedLabelIds = signal<string[]>([]);
+  readonly selectedProduct = signal<CustomerProduct | null>(null);
+  readonly selectedLabels = signal<CustomerLabel[]>([]);
+  readonly scannedLabels = signal<CustomerLabel[]>([]);
+  private queryTimer: ReturnType<typeof setTimeout> | null = null;
+  private scanVersion = 0;
   readonly bindNotice = signal<string | null>(null);
   readonly scanTarget = signal<CaptureTarget | null>(null);
   readonly scannedProductCode = signal('');
@@ -60,6 +67,7 @@ export class AppShellComponent {
   readonly statusFilter = signal('');
   readonly displayLimit = signal(50);
   readonly priceDrafts = signal<Partial<Record<string, string>>>({});
+  readonly pinnedProduct = computed(() => this.selectedProduct() && !this.workspace.products().some((product) => product.id === this.selectedProduct()?.id) ? this.selectedProduct() : null);
   private readonly destroyRef = inject(DestroyRef);
   private readonly navigation = viewChild<ElementRef<HTMLElement>>('navigation');
   private readonly menuButton = viewChild<ElementRef<HTMLButtonElement>>('menuButton');
@@ -71,7 +79,7 @@ export class AppShellComponent {
   readonly filteredProducts = computed(() => {
     const query = this.searchQuery().trim().toLocaleLowerCase();
     return this.workspace.products().filter((product) =>
-      [product.title, product.sku, product.gtin].some((value) => value.toLocaleLowerCase().includes(query)));
+      [product.title, product.sku, product.gtin].some((value) => value?.toLocaleLowerCase().includes(query)));
   });
   readonly filteredLabels = computed(() => {
     const query = this.searchQuery().trim().toLocaleLowerCase();
@@ -82,7 +90,7 @@ export class AppShellComponent {
       [label.displayCode, label.connectionName, label.providerName, label.storeName,
         label.boundProductTitle, label.suggestedProductTitle].some((value) => value?.toLocaleLowerCase().includes(query)));
   });
-  readonly selectedConnections = computed(() => new Set(this.workspace.labels()
+  readonly selectedConnections = computed(() => new Set([...this.workspace.labels(), ...this.selectedLabels()]
     .filter((label) => this.selectedLabelIds().includes(label.id)).map((label) => label.connectionId)).size);
 
   constructor(status: BackendStatusService, workspace: CustomerWorkspaceService, auth: V2AuthService) {
@@ -95,7 +103,7 @@ export class AppShellComponent {
       checking = true;
       try { await this.workspace.refreshSync(this.supportCompanyScope()); } finally { checking = false; }
     }, 3000);
-    this.destroyRef.onDestroy(() => clearInterval(timer));
+    this.destroyRef.onDestroy(() => { clearInterval(timer); if (this.queryTimer) clearTimeout(this.queryTimer); });
     afterRenderEffect(() => {
       this.activeView();
       if (this.mobileMenuOpen()) {
@@ -148,15 +156,39 @@ export class AppShellComponent {
     this.connectionFilter.set('');
     this.statusFilter.set('');
     this.displayLimit.set(50);
+    this.catalogChanged(false);
   }
 
   showMore(): void {
+    if (this.workspace.pagination()) { this.changePage(1); return; }
     this.displayLimit.update((limit) => limit + 50);
   }
 
+  catalogChanged(debounce = true): void {
+    if (this.queryTimer) clearTimeout(this.queryTimer);
+    if (!this.workspace.pagination() || this.activeView() === 'overview') return;
+    if (debounce) this.queryTimer = setTimeout(() => this.changePage(0), 300);
+    else this.changePage(0);
+  }
+
+  changePage(direction: number): void {
+    const kind = this.activeView() === 'products' ? 'products' : 'labels';
+    const pagination = this.workspace.pagination();
+    if (!pagination || this.workspace.busy()) return;
+    const offset = direction === 0 ? 0 : Math.max(0, pagination[kind].offset + direction * pagination.pageSize);
+    void this.workspace.queryCatalog(kind, this.catalogFilters(), this.supportCompanyScope(), offset);
+  }
+  currentPage() { const pagination = this.workspace.pagination(); return pagination ? pagination[this.activeView() === 'products' ? 'products' : 'labels'] : null; }
+  pageNumber(): number { return Math.floor((this.currentPage()?.offset ?? 0) / (this.workspace.pagination()?.pageSize ?? 50)) + 1; }
+  totalProducts(): number { return this.workspace.counts()?.products ?? this.workspace.products().length; }
+  totalLabels(): number { return this.workspace.counts()?.labels ?? this.workspace.labels().length; }
+  clearLabelSelection(): void { this.selectedLabelIds.set([]); this.selectedLabels.set([]); }
+
+  private catalogFilters() { return { search: this.searchQuery(), providerCode: this.providerFilter(), connectionId: this.connectionFilter(), state: this.statusFilter() }; }
+
   canBindLabel(label: CustomerLabel): boolean {
     const connection = this.workspace.connections().find((entry) => entry.id === label.connectionId);
-    return !label.bindingStatus && label.storeMapped !== false && label.providerEnabled && !!connection && connection.canBind !== false &&
+    return label.status === 'available' && !label.bindingStatus && label.storeMapped !== false && label.providerEnabled && !!connection && connection.canBind !== false &&
       connection.status === 'active' && connection.providerEnabled && connection.capabilities['bindings'] === true;
   }
 
@@ -180,10 +212,11 @@ export class AppShellComponent {
 
   selectProduct(productId: string): void {
     this.selectedProductId.set(productId);
+    this.selectedProduct.set(this.workspace.products().find((product) => product.id === productId) ?? null);
   }
 
   toggleLabel(labelId: string, selected: boolean): void {
-    const label = this.workspace.labels().find((entry) => entry.id === labelId);
+    const label = [...this.workspace.labels(), ...this.scannedLabels(), ...this.selectedLabels()].find((entry) => entry.id === labelId);
     if (this.workspace.busy() || this.workspace.loading() || (selected && (!label || !this.canBindLabel(label)))) return;
     if (selected && !this.selectedLabelIds().includes(labelId) && this.selectedLabelIds().length >= 20) {
       this.bindNotice.set(this.locale.t('batchLimit'));
@@ -194,6 +227,7 @@ export class AppShellComponent {
         ? current.includes(labelId) ? current : [...current, labelId]
         : current.filter((id) => id !== labelId)
     );
+      this.selectedLabels.update((labels) => selected && label ? [...labels.filter((entry) => entry.id !== labelId), label] : labels.filter((entry) => entry.id !== labelId));
   }
 
   async submitBinding(): Promise<void> {
@@ -202,8 +236,8 @@ export class AppShellComponent {
     const companyId = this.supportCompanyScope();
     if (this.workspace.busy() || this.workspace.loading()) return;
     this.bindNotice.set(null);
-    if (!this.workspace.products().some((product) => product.id === productId) || labelIds.length === 0 || labelIds.length > 20 ||
-      labelIds.some((id) => !this.workspace.labels().some((label) => label.id === id && this.canBindLabel(label))) ||
+    if (!(this.workspace.products().some((product) => product.id === productId) || this.selectedProduct()?.id === productId) || labelIds.length === 0 || labelIds.length > 20 ||
+      labelIds.some((id) => ![...this.workspace.labels(), ...this.selectedLabels()].some((label) => label.id === id && this.canBindLabel(label))) ||
       (this.isPlatformAdministrator() && !companyId)) {
       this.bindNotice.set(this.locale.t('selectionHelp'));
       return;
@@ -216,6 +250,7 @@ export class AppShellComponent {
       const successfulIds = new Set(this.workspace.lastResults()
         .filter((result) => result.status === 'succeeded').map((result) => result.labelId));
       this.selectedLabelIds.set(labelIds.filter((id) => !successfulIds.has(id)));
+      this.selectedLabels.update((labels) => labels.filter((label) => !successfulIds.has(label.id)));
       this.bindNotice.set(successfulIds.size === labelIds.length
         ? `${successfulIds.size} ${this.locale.t('bindingSuccess')}`
         : this.locale.t('partialBinding'));
@@ -224,7 +259,7 @@ export class AppShellComponent {
 
   async unbind(bindingId: string): Promise<void> {
     if (this.workspace.busy() || this.workspace.loading()) return;
-    const label = this.workspace.labels().find((entry) => entry.bindingId === bindingId);
+    const label = [...this.workspace.labels(), ...this.scannedLabels()].find((entry) => entry.bindingId === bindingId);
     if (!label || !this.canUnbindLabel(label)) {
       this.bindNotice.set(this.locale.t('unbindUnavailable'));
       return;
@@ -265,6 +300,7 @@ export class AppShellComponent {
   logout(): void {
     this.auth.logout();
     this.workspace.clear();
+    this.clearSelectionCache();
     this.selectedSupportCompanyId.set('');
     this.selectedProductId.set('');
     this.selectedLabelIds.set([]);
@@ -300,6 +336,7 @@ export class AppShellComponent {
 
     this.selectedSupportCompanyId.set(companyId);
     this.workspace.resetWorkspace();
+    this.clearSelectionCache();
     this.selectedProductId.set('');
     this.selectedLabelIds.set([]);
     this.scannedProductCode.set('');
@@ -327,6 +364,7 @@ export class AppShellComponent {
   captureCode(target: CaptureTarget, value: string): void {
     if (this.workspace.busy() || this.workspace.loading()) return;
     const code = value.trim();
+    if (code && this.workspace.pagination()) { void this.captureRemote(target, code); return; }
     if (target === 'product') {
       this.scannedProductCode.set(code);
       const products = this.workspace.products().filter((entry) =>
@@ -378,7 +416,8 @@ export class AppShellComponent {
   }
 
   productTitle(productId: string | null): string {
-    return this.workspace.products().find((product) => product.id === productId)?.title ?? this.locale.t('productUnavailable');
+    return this.workspace.products().find((product) => product.id === productId)?.title ?? (this.selectedProduct()?.id === productId ? this.selectedProduct()?.title : null)
+      ?? [...this.workspace.labels(), ...this.scannedLabels()].find((label) => label.boundProductId === productId)?.boundProductTitle ?? this.locale.t('productUnavailable');
   }
 
   formatPrice(product: CustomerProduct): string {
@@ -394,7 +433,7 @@ export class AppShellComponent {
   }
 
   activeBindingCount(): number {
-    return this.workspace.labels().filter((label) => label.bindingStatus === 'active').length;
+    return this.workspace.counts()?.bindings ?? this.workspace.labels().filter((label) => label.bindingStatus === 'active').length;
   }
 
   scannedLabelIsBound(): boolean {
@@ -409,7 +448,7 @@ export class AppShellComponent {
   }
 
   private labelsForCode(code: string): CustomerLabel[] {
-    return this.workspace.labels().filter((label) => label.displayCode.toLowerCase() === code.toLowerCase() &&
+    return [...new Map([...this.workspace.labels(), ...this.scannedLabels()].map((label) => [label.id, label])).values()].filter((label) => label.displayCode.toLowerCase() === code.toLowerCase() &&
       (!this.providerFilter() || label.providerCode === this.providerFilter()) &&
       (!this.connectionFilter() || label.connectionId === this.connectionFilter()));
   }
@@ -422,9 +461,9 @@ export class AppShellComponent {
     }
 
     void this.workspace.load(companyId).then(() => {
-      if (!this.workspace.products().some((product) => product.id === this.selectedProductId())) this.selectedProductId.set('');
+      if (!this.workspace.products().some((product) => product.id === this.selectedProductId()) && this.selectedProduct()?.id !== this.selectedProductId()) this.selectedProductId.set('');
       this.selectedLabelIds.update((ids) => ids.filter((id) =>
-        this.workspace.labels().some((label) => label.id === id && this.canBindLabel(label))));
+        [...this.workspace.labels(), ...this.selectedLabels()].some((label) => label.id === id && this.canBindLabel(label))));
     });
   }
 
@@ -438,5 +477,33 @@ export class AppShellComponent {
 
   private supportCompanyScope(): string | undefined {
     return this.isPlatformAdministrator() ? this.selectedSupportCompanyId() || undefined : undefined;
+  }
+
+  private clearSelectionCache(): void {
+    this.scanVersion++;
+    this.selectedProduct.set(null);
+    this.selectedLabels.set([]);
+    this.scannedLabels.set([]);
+  }
+
+  private async captureRemote(target: CaptureTarget, code: string): Promise<void> {
+    const version = ++this.scanVersion;
+    const response = await this.workspace.lookupCode(target, code, this.catalogFilters(), this.supportCompanyScope());
+    if (!response || version !== this.scanVersion) return;
+    if (target === 'product') {
+      this.scannedProductCode.set(code);
+      if (response.products.length !== 1) {
+        this.selectedProductId.set(''); this.selectedProduct.set(null);
+        this.bindNotice.set(this.locale.t(response.products.length ? 'productAmbiguous' : 'productMissing'));
+        return;
+      }
+      this.selectedProduct.set(response.products[0]); this.selectedProductId.set(response.products[0].id);
+      this.bindNotice.set(`${this.locale.t('productFound')}: ${response.products[0].title}`);
+    } else {
+      this.scannedLabelCode.set(code); this.scannedLabels.set(response.labels);
+      if (response.labels.length !== 1) { this.bindNotice.set(this.locale.t(response.labels.length ? 'labelAmbiguous' : 'labelMissing')); return; }
+      if (!this.canBindLabel(response.labels[0])) { this.bindNotice.set(this.locale.t('labelUnavailable')); return; }
+      this.toggleLabel(response.labels[0].id, true);
+    }
   }
 }

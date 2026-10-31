@@ -430,6 +430,30 @@ function createDemoRouter({ database, registry, authenticate, authorizeAdmin, au
   });
 
   router.get('/customer/workspace', async (request, response, next) => {
+    const number = (name, fallback, maximum) => {
+      const value = request.query[name];
+      if (value === undefined) return fallback;
+      return typeof value === 'string' && /^\d+$/.test(value) && Number(value) <= maximum ? Number(value) : NaN;
+    };
+    const pageSize = number('pageSize', 50, 100);
+    const productOffset = number('productOffset', 0, 10000000);
+    const labelOffset = number('labelOffset', 0, 10000000);
+    const text = (name, maximum = 100) => request.query[name] === undefined ? '' : typeof request.query[name] === 'string' && request.query[name].length <= maximum ? request.query[name].trim() : null;
+    const productSearch = text('productSearch');
+    const labelSearch = text('labelSearch');
+    const productCode = text('productCode', 140);
+    const labelCode = text('labelCode', 180);
+    const providerCode = text('providerCode', 60);
+    const connectionId = text('connectionId', 36);
+    const state = text('state', 20);
+    const include = request.query.include === undefined ? 'all' : text('include', 10);
+    if (!pageSize || !Number.isInteger(pageSize) || !Number.isInteger(productOffset) || !Number.isInteger(labelOffset)) {
+      return sendProblem(response, request, 400, 'INVALID_PAGINATION', 'Invalid pagination');
+    }
+    if ([productSearch, labelSearch, productCode, labelCode, providerCode, connectionId, state].some((value) => value === null)
+      || (connectionId && !UUID_PATTERN.test(connectionId)) || (state && !['available', 'bound', 'pending', 'unavailable'].includes(state))
+      || !['all', 'products', 'labels'].includes(include)) return sendProblem(response, request, 400, 'INVALID_FILTER', 'Invalid catalog filter');
+    const pattern = (value) => `%${value.replace(/[\\%_]/g, '\\$&')}%`;
     try {
       const companyResult = await database.query(
         "SELECT id::text, code, name FROM companies WHERE id = $1::uuid AND status = 'active'",
@@ -440,8 +464,7 @@ function createDemoRouter({ database, registry, authenticate, authorizeAdmin, au
         return sendProblem(response, request, 404, 'DEMO_COMPANY_NOT_FOUND', 'Demo company not found');
       }
 
-      const [connections, products, labels] = await Promise.all([
-        database.query(`
+      const connections = await database.query(`
           SELECT connection.id::text, connection.name, connection.status,
                  provider.code AS "providerCode", provider.display_name AS "providerName",
                  provider.active AS "providerEnabled", provider.capabilities,
@@ -450,13 +473,23 @@ function createDemoRouter({ database, registry, authenticate, authorizeAdmin, au
           JOIN esl_providers AS provider ON provider.id = connection.provider_id
           WHERE connection.company_id = $1::uuid
           ORDER BY provider.code
-        `, [company.id]),
-        database.query(`
+        `, [company.id]);
+      const normalizedConnections = connections.rows.map(({ adapterKey, capabilityOverrides, ...connection }) => {
+        const capabilities = effectiveCapabilities(registry.list().find((adapter) => adapter.adapterKey === adapterKey && drivable(adapter)), connection.capabilities, capabilityOverrides);
+        const active = connection.status === 'active' && connection.providerEnabled === true;
+        return { ...connection, capabilities, canBind: active && capabilities.bindings === true && capabilities.products === true,
+          canUnbind: active && capabilities.unbinding === true };
+      });
+      const bindableConnections = normalizedConnections.filter((connection) => connection.canBind).map((connection) => connection.id);
+      const [products, labels, counts] = await Promise.all([
+        include === 'labels' ? { rows: [] } : database.query(`
           SELECT id::text, store_id::text AS "storeId", sku, gtin, title, price::float8 AS price, currency, status
           FROM products WHERE company_id = $1::uuid AND status = 'active'
-          ORDER BY title
-        `, [company.id]),
-        database.query(`
+            AND ($4 = '%%' OR title ILIKE $4 OR sku ILIKE $4 OR gtin ILIKE $4)
+            AND ($5 = '' OR LOWER(sku) = LOWER($5) OR LOWER(gtin) = LOWER($5))
+          ORDER BY title,id LIMIT $2 OFFSET $3
+        `, [company.id, pageSize + 1, productOffset, pattern(productSearch), productCode]),
+        include === 'products' ? { rows: [] } : database.query(`WITH inventory AS (
           SELECT label.id::text, label.display_code AS "displayCode", label.status,
                  label.connection_id::text AS "connectionId", connection.name AS "connectionName",
                  provider.code AS "providerCode", provider.display_name AS "providerName",
@@ -470,7 +503,12 @@ function createDemoRouter({ database, registry, authenticate, authorizeAdmin, au
                  product.id::text AS "suggestedProductId", product.title AS "suggestedProductTitle",
                  binding.id::text AS "bindingId", binding.status AS "bindingStatus",
                  COALESCE(binding.metadata ? 'pendingUnbindId', FALSE) AS "unbindPending",
-                 binding.product_id::text AS "boundProductId"
+                 binding.product_id::text AS "boundProductId", bound_product.title AS "boundProductTitle",
+                 CASE WHEN binding.status = 'pending' OR COALESCE(binding.metadata ? 'pendingUnbindId', FALSE) THEN 'pending'
+                   WHEN binding.status = 'active' THEN 'bound'
+                   WHEN label.status = 'available' AND label.connection_id = ANY($9::uuid[]) AND store.status = 'active'
+                     AND EXISTS (SELECT 1 FROM esl_store_mappings WHERE company_id = label.company_id AND connection_id = label.connection_id AND store_id = label.store_id AND status = 'active')
+                     THEN 'available' ELSE 'unavailable' END AS availability
           FROM labels AS label
           JOIN esl_connections AS connection ON connection.id = label.connection_id
           JOIN esl_providers AS provider ON provider.id = connection.provider_id
@@ -484,26 +522,32 @@ function createDemoRouter({ database, registry, authenticate, authorizeAdmin, au
           ) AS product ON TRUE
           LEFT JOIN product_label_bindings AS binding
             ON binding.label_id = label.id AND binding.status IN ('pending', 'active')
+          LEFT JOIN products AS bound_product ON bound_product.id = binding.product_id AND bound_product.company_id = label.company_id
           WHERE label.company_id = $1::uuid
-          ORDER BY label.display_code
-        `, [company.id]),
+            AND ($5 = '' OR LOWER(label.display_code) = LOWER($5))
+            AND ($6 = '' OR provider.code = $6) AND ($7::uuid IS NULL OR label.connection_id = $7::uuid)
+        ) SELECT * FROM inventory WHERE ($8 = '' OR availability = $8)
+          AND ($4 = '%%' OR "displayCode" ILIKE $4 OR "connectionName" ILIKE $4 OR "providerName" ILIKE $4
+            OR "storeName" ILIKE $4 OR "boundProductTitle" ILIKE $4 OR "suggestedProductTitle" ILIKE $4)
+          ORDER BY "displayCode",id LIMIT $2 OFFSET $3
+        `, [company.id, pageSize + 1, labelOffset, pattern(labelSearch), labelCode, providerCode, connectionId || null, state, bindableConnections]),
+        database.query(`/* workspace-counts */ SELECT
+          (SELECT COUNT(*)::int FROM products AS product WHERE product.company_id = $1::uuid AND product.status = 'active') AS products,
+          (SELECT COUNT(*)::int FROM labels AS label WHERE label.company_id = $1::uuid) AS labels,
+          (SELECT COUNT(*)::int FROM product_label_bindings AS binding WHERE binding.company_id = $1::uuid AND binding.status = 'active') AS bindings`, [company.id]),
       ]);
 
       response.json({
         company,
-        connections: connections.rows.map(({ adapterKey, capabilityOverrides, ...connection }) => {
-          const capabilities = effectiveCapabilities(
-            registry.list().find((adapter) => adapter.adapterKey === adapterKey && drivable(adapter)),
-            connection.capabilities, capabilityOverrides);
-          const active = connection.status === 'active' && connection.providerEnabled === true;
-          return {
-            ...connection, capabilities,
-            canBind: active && capabilities.bindings === true && capabilities.products === true,
-            canUnbind: active && capabilities.unbinding === true,
-          };
-        }),
-        products: products.rows,
-        labels: labels.rows,
+        connections: normalizedConnections,
+        counts: counts.rows[0],
+        products: products.rows.slice(0, pageSize),
+        labels: labels.rows.slice(0, pageSize),
+        pagination: {
+          pageSize,
+          products: { offset: productOffset, hasMore: products.rows.length > pageSize, nextOffset: products.rows.length > pageSize ? productOffset + pageSize : null },
+          labels: { offset: labelOffset, hasMore: labels.rows.length > pageSize, nextOffset: labels.rows.length > pageSize ? labelOffset + pageSize : null },
+        },
         synchronization: productSync ? await productSync.status({ companyId: company.id }) : null,
       });
     } catch (error) {

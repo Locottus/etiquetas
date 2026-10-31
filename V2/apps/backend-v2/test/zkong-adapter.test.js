@@ -121,7 +121,7 @@ test('connection secrets are stored encrypted through the ORM and scoped to comp
 test('production registry exposes the real zkong adapter and its certified capabilities', () => {
   const adapter = createProductionProviderRegistry({ secretStore: { load: async () => null } }).resolve('zkong');
   assert.equal(adapter.simulated, false);
-  assert.deepEqual({ ...adapter.capabilities }, { authentication: true, preflight: true, products: true, bindings: true, unbinding: true, accessPoints: true, templates: true, media: true });
+  assert.deepEqual({ ...adapter.capabilities }, { authentication: true, preflight: true, products: true, bindings: true, unbinding: true, accessPoints: true, templates: true, media: true, templateAssignment: true, accessPointAssignment: true });
 });
 
 function createOperationHarness({ failures = {}, rejectTokenOnce = false } = {}) {

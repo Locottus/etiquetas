@@ -1,0 +1,26 @@
+<section aria-label="Asignacion a etiquetas" [attr.aria-busy]="busy()">
+  <h2>Asignacion a etiquetas</h2>
+  @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+  <div class="actions">
+    <label>Etiqueta o producto<input type="search" maxlength="100" [value]="search()" (input)="search.set($any($event.target).value)"></label>
+    <button type="button" [disabled]="busy()" (click)="load()">Buscar</button>
+    <button type="button" [disabled]="busy()" (click)="refresh()">Actualizar estado</button>
+  </div>
+  @if (resourceId()) {
+    <fieldset [disabled]="busy()">
+      @for (label of labels(); track label.id) {
+        <label><input type="checkbox" [checked]="selected().includes(label.id)" [disabled]="selected().length >= 20 && !selected().includes(label.id)" (change)="toggle(label.id, $any($event.target).checked)">{{ label.displayCode }} · {{ label.productTitle }}</label>
+      } @empty { <p>No hay etiquetas vinculadas que coincidan.</p> }
+    </fieldset>
+    <button type="button" [disabled]="busy() || !selected().length" (click)="assign()">Asignar ({{ selected().length }}/20)</button>
+  }
+  @if (operations().length) {
+    <div class="table-scroll"><table><thead><tr><th>Etiqueta</th><th>Operacion</th><th>Estado</th><th>Resultado</th><th></th></tr></thead><tbody>
+      @for (operation of operations(); track operation.id ?? operation.labelId) {
+        <tr><td>{{ operation.labelId }}</td><td>{{ operation.kind ?? kind() }}</td><td>{{ operation.status }}</td><td>{{ operation.errorCode ?? operation.code ?? '' }}</td><td>
+          @if (operation.status === 'unknown') { <button type="button" [disabled]="busy()" (click)="reconcile(operation)">Consultar proveedor</button> }
+        </td></tr>
+      }
+    </tbody></table></div>
+  }
+</section>

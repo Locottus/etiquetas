@@ -48,6 +48,8 @@ For a complete Windows/PowerShell walkthrough, including both Angular portals, s
 
 ## Multiprovider workspace improvements
 
+Provider resource assignment and reproducible 10K/50K load-test results are documented in [assignments and load testing](./docs/ASIGNACIONES_Y_CARGA_V2.md). Migration 014 is required for assignment reservations and queue indexes. ZKONG template assignment is limited to the documented scene-4 contract and single-product canonical bindings; other scenes fail closed.
+
 The production synchronization flow now persists independent product/store/connection jobs, supports shared canonical stores, and exposes a single customer update action. See [Multiprovider operations and deployment](./docs/MULTIPROVIDER_OPERATIONS.md). Existing databases require migration 011 with a coordinated backend deployment; do not apply it while the old API is serving traffic.
 
 Both V2 portals share an interaction/accessibility baseline while retaining their

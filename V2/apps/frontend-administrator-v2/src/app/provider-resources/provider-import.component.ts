@@ -1,5 +1,6 @@
-import { Component, effect, ElementRef, inject, signal, untracked, viewChild } from '@angular/core';
-import { ImportKind, ImportResult, ProviderResourcesService } from '../core/provider-resources.service';
+import { Component, DestroyRef, effect, ElementRef, inject, signal, untracked, viewChild } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { ImportKind, ImportResult, ProviderResourcesService, ImportJob } from '../core/provider-resources.service';
 import { ProviderResourceScope } from './provider-resource-scope';
 import { ProviderResourceSelectorComponent } from './provider-resource-selector.component';
 
@@ -38,12 +39,21 @@ export class ProviderImportComponent {
   readonly preview = signal<ImportResult | null>(null);
   readonly result = signal<ImportResult | null>(null);
   readonly templateError = signal<string | null>(null);
+  readonly job = signal<ImportJob | null>(null);
+  readonly jobs = signal<ImportJob[]>([]);
+  readonly jobError = signal<string | null>(null);
+  private readonly destroyRef = inject(DestroyRef);
+  private jobVersion = 0;
+  private polling = false;
+  private intent: { signature: string; key: string } | null = null;
 
   constructor() {
     effect(() => {
       this.scope.storeId();
-      untracked(() => this.reset());
+      untracked(() => { this.reset(); if (this.scope.storeId()) void this.loadJobs(); });
     });
+    const timer = setInterval(() => { if (this.jobActive() && !this.polling && !this.scope.busy()) void this.refreshJob(); }, 2000);
+    this.destroyRef.onDestroy(() => { this.jobVersion++; clearInterval(timer); });
   }
 
   rowError(code: string): string { return ROW_ERRORS[code] ?? code; }
@@ -54,7 +64,7 @@ export class ProviderImportComponent {
   }
 
   setKind(kind: ImportKind): void {
-    if (this.scope.busy() || this.kind() === kind) return;
+    if (this.scope.busy() || this.jobActive() || this.kind() === kind) return;
     this.kind.set(kind);
     this.reset();
   }
@@ -76,7 +86,10 @@ export class ProviderImportComponent {
   }
 
   setFile(file: File | null): void {
-    if (this.scope.busy()) return;
+    if (this.scope.busy() || this.jobActive()) return;
+    this.jobVersion++;
+    this.job.set(null);
+    this.jobError.set(null);
     this.file.set(null);
     this.preview.set(null);
     this.result.set(null);
@@ -108,12 +121,31 @@ export class ProviderImportComponent {
     } catch { this.templateError.set('No se pudo descargar la plantilla.'); }
   }
 
-  confirm(): Promise<void> { return this.runImport(true); }
+  confirm(): Promise<void> {
+    const job = this.job();
+    if (this.kind() !== 'products' || !job || job.status !== 'completed' || job.commitRequested) return this.runImport(true);
+    const version = this.jobVersion;
+    const signature = `confirm:${job.id}:${this.sync()}`;
+    if (this.intent?.signature !== signature) this.intent = { signature, key: crypto.randomUUID() };
+    const key = this.intent.key;
+    return this.scope.run(async () => {
+      const next = await this.api.confirmImport(this.scope.companyId(), job.id, this.sync(), key);
+      if (version === this.jobVersion) { this.applyJob(next); this.intent = null; }
+    });
+  }
 
   runImport(commit: boolean): Promise<void> {
     const file = this.file();
     if (!file || this.scope.busy() || !this.scope.storeId()) return Promise.resolve();
     return this.scope.run(async () => {
+      if (this.kind() === 'products') {
+        const version = this.jobVersion;
+        const signature = JSON.stringify([this.scope.companyId(), this.scope.storeId(), file.name, file.size, file.lastModified, commit, this.sync()]);
+        if (this.intent?.signature !== signature) this.intent = { signature, key: crypto.randomUUID() };
+        const job = await this.api.enqueueImport(this.scope.companyId(), file, { storeId: this.scope.storeId(), commit, sync: this.sync() }, this.intent.key);
+        if (version === this.jobVersion) { this.applyJob(job); this.intent = null; }
+        return;
+      }
       const outcome = await this.api.importFile(this.scope.companyId(), this.scope.connectionId(), this.kind(), file,
         { storeId: this.scope.storeId(), commit, sync: this.sync() });
       if (commit) { this.result.set(outcome); this.preview.set(null); this.clearFile(); }
@@ -122,9 +154,55 @@ export class ProviderImportComponent {
   }
 
   reset(): void {
+    this.jobVersion++;
+    this.job.set(null);
+    this.jobs.set([]);
+    this.intent = null;
+    this.jobError.set(null);
     this.preview.set(null);
     this.result.set(null);
     this.clearFile();
+  }
+
+  jobActive(): boolean { return this.job()?.status === 'queued' || this.job()?.status === 'running'; }
+
+  private applyJob(job: ImportJob): void {
+    this.job.set(job);
+    this.jobError.set(null);
+    this.jobs.update((jobs) => [job, ...jobs.filter((entry) => entry.id !== job.id)].slice(0, 20));
+    if (job.status === 'completed' && job.summary) {
+      if (job.commitRequested) { this.result.set(job.summary); this.preview.set(null); this.clearFile(); }
+      else { this.preview.set(job.summary); this.result.set(null); }
+    }
+  }
+
+  async loadJobs(): Promise<void> {
+    const version = this.jobVersion;
+    try {
+      const response = await this.api.importJobs(this.scope.companyId(), this.scope.storeId());
+      if (version !== this.jobVersion) return;
+      this.jobs.set(response.jobs);
+      if (response.jobs[0]) this.applyJob(response.jobs[0]);
+    } catch (error) { if (version === this.jobVersion) this.jobError.set(error instanceof HttpErrorResponse ? error.error?.code ?? 'IMPORT_HISTORY_FAILED' : 'IMPORT_HISTORY_FAILED'); }
+  }
+
+  selectJob(id: string): void { const job = this.jobs().find((entry) => entry.id === id); if (job) { this.jobVersion++; this.preview.set(null); this.result.set(null); this.applyJob(job); } }
+
+  async refreshJob(): Promise<void> {
+    const job = this.job();
+    if (!job || this.polling) return;
+    const version = this.jobVersion;
+    this.polling = true;
+    try { const next = await this.api.importJob(this.scope.companyId(), job.id); if (version === this.jobVersion) this.applyJob(next); }
+    catch (error) { if (version === this.jobVersion) this.jobError.set(error instanceof HttpErrorResponse ? error.error?.code ?? 'IMPORT_STATUS_FAILED' : 'IMPORT_STATUS_FAILED'); }
+    finally { this.polling = false; }
+  }
+
+  controlJob(action: 'cancel' | 'retry'): Promise<void> {
+    const job = this.job();
+    if (!job) return Promise.resolve();
+    const version = this.jobVersion;
+    return this.scope.run(async () => { const next = await this.api.controlImport(this.scope.companyId(), job.id, action); if (version === this.jobVersion) this.applyJob(next); });
   }
 
   private clearFile(): void {

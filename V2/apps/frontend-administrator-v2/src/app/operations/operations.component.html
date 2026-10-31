@@ -11,6 +11,20 @@
     </div>
   </div>
 
+  <section aria-label="Estado operativo">
+    <div class="operation-header-actions"><h2>{{ locale.t('operationalHealth') }}</h2><button class="refresh-button" type="button" [disabled]="operationalLoading()" (click)="refreshOperational()">{{ locale.t('refresh') }}</button></div>
+    @if (operationalError()) { <p role="alert">{{ locale.t('operationalUnavailable') }}</p> }
+    @if (operational(); as health) {
+      <p role="status">{{ health.status }} · {{ formatDate(health.checkedAt) }}</p>
+      @for (alert of health.alerts; track $index) { <p class="queue-error" role="alert">{{ alert.severity }} · {{ alert.code }} · {{ alert.queue ?? alert.worker }} @if (alert.count) { ({{ alert.count }}) } @if (alert.seconds) { {{ alert.seconds }} s }</p> }
+      <div class="operation-table-wrap"><table class="operation-table operational-table"><thead><tr><th>{{ locale.t('operationalQueue') }}</th><th>{{ locale.t('queueQueued') }}</th><th>{{ locale.t('queueLeased') }}</th><th>{{ locale.t('operationStatus_failed') }}</th><th>{{ locale.t('operationalUnknown') }}</th><th>{{ locale.t('operationalOverdue') }}</th></tr></thead><tbody>
+        @for (item of health.queues; track item.queue) { <tr><td>{{ item.queue }}</td><td>{{ item.pending }}</td><td>{{ item.active }}</td><td>{{ item.failed }}</td><td>{{ item.unknown }}</td><td>{{ item.overdueSeconds.toFixed(0) }} s</td></tr> }
+      </tbody></table></div>
+      <div class="operation-table-wrap"><table class="operation-table operational-table"><thead><tr><th>Worker</th><th>{{ locale.t('pcStatus') }}</th><th>Heartbeat</th><th>{{ locale.t('queueLastSuccess') }}</th></tr></thead><tbody>
+        @for (worker of health.workers; track worker.worker) { <tr><td>{{ worker.worker }}</td><td>{{ !worker.enabled ? locale.t('queueDisabled') : worker.healthy ? locale.t('pcReady') : locale.t('pcActionRequired') }}</td><td>{{ worker.lastHeartbeatAt ? formatDate(worker.lastHeartbeatAt) : '-' }}</td><td>{{ worker.lastSuccessAt ? formatDate(worker.lastSuccessAt) : '-' }}</td></tr> }
+      </tbody></table></div>
+    }
+  </section>
   @if (queueError()) {
     <div class="workspace-feedback error-feedback" role="alert"><span>{{ locale.t('queueLoadFailed') }}</span><button class="secondary-action" type="button" (click)="refreshQueue()">{{ locale.t('retry') }}</button></div>
   } @else if (queue(); as health) {

@@ -4,6 +4,7 @@ export type V2Language = 'en' | 'es' | 'fr' | 'pt';
 
 const strings: Record<V2Language, Record<string, string>> = {
   en: {
+    catalogPages: 'Catalog pages', catalogPage: 'Page', previousPage: 'Previous page', nextPage: 'Next page',
     noSyncTargets: 'There are no linked labels ready to update. Contact your administrator.',
     syncLabels: 'Update labels', syncPending: 'Pending', syncSent: 'Accepted by provider', syncFailed: 'Needs attention', savePrice: 'Save price', price: 'Price',
     providerCount: 'providers', rejected: 'Rejected', unbindUnavailable: 'Unbinding requires an active connection and enabled unbinding capability.',
@@ -60,6 +61,7 @@ const strings: Record<V2Language, Record<string, string>> = {
     scannerUnsupported: 'Camera scanning is unavailable. Enter the code manually.'
   },
   es: {
+    catalogPages: 'Paginas del catalogo', catalogPage: 'Pagina', previousPage: 'Pagina anterior', nextPage: 'Pagina siguiente',
     noSyncTargets: 'No hay etiquetas vinculadas disponibles para actualizar. Contacta al administrador.',
     syncLabels: 'Actualizar etiquetas', syncPending: 'Pendientes', syncSent: 'Aceptadas por el proveedor', syncFailed: 'Requieren atencion', savePrice: 'Guardar precio', price: 'Precio',
     providerCount: 'proveedores', rejected: 'Rechazada', unbindUnavailable: 'Para desvincular se requiere una conexión activa con esa capacidad habilitada.',
@@ -116,6 +118,7 @@ const strings: Record<V2Language, Record<string, string>> = {
     scannerUnsupported: 'Escaneo no disponible. Ingresa el código manualmente.'
   },
   fr: {
+    catalogPages: 'Pages du catalogue', catalogPage: 'Page', previousPage: 'Page precedente', nextPage: 'Page suivante',
     noSyncTargets: 'Aucune etiquette liee ne peut etre actualisee. Contactez votre administrateur.',
     syncLabels: 'Actualiser les etiquettes', syncPending: 'En attente', syncSent: 'Acceptees par le fournisseur', syncFailed: 'A verifier', savePrice: 'Enregistrer le prix', price: 'Prix',
     providerCount: 'fournisseurs', rejected: 'Rejetée', unbindUnavailable: 'La déliaison nécessite une connexion active et une capacité de déliaison activée.',
@@ -172,6 +175,7 @@ const strings: Record<V2Language, Record<string, string>> = {
     scannerUnsupported: 'Scanner indisponible. Saisissez le code manuellement.'
   },
   pt: {
+    catalogPages: 'Paginas do catalogo', catalogPage: 'Pagina', previousPage: 'Pagina anterior', nextPage: 'Proxima pagina',
     noSyncTargets: 'Nao ha etiquetas vinculadas disponiveis para atualizar. Contate o administrador.',
     syncLabels: 'Atualizar etiquetas', syncPending: 'Pendentes', syncSent: 'Aceitas pelo fornecedor', syncFailed: 'Requerem atencao', savePrice: 'Salvar preco', price: 'Preco',
     providerCount: 'fornecedores', rejected: 'Rejeitada', unbindUnavailable: 'Desvincular exige uma conexão ativa com essa capacidade habilitada.',

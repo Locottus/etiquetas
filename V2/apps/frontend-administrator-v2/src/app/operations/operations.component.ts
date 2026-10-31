@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, OnDestroy, output, signal } from '@angular/core';
 import { LocalizationService } from '../core/localization.service';
-import { OperationRecord, OperationsService, QueueHealth } from '../core/operations.service';
+import { OperationRecord, OperationsService, QueueHealth, OperationalHealth } from '../core/operations.service';
 
 type OperationStatusFilter = '' | 'pending' | 'succeeded' | 'failed';
 type OperationSort = 'startedAt' | 'company' | 'provider' | 'operation' | 'status';
@@ -20,6 +20,11 @@ export class OperationsComponent implements OnDestroy {
   readonly companies = signal<{ id: string; name: string }[]>([]);
   readonly providers = signal<{ code: string; displayName: string }[]>([]);
   readonly queue = signal<QueueHealth | null>(null);
+  readonly operational = signal<OperationalHealth | null>(null);
+  readonly operationalError = signal(false);
+  readonly operationalLoading = signal(false);
+  private operationalTimer: ReturnType<typeof setInterval> | null = null;
+  private destroyed = false;
   readonly total = signal(0);
   readonly limit = signal(50);
   readonly offset = signal(0);
@@ -64,13 +69,25 @@ export class OperationsComponent implements OnDestroy {
   private copyTimer: ReturnType<typeof setTimeout> | null = null;
 
   ngOnDestroy(): void {
+    this.destroyed = true;
+    if (this.operationalTimer) clearInterval(this.operationalTimer);
     if (this.copyTimer) clearTimeout(this.copyTimer);
   }
 
   constructor() {
+    void this.refreshOperational();
+    this.operationalTimer = setInterval(() => { if (!document.hidden) void this.refreshOperational(); }, 15000);
     void this.loadFilters();
     void this.refreshQueue();
     void this.refresh();
+  }
+
+  async refreshOperational(): Promise<void> {
+    if (this.operationalLoading()) return;
+    this.operationalLoading.set(true);
+    try { const health = await this.api.operationalHealth(); if (!this.destroyed) { this.operational.set(health); this.operationalError.set(false); } }
+    catch { if (!this.destroyed) this.operationalError.set(true); }
+    finally { if (!this.destroyed) this.operationalLoading.set(false); }
   }
 
   async loadFilters(): Promise<void> {

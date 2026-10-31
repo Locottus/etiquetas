@@ -71,7 +71,11 @@ function createProductSyncService({ database, registry, logger = console }) {
     let parsed;
     try { parsed = parseProductRows(buffer, { maxRows: Number(process.env.V2_IMPORT_MAX_ROWS) || 5000 }); }
     catch (error) { if (error instanceof SpreadsheetError) throw syncError(error.code, 400); throw error; }
-    return transaction(database, async (client) => {
+    return importProductRows({ companyId, storeId, parsed, commit, sync, correlationId, actor });
+  }
+
+  async function importProductRows({ companyId, storeId, parsed, commit = false, sync = true, correlationId, actor, client: providedClient = null }) {
+    const execute = async (client) => {
       const store = await client.query(`SELECT 1 FROM stores JOIN companies ON companies.id = stores.company_id
         WHERE stores.id = $1::uuid AND stores.company_id = $2::uuid AND stores.status = 'active' AND companies.status = 'active'`, [storeId, companyId]);
       if (!store.rowCount) throw syncError('STORE_NOT_FOUND', 404);
@@ -119,7 +123,8 @@ function createProductSyncService({ database, registry, logger = console }) {
         }
       }
       return summary;
-    });
+    };
+    return providedClient ? execute(providedClient) : transaction(database, execute);
   }
 
   async function status({ companyId, storeId = null, details = false }) {
@@ -170,16 +175,21 @@ function createProductSyncService({ database, registry, logger = console }) {
     let job;
     let locked = false;
     try {
-      const claimed = await client.query(`
+      const claimed = await client.query(`WITH recovered AS (
+        UPDATE esl_product_sync_jobs SET status = 'queued',lease_token = NULL,lease_until = NULL,updated_at = NOW()
+        WHERE status = 'leased' AND lease_until < NOW() RETURNING id
+      ), claimed AS (
         UPDATE esl_product_sync_jobs SET status = 'leased', attempts = attempts + 1, lease_token = $1::uuid,
           lease_until = NOW() + INTERVAL '5 minutes', updated_at = NOW()
         WHERE id = (SELECT id FROM esl_product_sync_jobs
-          WHERE (status = 'queued' AND next_attempt_at <= NOW()) OR (status = 'leased' AND lease_until < NOW())
+          WHERE status = 'queued' AND next_attempt_at <= NOW()
           ORDER BY next_attempt_at, id LIMIT 1 FOR UPDATE SKIP LOCKED)
         RETURNING *
+      ) SELECT (SELECT to_jsonb(claimed) || jsonb_build_object('revision',claimed.revision::text) FROM claimed) AS job,
+        (SELECT COUNT(*)::int FROM recovered) AS recovered
       `, [randomUUID()]);
-      job = claimed.rows[0];
-      if (!job) return 0;
+      job = claimed.rows[0]?.job;
+      if (!job) return claimed.rows[0]?.recovered ? 1 : 0;
       locked = (await client.query('SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS locked', [job.id])).rows[0].locked;
       if (!locked) { await finish(client, job, null, true); return 1; }
       const target = (await client.query(`
@@ -203,7 +213,9 @@ function createProductSyncService({ database, registry, logger = console }) {
         SELECT 1 FROM product_label_bindings WHERE company_id = $1::uuid AND product_id = $2::uuid AND connection_id = $3::uuid
           AND (status = 'pending' OR (status = 'active' AND metadata ? 'pendingUnbindId')) LIMIT 1
       `, [job.company_id, job.product_id, job.connection_id]);
-      if (pending.rowCount) { await finish(client, job, null, true); return 1; }
+      const assigning = await client.query(`SELECT 1 FROM esl_label_resource_operations WHERE company_id = $1 AND product_id = $2
+        AND connection_id = $3 AND status IN ('queued','sending','unknown') LIMIT 1`, [job.company_id, job.product_id, job.connection_id]);
+      if (pending.rowCount || assigning.rowCount) { await finish(client, job, null, true); return 1; }
       const connection = { id: job.connection_id, companyId: job.company_id, config: target.connectionConfig, secretVersion: target.secretVersion };
       const product = fromRow(target);
       const externalId = await reserveProductIdentity(client, { companyId: job.company_id, connectionId: job.connection_id, externalStoreId: job.external_store_id, product, adapter });
@@ -249,7 +261,7 @@ function createProductSyncService({ database, registry, logger = console }) {
     }
   }
 
-  return Object.freeze({ schedule, enqueue, updatePrice, importProductsFile, status, retry, processBatch });
+  return Object.freeze({ schedule, enqueue, updatePrice, importProductsFile, importProductRows, status, retry, processBatch });
 }
 
 module.exports = { createProductSyncService };

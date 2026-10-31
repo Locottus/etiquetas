@@ -11,6 +11,8 @@ const PUBLISH_BATCH_SIZE = 100;
 function adapterError(code, message) {
   const error = new Error(message);
   error.code = code;
+  error.outcomeUnknown = false;
+  error.retryable = false;
   return error;
 }
 
@@ -116,6 +118,8 @@ function createZkongAdapter({ loadCredentials, fetcher = fetch, cache = createTo
     version: ADAPTER_VERSION,
     simulated: false,
     productPublicationIdempotent: true,
+    supportedTemplateScenes: [4],
+    requiresAssignmentBindingProof: true,
     configSchema: { type: 'object', additionalProperties: false, 'x-identity-fields': ['account', 'baseUrl'], required: ['account'], properties: {
       account: { type: 'string', title: 'Account', minLength: 1, maxLength: 200 },
       baseUrl: { type: 'string', title: 'API URL', maxLength: 250, default: 'https://esl-eu.zkong.com' },
@@ -129,7 +133,7 @@ function createZkongAdapter({ loadCredentials, fetcher = fetch, cache = createTo
     } },
     validateConfiguration(config) { normalizeBaseUrl(config.baseUrl); },
     connectionIdentity(config) { return { account: config.account, baseUrl: normalizeBaseUrl(config.baseUrl) }; },
-    capabilities: Object.freeze({ authentication: true, preflight: true, products: true, bindings: true, unbinding: true, accessPoints: true, templates: true, media: true }),
+    capabilities: Object.freeze({ authentication: true, preflight: true, products: true, bindings: true, unbinding: true, accessPoints: true, templates: true, media: true, templateAssignment: true, accessPointAssignment: true }),
     authenticate,
     externalProductId: itemCode,
     async testConnection({ connection }) {
@@ -220,6 +224,25 @@ function createZkongAdapter({ loadCredentials, fetcher = fetch, cache = createTo
         simulated: false,
       };
     },
+    async assignAccessPoint({ connection, externalStoreId, label, product, accessPoint }) {
+      const storeId = numericStoreId(externalStoreId);
+      const mac = text(accessPoint?.mac).toUpperCase().replace(/[:-]/g, '');
+      if (!/^[A-F0-9]{12}$/.test(mac)) throw adapterError('ZKONG_ACCESS_POINT_INVALID', 'A valid access point MAC is required.');
+      await api(connection)('POST', '/zk/bind/bindItemPriceTag/1', { body: {
+        storeId, itemBarCode: itemCode(product), priceTagCode: labelCode(label), shelfNum: '', apMac: mac,
+      } });
+      return { status: 'accepted', connectionId: connection.id, externalResourceId: mac, externalLabelCode: labelCode(label) };
+    },
+    async assignTemplate({ connection, externalStoreId, label, product, template }) {
+      const storeId = numericStoreId(externalStoreId);
+      const templateId = Number(template?.externalId);
+      if (template?.sceneNumber !== 4) throw adapterError('TEMPLATE_SCENE_NOT_SUPPORTED', 'Only the documented multiproduct template binding is supported.');
+      if (!/^\d+$/.test(text(template?.externalId)) || !Number.isSafeInteger(templateId) || templateId <= 0) throw adapterError('ZKONG_TEMPLATE_INVALID', 'A numeric template ID is required.');
+      await api(connection)('POST', '/zk/bind/bindMulti', { body: {
+        storeId, priceTagCode: labelCode(label), templateId, shelfNum: '', itemOrders: [{ itemCode: itemCode(product), order: 1 }],
+      } });
+      return { status: 'accepted', connectionId: connection.id, externalResourceId: String(templateId), externalLabelCode: labelCode(label) };
+    },
     // Read-only discovery used to onboard a connection: stores, catalogue items and installed labels.
     async listStores({ connection }) {
       const payload = await api(connection)('GET', '/zk/store/storeList');
@@ -271,6 +294,17 @@ function createZkongAdapter({ loadCredentials, fetcher = fetch, cache = createTo
           };
         })
         .filter((label) => label.displayCode);
+    },
+    async getLabelResourceState({ connection, externalStoreId, label }) {
+      const storeId = numericStoreId(externalStoreId);
+      const rows = await paginate(api(connection), 50, (page, size) => ({
+        method: 'POST', path: `/zk/bind/findBinds/${page}/${size}`, body: { storeId },
+      }), 200, true);
+      const matches = rows.filter((entry) => text(entry.priceTagCode ?? entry.eslBarcode) === labelCode(label));
+      if (matches.length !== 1) throw adapterError('PROVIDER_LABEL_STATE_UNAVAILABLE', 'A unique bound label is required to confirm its state.');
+      const items = Array.isArray(matches[0].itemBindInfos) ? matches[0].itemBindInfos : [];
+      return { externalLabelCode: labelCode(label), productExternalIds: items.map((item) => text(item.itemBarCode)).filter(Boolean), templateExternalId: text(matches[0].templateId) || null,
+        accessPointExternalId: text(matches[0].apMac).toUpperCase().replace(/[:-]/g, '') || null };
     },
     // Read-only gateway inventory. ZKONG expects the paging in the query string of a POST.
     async listAccessPoints({ connection, externalStoreId, maxPages }) {

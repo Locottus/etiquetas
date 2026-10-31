@@ -17,6 +17,10 @@ let reconcileTimer;
 let outboxTimer;
 let productSyncTimer;
 let emailTimer;
+let resourceTimer;
+let importTimer;
+let heartbeatTimer;
+const executeWorker = (name, action) => app.locals.operational ? app.locals.operational.run(name, action) : action();
 
 async function start() {
   if (!pool || !app.locals.authService) {
@@ -29,6 +33,40 @@ async function start() {
     await initializeLocalDemoData(pool);
   }
   await app.locals.authService.bootstrapUsers();
+  if (app.locals.operational) {
+    const monitor = app.locals.operational;
+    monitor.register('imports', 2000, Boolean(app.locals.imports));
+    monitor.register('resources', 2000, Boolean(app.locals.resourceAssignments));
+    monitor.register('productSync', 2000, Boolean(app.locals.productSync));
+    monitor.register('email', 2000, app.locals.email?.health().enabled === true);
+    monitor.register('bindings', Number(process.env.V2_OUTBOX_INTERVAL_MS ?? 2000), Boolean(app.locals.outbox) && Number(process.env.V2_OUTBOX_INTERVAL_MS ?? 2000) > 0);
+    monitor.register('reconciliation', Number(process.env.V2_RECONCILE_INTERVAL_MS ?? 300000), Boolean(app.locals.reconciliation) && Number(process.env.V2_RECONCILE_INTERVAL_MS ?? 300000) > 0);
+    await monitor.beatAll();
+    heartbeatTimer = setInterval(() => { void monitor.beatAll().catch(() => console.error('Operational heartbeat persistence failed')); }, 20000);
+    heartbeatTimer.unref();
+  }
+  if (app.locals.imports) {
+    let running = false;
+    importTimer = setInterval(async () => {
+      if (running) return;
+      running = true;
+      try { await executeWorker('imports', () => app.locals.imports.processBatch()); }
+      catch (error) { console.error('Import worker failed', { code: error.code ?? error.name }); }
+      finally { running = false; }
+    }, 2000);
+    importTimer.unref();
+  }
+  if (app.locals.resourceAssignments) {
+    let running = false;
+    resourceTimer = setInterval(async () => {
+      if (running) return;
+      running = true;
+      try { await executeWorker('resources', async () => { for (let count = 0; count < 10 && await app.locals.resourceAssignments.processBatch(); count++); }); }
+      catch (error) { console.error('Resource assignment worker failed', { code: error.code ?? error.name }); }
+      finally { running = false; }
+    }, 2000);
+    resourceTimer.unref();
+  }
   if (app.locals.email?.health().enabled) {
     if (!app.locals.email.health().configured) throw new Error('Email is enabled but SendGrid configuration is incomplete.');
     await pool.query('SELECT 1 FROM esl_email_jobs LIMIT 0');
@@ -36,7 +74,7 @@ async function start() {
     emailTimer = setInterval(async () => {
       if (running) return;
       running = true;
-      try { for (let count = 0; count < 10 && await app.locals.email.processBatch(); count++); }
+      try { await executeWorker('email', async () => { for (let count = 0; count < 10 && await app.locals.email.processBatch(); count++); }); }
       catch (error) { console.error('Email worker failed', { code: error.code ?? error.name }); }
       finally { running = false; }
     }, 2000);
@@ -49,7 +87,7 @@ async function start() {
       if (running) return;
       running = true;
       try {
-        for (let count = 0; count < 20 && await app.locals.productSync.processBatch(); count++);
+        await executeWorker('productSync', async () => { for (let count = 0; count < 20 && await app.locals.productSync.processBatch(); count++); });
       } catch (error) {
         console.error('Product synchronization worker failed', { code: error.code ?? error.name });
       } finally { running = false; }
@@ -68,7 +106,7 @@ async function start() {
       draining = true;
       app.locals.outboxHealth.lastRunAt = new Date().toISOString();
       try {
-        while (await app.locals.outbox.processBatch() > 0);
+        await executeWorker('bindings', async () => { while (await app.locals.outbox.processBatch() > 0); });
         app.locals.outboxHealth.lastSuccessAt = new Date().toISOString();
         app.locals.outboxHealth.lastErrorCode = null;
       } catch (error) {
@@ -87,7 +125,7 @@ async function start() {
       if (running) return;
       running = true;
       try {
-        const totals = await app.locals.reconciliation.reconcileAll();
+        const totals = await executeWorker('reconciliation', () => app.locals.reconciliation.reconcileAll());
         for (const [outcome, count] of Object.entries(totals)) {
           if (count) app.locals.metrics.inc('esl_v2_reconciliation_total', { outcome }, count);
         }
@@ -116,6 +154,9 @@ async function shutdown() {
   clearInterval(outboxTimer);
   clearInterval(productSyncTimer);
   clearInterval(emailTimer);
+  clearInterval(resourceTimer);
+  clearInterval(importTimer);
+  clearInterval(heartbeatTimer);
   if (app.locals.outboxHealth) app.locals.outboxHealth.workerRunning = false;
   if (!server) {
     if (pool) await pool.end();

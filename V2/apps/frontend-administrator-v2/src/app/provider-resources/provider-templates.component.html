@@ -1,6 +1,5 @@
 ﻿<section class="resource-page" [attr.aria-busy]="scope.busy()">
   <h1>Plantillas</h1>
-  <p>Solo lectura. La asignación de plantillas a etiquetas todavía no está disponible.</p>
   <app-provider-resource-selector />
   @if (scope.storeId()) {
     <div class="actions">
@@ -16,11 +15,12 @@
     @if (list.loaded() && !filtered().length) { <p role="status">No hay plantillas que coincidan con la selección y los filtros.</p> }
     @if (filtered().length) {
       <div class="table-scroll"><table>
-        <thead><tr><th>Nombre</th><th>ID externo</th><th>Escena</th><th>Hardware</th><th>Tamaño</th><th>Resolución</th><th>Categoría</th><th>Atributo</th><th>Elementos</th><th>Habilitada</th><th>Sincronizada</th></tr></thead>
+        <thead><tr><th>Nombre</th><th>ID externo</th><th>Escena</th><th>Hardware</th><th>Tamaño</th><th>Resolución</th><th>Categoría</th><th>Atributo</th><th>Elementos</th><th>Habilitada</th><th>Sincronizada</th><th>Asignacion</th></tr></thead>
         <tbody>@for (item of filtered(); track item.id) {
-          <tr><td>{{ item.name }}</td><td>{{ item.externalId }}</td><td>{{ item.sceneNumber ?? '—' }}</td><td>{{ item.hardwareType ?? '—' }}</td><td>{{ item.size ?? '—' }}</td><td>{{ item.resolution ?? '—' }}</td><td>{{ item.attrCategory ?? '—' }}</td><td>{{ item.attrName ?? '—' }}</td><td>{{ item.itemCount }}</td><td>{{ item.enabled ? 'Sí' : 'No' }}</td><td>{{ item.syncedAt ?? '—' }}</td></tr>
+          <tr><td>{{ item.name }}</td><td>{{ item.externalId }}</td><td>{{ item.sceneNumber ?? '—' }}</td><td>{{ item.hardwareType ?? '—' }}</td><td>{{ item.size ?? '—' }}</td><td>{{ item.resolution ?? '—' }}</td><td>{{ item.attrCategory ?? '—' }}</td><td>{{ item.attrName ?? '—' }}</td><td>{{ item.itemCount }}</td><td>{{ item.enabled ? 'Sí' : 'No' }}</td><td>{{ item.syncedAt ?? '—' }}</td><td><button type="button" [attr.aria-pressed]="assignmentResourceId() === item.id" [attr.title]="item.assignable === false ? 'Asignacion no disponible' : null" [disabled]="scope.busy() || !item.enabled || item.assignable === false" (click)="assignmentResourceId.set(item.id)">{{ assignmentResourceId() === item.id ? 'Seleccionada' : 'Seleccionar' }}</button></td></tr>
         }</tbody>
       </table></div>
     }
+    <app-label-resource-assignment kind="template" [resourceId]="assignmentResourceId()" />
   } @else { <p>Selecciona empresa, conexión y tienda mapeada para consultar las plantillas.</p> }
 </section>

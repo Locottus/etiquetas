@@ -27,7 +27,7 @@ async function main() {
     if (action === 'migrate') {
       const history = (await client.query("SELECT to_regclass('esl_schema_migrations') IS NOT NULL AS present")).rows[0].present;
       const migrations = [];
-      for (const name of ['011_multiprovider_product_sync.sql', '012_email_delivery.sql', '013_routing_integrity.sql']) {
+      for (const name of ['011_multiprovider_product_sync.sql', '012_email_delivery.sql', '013_routing_integrity.sql', '014_label_resource_assignments.sql', '015_workspace_import_observability.sql']) {
         const sql = await readFile(path.join(dbDirectory, 'migrations', name), 'utf8');
         const checksum = createHash('sha256').update(sql.replace(/\r\n/g, '\n')).digest('hex');
         const previous = history ? (await client.query('SELECT checksum FROM esl_schema_migrations WHERE name = $1', [name])).rows[0] : null;
@@ -63,6 +63,8 @@ async function main() {
     const multiproviderMigration = await readFile(path.join(dbDirectory, 'migrations/011_multiprovider_product_sync.sql'), 'utf8');
     const emailMigration = await readFile(path.join(dbDirectory, 'migrations/012_email_delivery.sql'), 'utf8');
     const routingMigration = await readFile(path.join(dbDirectory, 'migrations/013_routing_integrity.sql'), 'utf8');
+    const assignmentMigration = await readFile(path.join(dbDirectory, 'migrations/014_label_resource_assignments.sql'), 'utf8');
+    const workflowMigration = await readFile(path.join(dbDirectory, 'migrations/015_workspace_import_observability.sql'), 'utf8');
     await client.query('BEGIN');
     try {
       await client.query(`CREATE SCHEMA IF NOT EXISTS "${schema}"`);
@@ -81,6 +83,8 @@ async function main() {
       await client.query(multiproviderMigration.replace(/^\s*(BEGIN|COMMIT);/gm, ''));
       await client.query(emailMigration.replace(/^\s*(BEGIN|COMMIT);/gm, ''));
       await client.query(routingMigration.replace(/^\s*(BEGIN|COMMIT);/gm, ''));
+      await client.query(assignmentMigration.replace(/^\s*(BEGIN|COMMIT);/gm, ''));
+      await client.query(workflowMigration.replace(/^\s*(BEGIN|COMMIT);/gm, ''));
       await client.query('COMMIT');
       console.log('V2 schema initialized, including authentication and admin access audit. No demo data was inserted.');
     } catch (error) {

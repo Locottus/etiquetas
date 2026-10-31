@@ -65,12 +65,17 @@ export interface BindingResult {
 }
 
 interface WorkspaceResponse {
+  counts?: { products: number; labels: number; bindings: number };
+  pagination?: CatalogPagination;
   company: CustomerCompany;
   connections: CustomerConnection[];
   products: CustomerProduct[];
   labels: CustomerLabel[];
   synchronization?: LabelSynchronization | null;
 }
+
+export interface CatalogFilters { search?: string; providerCode?: string; connectionId?: string; state?: string; }
+export interface CatalogPagination { pageSize: number; products: { offset: number; hasMore: boolean; nextOffset: number | null }; labels: { offset: number; hasMore: boolean; nextOffset: number | null }; }
 
 @Injectable({ providedIn: 'root' })
 export class CustomerWorkspaceService {
@@ -93,6 +98,9 @@ export class CustomerWorkspaceService {
   readonly error = signal<string | null>(null);
   readonly syncState = signal<LabelSynchronization | null>(null);
   readonly lastUnbindStatus = signal<'unbound' | 'pending' | null>(null);
+  readonly pagination = signal<CatalogPagination | null>(null);
+  readonly counts = signal<{ products: number; labels: number; bindings: number } | null>(null);
+  private catalogQueries: Partial<Record<'products' | 'labels', { filters: CatalogFilters; offset: number; companyId?: string }>> = {};
 
   clear(): void {
     this.supportCompanies.set([]);
@@ -111,6 +119,9 @@ export class CustomerWorkspaceService {
     this.lastResults.set([]);
     this.syncState.set(null);
     this.lastUnbindStatus.set(null);
+    this.pagination.set(null);
+    this.counts.set(null);
+    this.catalogQueries = {};
     this.error.set(null);
     this.loading.set(false);
     this.busy.set(false);
@@ -136,10 +147,19 @@ export class CustomerWorkspaceService {
     const version = ++this.loadVersion;
     this.loading.set(true);
     this.error.set(null);
+    const params: Record<string, string> = companyId ? { companyId } : {};
+    for (const kind of ['products', 'labels'] as const) {
+      const query = this.catalogQueries[kind];
+      if (!query || query.companyId !== companyId) continue;
+      const prefix = kind === 'products' ? 'product' : 'label';
+      params[`${prefix}Offset`] = String(query.offset);
+      if (query.filters.search) params[`${prefix}Search`] = query.filters.search;
+      if (kind === 'labels') for (const field of ['providerCode', 'connectionId', 'state'] as const) if (query.filters[field]) params[field] = query.filters[field]!;
+    }
     try {
       const workspace = await firstValueFrom(
         this.http.get<WorkspaceResponse>(`${this.apiBase}/customer/workspace`,
-          companyId ? { params: { companyId } } : {})
+          { params })
       );
       if (version !== this.loadVersion) return;
       this.company.set(workspace.company);
@@ -147,10 +167,46 @@ export class CustomerWorkspaceService {
       this.products.set(workspace.products);
       this.labels.set(workspace.labels);
       this.syncState.set(workspace.synchronization ?? null);
+      this.pagination.set(workspace.pagination ?? null);
+      this.counts.set(workspace.counts ?? null);
     } catch (error) {
       if (version === this.loadVersion) this.error.set(this.getErrorMessage(error));
     } finally {
       if (version === this.loadVersion) this.loading.set(false);
+    }
+  }
+
+  async queryCatalog(kind: 'products' | 'labels', filters: CatalogFilters, companyId?: string, offset = 0): Promise<void> {
+    const version = ++this.loadVersion;
+    this.loading.set(true);
+    this.error.set(null);
+    const params: Record<string, string> = { include: kind, [`${kind === 'products' ? 'product' : 'label'}Offset`]: String(offset) };
+    if (companyId) params['companyId'] = companyId;
+    if (filters.search) params[kind === 'products' ? 'productSearch' : 'labelSearch'] = filters.search;
+    if (kind === 'labels') for (const field of ['providerCode', 'connectionId', 'state'] as const) if (filters[field]) params[field] = filters[field]!;
+    try {
+      const response = await firstValueFrom(this.http.get<WorkspaceResponse>(`${this.apiBase}/customer/workspace`, { params }));
+      if (version !== this.loadVersion) return;
+      this.catalogQueries[kind] = { filters: { ...filters }, offset, companyId };
+      if (kind === 'products') this.products.set(response.products); else this.labels.set(response.labels);
+      this.connections.set(response.connections);
+      this.counts.set(response.counts ?? this.counts());
+      if (response.pagination) this.pagination.update((current) => ({ ...response.pagination!, ...(current ?? {}), [kind]: response.pagination![kind] }));
+    } catch (error) { if (version === this.loadVersion) this.error.set(this.getErrorMessage(error)); }
+    finally { if (version === this.loadVersion) this.loading.set(false); }
+  }
+
+  async lookupCode(kind: 'product' | 'label', code: string, filters: CatalogFilters, companyId?: string): Promise<WorkspaceResponse | null> {
+    const version = this.workspaceVersion;
+    const params: Record<string, string> = { include: kind === 'product' ? 'products' : 'labels', [`${kind}Code`]: code, pageSize: '100' };
+    if (companyId) params['companyId'] = companyId;
+    if (kind === 'label') for (const field of ['providerCode', 'connectionId'] as const) if (filters[field]) params[field] = filters[field]!;
+    try {
+      const response = await firstValueFrom(this.http.get<WorkspaceResponse>(`${this.apiBase}/customer/workspace`, { params }));
+      return version === this.workspaceVersion ? response : null;
+    } catch (error) {
+      if (version === this.workspaceVersion) this.error.set(this.getErrorMessage(error));
+      return null;
     }
   }
 

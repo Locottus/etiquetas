@@ -10,13 +10,14 @@
     @if (list.loaded() && !list.rows().length) { <p role="status">No hay access points para esta conexión y tienda.</p> }
     @if (list.rows().length) {
       <div class="table-scroll"><table>
-        <thead><tr><th>Nombre</th><th>ID externo</th><th>MAC</th><th>Modelo</th><th>Número de serie</th><th>Estado</th><th>Estado operativo</th><th>Comentario</th><th>Última detección</th><th>Sincronizado</th></tr></thead>
+        <thead><tr><th>Nombre</th><th>ID externo</th><th>MAC</th><th>Modelo</th><th>Número de serie</th><th>Estado</th><th>Estado operativo</th><th>Comentario</th><th>Última detección</th><th>Sincronizado</th><th>Asignacion</th></tr></thead>
         <tbody>@for (point of list.rows(); track point.id) {
           <tr><td>{{ point.name ?? '—' }}</td><td>{{ point.externalId }}</td><td>{{ point.mac ?? '—' }}</td><td>{{ point.model ?? '—' }}</td><td>{{ point.serialNumber ?? '—' }}</td>
           <td><span class="badge" [class.online]="point.online">{{ point.online ? 'En línea' : 'Fuera de línea' }}</span></td>
-          <td>{{ point.operstate ?? '—' }}</td><td>{{ point.comment ?? '—' }}</td><td>{{ point.lastSeenAt ?? '—' }}</td><td>{{ point.syncedAt ?? '—' }}</td></tr>
+          <td>{{ point.operstate ?? '—' }}</td><td>{{ point.comment ?? '—' }}</td><td>{{ point.lastSeenAt ?? '—' }}</td><td>{{ point.syncedAt ?? '—' }}</td><td><button type="button" [attr.aria-pressed]="assignmentResourceId() === point.id" [disabled]="scope.busy() || !point.online || point.assignable === false" (click)="assignmentResourceId.set(point.id)">{{ assignmentResourceId() === point.id ? 'Seleccionado' : 'Seleccionar' }}</button></td></tr>
         }</tbody>
       </table></div>
     }
+    <app-label-resource-assignment kind="accessPoint" [resourceId]="assignmentResourceId()" />
   } @else { <p>Selecciona empresa, conexión y tienda mapeada para consultar los access points.</p> }
 </section>

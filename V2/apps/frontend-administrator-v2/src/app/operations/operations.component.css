@@ -27,6 +27,8 @@
 .operation-toolbar .list-summary { margin-left: auto; color: var(--v2-muted); font-size: 12px; white-space: nowrap; }
 .operation-table-wrap { overflow-x: auto; background: var(--v2-panel); border: 1px solid var(--v2-line); }
 .operation-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 12px; }
+.operational-table { min-width: 600px; }
+.operational-table td:first-child { white-space: nowrap; }
 .operation-table th, .operation-table td { padding: 12px; border-bottom: 1px solid var(--v2-line); vertical-align: top; }
 .operation-table th { color: var(--v2-muted); background: #f6f8f5; font: 9px 'Space Mono', monospace; text-transform: uppercase; white-space: nowrap; }
 .operation-table th button { padding: 0; color: inherit; background: transparent; border: 0; font: inherit; text-transform: inherit; cursor: pointer; }

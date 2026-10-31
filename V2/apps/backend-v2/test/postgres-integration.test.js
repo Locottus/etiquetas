@@ -200,6 +200,184 @@ test('PostgreSQL integration', { skip: url ? false : 'V2_TEST_DATABASE_URL not s
     assert.equal(await labelStatus(labelId), 'available');
   });
 
+  await t.test('operational monitoring detects failed queues and stale workers with bounded Prometheus labels', async () => {
+    const { createMetrics } = require('../src/observability/metrics');
+    const { createOperationalHealth } = require('../src/observability/operational-health');
+    const metrics = createMetrics();
+    const monitor = createOperationalHealth({ database: pool, metrics });
+    monitor.register('productSync', 2000, true);
+    await monitor.beatAll();
+    assert.equal((await monitor.snapshot()).workers.find((worker) => worker.worker === 'productSync').healthy, 1);
+    const productId = await addProduct('OBSERVABILITY');
+    const jobId = randomUUID();
+    await pool.query(`INSERT INTO esl_product_sync_jobs (id,company_id,product_id,connection_id,store_id,external_store_id,correlation_id,next_attempt_at)
+      VALUES ($1,$2,$3,$4,$5,'555','observability',NOW() - INTERVAL '10 minutes')`, [jobId, companyId, productId, connectionId, storeId]);
+    assert.ok((await monitor.snapshot()).alerts.some((alert) => alert.code === 'QUEUE_STALLED' && alert.queue === 'productSync'));
+    await pool.query("UPDATE esl_product_sync_jobs SET status = 'failed' WHERE id = $1", [jobId]);
+    assert.ok((await monitor.snapshot()).alerts.some((alert) => alert.code === 'QUEUE_FAILED' && alert.queue === 'productSync'));
+    await assert.rejects(monitor.run('productSync', async () => { throw Object.assign(new Error('test'), { code: 'TEST_WORKER_FAILURE' }); }), { code: 'TEST_WORKER_FAILURE' });
+    assert.ok((await monitor.snapshot()).alerts.some((alert) => alert.code === 'WORKER_ERROR'));
+    await pool.query('DELETE FROM esl_product_sync_jobs WHERE id = $1', [jobId]);
+    await pool.query("UPDATE esl_worker_heartbeats SET heartbeat_at = NOW() - INTERVAL '10 minutes'");
+    assert.ok((await monitor.snapshot()).alerts.some((alert) => alert.code === 'WORKER_MISSING'));
+    await monitor.run('productSync', async () => {});
+    assert.equal((await monitor.snapshot()).workers.find((worker) => worker.worker === 'productSync').healthy, 1);
+    assert.match(metrics.render(), /esl_v2_worker_runs_total/);
+    assert.match(metrics.render(), /esl_v2_queue_jobs\{queue="productSync",state="pending"\}/);
+    await pool.query("UPDATE esl_worker_heartbeats SET heartbeat_at = NOW() - INTERVAL '10 minutes'");
+    const replacement = createOperationalHealth({ database: pool, metrics });
+    replacement.register('productSync', 2000, false);
+    await replacement.beatAll();
+    assert.equal((await replacement.snapshot()).alerts.some((alert) => alert.code === 'WORKER_MISSING'), false);
+    await pool.query('DELETE FROM esl_worker_heartbeats');
+  });
+
+  await t.test('async imports persist previews, deduplicate jobs and resume only uncommitted chunks', async () => {
+    const { createProductSyncService } = require('../src/production/product-sync.service');
+    const { createAsyncImportService } = require('../src/production/async-import.service');
+    const actor = randomUUID();
+    await pool.query("INSERT INTO app_users (id,email,password_hash,display_name,role) VALUES ($1,$2,'test','Importer','platform_admin')", [actor, `${actor}@example.com`]);
+    const productSync = createProductSyncService({ database: pool, registry });
+    let breakOnce = true;
+    let blocks = 0;
+    const resilient = { importProductRows: async (args) => { blocks++; if (breakOnce && blocks === 2) { breakOnce = false; throw new Error('injected interruption'); } return productSync.importProductRows(args); } };
+    const imports = createAsyncImportService({ database: pool, productSync: resilient, environment: env, batchSize: 2, logger: { error() {} } });
+    const source = Buffer.from('gtin,title,price\nASYNC-1,One,1\nASYNC-2,Two,2\nASYNC-3,Three,3\n');
+    const args = { companyId, storeId, requestedBy: actor, filename: 'catalog.csv', buffer: source, commit: true, sync: true, idempotencyKey: 'async-resume', correlationId: 'async' };
+    const queued = await imports.enqueue(args);
+    assert.equal((await imports.enqueue(args)).id, queued.id);
+    await assert.rejects(imports.enqueue({ ...args, buffer: Buffer.from('different') }), { code: 'IDEMPOTENCY_CONFLICT' });
+    await imports.processBatch();
+    const failed = await imports.get(companyId, queued.id);
+    assert.equal(failed.status, 'failed');
+    assert.equal(failed.processedRows, 2);
+    await imports.retry(companyId, queued.id);
+    await imports.processBatch();
+    const completed = await imports.get(companyId, queued.id);
+    assert.equal(completed.status, 'completed');
+    assert.equal(completed.summary.created, 3);
+    assert.equal(completed.summary.providerSync.queued, 3);
+    assert.equal(completed.processedRows, 3);
+    assert.equal((await pool.query('SELECT file_ciphertext FROM esl_import_jobs WHERE id = $1', [queued.id])).rows[0].file_ciphertext, null);
+    const preview = await imports.enqueue({ ...args, commit: false, idempotencyKey: 'async-preview' });
+    await imports.processBatch();
+    assert.equal((await imports.get(companyId, preview.id)).summary.mode, 'preview');
+    const committed = await imports.commitPreview({ companyId, id: preview.id, requestedBy: actor, idempotencyKey: 'async-confirm', sync: true, correlationId: 'confirm' });
+    await imports.cancel(companyId, committed.id);
+    assert.equal((await imports.get(companyId, committed.id)).status, 'cancelled');
+    await assert.rejects(imports.get(randomUUID(), queued.id), { code: 'IMPORT_NOT_FOUND' });
+    await pool.query('DELETE FROM esl_import_jobs WHERE requested_by = $1', [actor]);
+    await pool.query('DELETE FROM esl_connection_audit_logs WHERE actor_user_id = $1', [actor]);
+    await pool.query('DELETE FROM esl_product_sync_jobs WHERE product_id IN (SELECT id FROM products WHERE gtin LIKE \'ASYNC-%\')');
+    await pool.query('DELETE FROM app_users WHERE id = $1', [actor]);
+  });
+
+  await t.test('customer pages stay bounded, search the full catalog and isolate exact-code lookup', async () => {
+    const express = require('express');
+    const jwt = require('jsonwebtoken');
+    const { createDemoRouter } = require('../src/demo/demo.routes');
+    const { createAuthenticationMiddleware, requireRoles } = require('../src/auth/auth.middleware');
+    const userId = randomUUID();
+    await pool.query("INSERT INTO app_users (id,email,password_hash,display_name,role,company_id) VALUES ($1,$2,'test','Paging customer','customer',$3)", [userId, `${userId}@example.com`, companyId]);
+    await pool.query(`INSERT INTO products (id,company_id,store_id,sku,gtin,title,price)
+      SELECT gen_random_uuid(),$1,$2,'PAGE-' || item,'PAGE-GTIN-' || item,'Page Shared',1 FROM generate_series(1,1000) AS item`, [companyId, storeId]);
+    await pool.query(`INSERT INTO labels (id,company_id,connection_id,store_id,display_code,status)
+      SELECT gen_random_uuid(),$1,$2,$3,'PAGE-TAG-' || item,'available' FROM generate_series(1,1000) AS item`, [companyId, connectionId, storeId]);
+    const secret = randomBytes(48).toString('hex');
+    const app = express();
+    app.use('/api/v2', createDemoRouter({ database: pool, registry, mode: 'production', authenticate: createAuthenticationMiddleware({ jwtSecret: secret, database: pool }),
+      authorizeAdmin: requireRoles('platform_admin'), authorizeCustomer: requireRoles('customer') }));
+    const server = app.listen(0);
+    const headers = { authorization: `Bearer ${jwt.sign({ sub: userId, role: 'customer', companyId, tokenVersion: 0 }, secret, { issuer: 'fast-price-v2', audience: 'fast-price-v2', expiresIn: '5m' })}` };
+    const url = `http://127.0.0.1:${server.address().port}/api/v2/customer/workspace`;
+    try {
+      const firstResponse = await fetch(`${url}?pageSize=25&productSearch=Page%20Shared&labelSearch=PAGE-TAG`, { headers });
+      assert.equal(firstResponse.status, 200);
+      const first = await firstResponse.json();
+      assert.equal(first.products.length, 25);
+      assert.equal(first.labels.length, 25);
+      assert.ok(first.counts.products >= 1000);
+      assert.ok(Buffer.byteLength(JSON.stringify(first)) < 100000);
+      const second = await (await fetch(`${url}?pageSize=25&productSearch=Page%20Shared&productOffset=25&include=products`, { headers })).json();
+      assert.equal(second.products.length, 25);
+      assert.equal(second.labels.length, 0);
+      assert.ok(second.products.every((product) => !first.products.some((prior) => prior.id === product.id)));
+      const found = await (await fetch(`${url}?productCode=PAGE-999&labelCode=PAGE-TAG-999`, { headers })).json();
+      assert.deepEqual(found.products.map((product) => product.sku), ['PAGE-999']);
+      assert.deepEqual(found.labels.map((label) => label.displayCode), ['PAGE-TAG-999']);
+      assert.equal((await fetch(`${url}?companyId=${randomUUID()}`, { headers })).status, 403);
+      const foreign = await (await fetch(`${url}?connectionId=${randomUUID()}&include=labels`, { headers })).json();
+      assert.equal(foreign.labels.length, 0);
+    } finally { await new Promise((resolve) => server.close(resolve)); }
+  });
+
+  await t.test('resource assignments persist label routes, reject foreign resources and do not replay ambiguous commands', async () => {
+    const { createResourceAssignmentService } = require('../src/production/resource-assignment.service');
+    await pool.query("UPDATE esl_providers SET capabilities = capabilities || '{\"templateAssignment\":true,\"accessPointAssignment\":true}' WHERE id = $1", [provider.id]);
+    const productId = await addProduct('RESOURCE-PRODUCT');
+    const labelId = await addLabel('RESOURCE-TAG');
+    const bound = await bindings.bind({ companyId, productId, labelId, idempotencyKey: 'resource-bind', correlationId: 'resources' });
+    const templateId = randomUUID();
+    const apId = randomUUID();
+    await pool.query("INSERT INTO esl_templates (id,company_id,connection_id,store_id,external_id,scene_number,enabled) VALUES ($1,$2,$3,$4,'1523',4,TRUE)", [templateId, companyId, connectionId, storeId]);
+    await pool.query("INSERT INTO esl_access_points (id,company_id,connection_id,store_id,mac,online) VALUES ($1,$2,$3,$4,'AABBCCDDEE01',TRUE)", [apId, companyId, connectionId, storeId]);
+    const calls = [];
+    let ambiguous = false;
+    let failRefresh = true;
+    let verifyBinding = false;
+    const assign = async (args, externalResourceId) => {
+      calls.push([args.connection.id, args.externalStoreId, args.label.displayCode, externalResourceId]);
+      if (ambiguous) throw Object.assign(new Error('timeout'), { outcomeUnknown: true });
+      return { status: 'accepted', connectionId: args.connection.id, externalResourceId, externalLabelCode: args.label.displayCode };
+    };
+    const service = createResourceAssignmentService({ database: pool, logger: { error() {} }, registry: { list: () => [{ ...adapter,
+      capabilities: { ...adapter.capabilities, templateAssignment: true, accessPointAssignment: true },
+      requiresAssignmentBindingProof: verifyBinding,
+      assignTemplate: (args) => assign(args, args.template.externalId), assignAccessPoint: (args) => assign(args, args.accessPoint.mac),
+      getLabelResourceState: async ({ label }) => ({ externalLabelCode: label.displayCode, accessPointExternalId: 'AABBCCDDEE01', productExternalIds: ['another-product'] }),
+      refreshLabels: async ({ labels }) => { if (failRefresh) { failRefresh = false; throw new Error('Refresh failed'); } return { refreshed: labels.length }; },
+    }] } });
+    const args = { companyId, labelId, kind: 'template', resourceId: templateId, idempotencyKey: 'resource-template', correlationId: 'resources' };
+    const queued = await service.enqueue(args);
+    assert.equal((await service.enqueue(args)).id, queued.id);
+    assert.equal((await bindings.unbind({ companyId, bindingId: bound.bindingId, correlationId: 'resources' })).problem[1], 'LABEL_OPERATION_PENDING');
+    await service.processBatch();
+    assert.equal((await service.status({ companyId, ids: [queued.id] }))[0].commandAccepted, true);
+    await pool.query('UPDATE esl_label_resource_operations SET next_attempt_at = NOW() WHERE id = $1', [queued.id]);
+    await service.processBatch();
+    const assigned = (await service.status({ companyId, ids: [queued.id] }))[0];
+    assert.equal(assigned.status, 'accepted', JSON.stringify(assigned));
+    assert.deepEqual(calls, [[connectionId, '555', 'RESOURCE-TAG', '1523']]);
+    await service.enqueue(args);
+    await service.processBatch();
+    assert.equal(calls.length, 1);
+    ambiguous = true;
+    const unknown = await service.enqueue({ ...args, kind: 'accessPoint', resourceId: apId, idempotencyKey: 'resource-ap' });
+    await service.processBatch();
+    await service.processBatch();
+    assert.equal((await service.status({ companyId, ids: [unknown.id] }))[0].status, 'unknown');
+    assert.equal(calls.length, 2);
+    await service.reconcile({ companyId, id: unknown.id });
+    await service.processBatch();
+    assert.equal((await service.status({ companyId, ids: [unknown.id] }))[0].status, 'accepted');
+    assert.equal(calls.length, 2);
+    const foreignStore = randomUUID();
+    const foreignAp = randomUUID();
+    await pool.query("INSERT INTO stores (id,company_id,name,code) VALUES ($1,$2,'Foreign','FOREIGN-RESOURCE')", [foreignStore, companyId]);
+    await pool.query("INSERT INTO esl_access_points (id,company_id,connection_id,store_id,mac,online) VALUES ($1,$2,$3,$4,'AABBCCDDEE02',TRUE)", [foreignAp, companyId, connectionId, foreignStore]);
+    await assert.rejects(service.enqueue({ ...args, kind: 'accessPoint', resourceId: foreignAp, idempotencyKey: 'foreign-resource' }), { code: 'RESOURCE_SCOPE_MISMATCH' });
+    verifyBinding = true;
+    const mismatch = await service.enqueue({ ...args, kind: 'accessPoint', resourceId: apId, idempotencyKey: 'resource-mismatch' });
+    await service.processBatch();
+    assert.equal((await service.status({ companyId, ids: [mismatch.id] }))[0].errorCode, 'PROVIDER_PRODUCT_BINDING_MISMATCH');
+    assert.equal(calls.length, 2);
+    verifyBinding = false;
+    const unresolved = await service.enqueue({ ...args, kind: 'accessPoint', resourceId: apId, idempotencyKey: 'resource-unknown' });
+    await service.processBatch();
+    await assert.rejects(service.enqueue({ ...args, idempotencyKey: 'blocked-label' }), { code: 'LABEL_OPERATION_PENDING' });
+    assert.equal((await service.status({ companyId: randomUUID(), ids: [unresolved.id] })).length, 0);
+  });
+
   await t.test('database guards prevent forged routes, account replacement and remapping occupied stores', async () => {
     const productId = await addProduct('DB-GUARD');
     const labelId = await addLabel('DB-GUARD-LABEL');
@@ -731,7 +909,8 @@ test('PostgreSQL integration', { skip: url ? false : 'V2_TEST_DATABASE_URL not s
     const store = createSecretStore({ prisma, environment: env });
     assert.deepEqual(await store.save({ connectionId, companyId, secret: { password: 'pw' } }), { secretVersion: 2 });
     const raw = (await pool.query('SELECT secret_ciphertext, secret_ref FROM esl_connections WHERE id = $1', [connectionId])).rows[0];
-    assert.ok(!raw.secret_ciphertext.includes('pw'));
+    assert.match(raw.secret_ciphertext, /^v1:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+$/);
+    assert.notEqual(raw.secret_ciphertext, JSON.stringify({ password: 'pw' }));
     assert.deepEqual(await store.load({ connectionId, companyId }), { password: 'pw' });
     assert.equal(await store.load({ connectionId, companyId: randomUUID() }), null);
 

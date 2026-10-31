@@ -1,0 +1,43 @@
+{
+  "date": "2026-10-31T16:38:57.895Z",
+  "scope": "Disposable PostgreSQL and two in-memory provider doubles; no RDS or physical vendors",
+  "companies": 2,
+  "stores": 8,
+  "connections": 16,
+  "providerDrivers": 2,
+  "catalogProducts": 10000,
+  "labels": 20000,
+  "workers": 8,
+  "queuedDestinations": 20000,
+  "seededMs": 14278.99,
+  "firstDrainMs": 49624.66,
+  "recoveryMs": 23.2,
+  "importedRows": 1250,
+  "importMs": 3526.45,
+  "importedDrainMs": 6225.96,
+  "providerFailuresInjected": 400,
+  "unexpectedErrors": 0,
+  "published": 22500,
+  "refreshed": 22500,
+  "finalSynced": 20000,
+  "jobsPerSecond": 409.85,
+  "jobLatencyMs": {
+    "p50": 19.19,
+    "p95": 22.24,
+    "p99": 28.92
+  },
+  "http": {
+    "requests": 100,
+    "concurrency": 8,
+    "p95Ms": 85.52,
+    "p99Ms": 110.98
+  },
+  "workspace": {
+    "ms": 56.6,
+    "bytes": 41769
+  },
+  "maxRssMiB": 227.56,
+  "eventLoopP99Ms": 32.54,
+  "elapsedMs": 75724,
+  "routingAssertions": "passed"
+}

@@ -15,6 +15,39 @@ describe('CustomerWorkspaceService', () => {
   });
   afterEach(() => http.verify());
 
+  it('replaces catalog pages and discards late results from an older search', async () => {
+    const first = service.queryCatalog('products', { search: 'old' }, undefined, 0);
+    const old = http.expectOne('/api/v2/customer/workspace?include=products&productOffset=0&productSearch=old');
+    const second = service.queryCatalog('products', { search: 'new' }, undefined, 50);
+    http.expectOne('/api/v2/customer/workspace?include=products&productOffset=50&productSearch=new').flush({ ...workspace,
+      products: [{ id: 'new-product', title: 'New', sku: 'N', gtin: 'N', price: 1, currency: null }],
+      pagination: { pageSize: 50, products: { offset: 50, hasMore: false, nextOffset: null }, labels: { offset: 0, hasMore: false, nextOffset: null } } });
+    await second;
+    old.flush({ ...workspace, products: [] });
+    await first;
+    expect(service.products().map((product) => product.id)).toEqual(['new-product']);
+    expect(service.pagination()?.products.offset).toBe(50);
+  });
+
+  it('looks up codes on the server without replacing the visible page', async () => {
+    const pending = service.lookupCode('product', 'OUTSIDE-PAGE', {});
+    http.expectOne('/api/v2/customer/workspace?include=products&productCode=OUTSIDE-PAGE&pageSize=100').flush({ ...workspace,
+      products: [{ id: 'outside', title: 'Outside', sku: 'OUTSIDE-PAGE', gtin: '', price: 1, currency: null }] });
+    expect((await pending)?.products[0].id).toBe('outside');
+    expect(service.products()).toEqual([]);
+  });
+
+  it('preserves the current search and page after saving a price', async () => {
+    const page = service.queryCatalog('products', { search: 'coffee' }, undefined, 50);
+    http.expectOne('/api/v2/customer/workspace?include=products&productOffset=50&productSearch=coffee').flush(workspace);
+    await page;
+    const saved = service.updatePrice('product-1', 2);
+    http.expectOne('/api/v2/customer/products/product-1/price').flush({});
+    await Promise.resolve();
+    http.expectOne('/api/v2/customer/workspace?productOffset=50&productSearch=coffee').flush(workspace);
+    expect(await saved).toBe(true);
+  });
+
   it('discards an old company response after the workspace scope is reset', async () => {
     const pending = service.load('company-1');
     const request = http.expectOne('/api/v2/customer/workspace?companyId=company-1');

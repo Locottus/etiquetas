@@ -53,10 +53,17 @@ export interface OperationReconciliation {
   unresolved: number;
   details: { operationId: string; outcome: string; reason: string }[];
 }
+export interface OperationalHealth {
+  status: string; checkedAt: string;
+  queues: { queue: string; pending: number; active: number; failed: number; unknown: number; overdueSeconds: number }[];
+  workers: { worker: string; healthy: number; enabled: number; running: boolean; lastHeartbeatAt: string | null; lastSuccessAt: string | null; errors: number }[];
+  alerts: { code: string; severity: string; queue?: string; worker?: string; count?: number; seconds?: number }[];
+}
 
 @Injectable({ providedIn: 'root' })
 export class OperationsService {
   private readonly http = inject(HttpClient);
+  operationalHealth(): Promise<OperationalHealth> { return firstValueFrom(this.http.get<OperationalHealth>('/api/v2/admin/observability')); }
 
   recent(filters: {
     limit: number;

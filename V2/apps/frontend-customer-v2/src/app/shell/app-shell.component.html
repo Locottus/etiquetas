@@ -64,15 +64,24 @@
     </div>
     <ng-template #filters>
       <section class="list-toolbar" [attr.aria-label]="locale.t('search')">
-        <label>{{ locale.t('search') }}<input type="search" [value]="searchQuery()" [placeholder]="locale.t('searchHint')" (input)="searchQuery.set($any($event.target).value); displayLimit.set(50)"></label>
+        <label>{{ locale.t('search') }}<input type="search" maxlength="100" [value]="searchQuery()" [placeholder]="locale.t('searchHint')" (input)="searchQuery.set($any($event.target).value); displayLimit.set(50); catalogChanged()"></label>
         @if (activeView() !== 'products') {
-          <label>{{ locale.t('allProviders') }}<select [value]="providerFilter()" (change)="providerFilter.set($any($event.target).value); connectionFilter.set(''); displayLimit.set(50)"><option value="">{{ locale.t('allProviders') }}</option>@for (provider of providers(); track provider[0]) { <option [value]="provider[0]">{{ provider[1] }}</option> }</select></label>
-          <label>{{ locale.t('connection') }}<select [value]="connectionFilter()" (change)="connectionFilter.set($any($event.target).value); displayLimit.set(50)"><option value="">{{ locale.t('allConnections') }}</option>@for (connection of workspace.connections(); track connection.id) { @if (!providerFilter() || connection.providerCode === providerFilter()) { <option [value]="connection.id">{{ connection.name }}</option> } }</select></label>
-          <label>{{ locale.t('filterStatus') }}<select [value]="statusFilter()" (change)="statusFilter.set($any($event.target).value); displayLimit.set(50)"><option value="">{{ locale.t('allStatuses') }}</option>@for (state of ['available', 'bound', 'pending', 'unavailable']; track state) { <option [value]="state">{{ locale.t(state) }}</option> }</select></label>
+          <label>{{ locale.t('allProviders') }}<select [value]="providerFilter()" (change)="providerFilter.set($any($event.target).value); connectionFilter.set(''); displayLimit.set(50); catalogChanged(false)"><option value="">{{ locale.t('allProviders') }}</option>@for (provider of providers(); track provider[0]) { <option [value]="provider[0]">{{ provider[1] }}</option> }</select></label>
+          <label>{{ locale.t('connection') }}<select [value]="connectionFilter()" (change)="connectionFilter.set($any($event.target).value); displayLimit.set(50); catalogChanged(false)"><option value="">{{ locale.t('allConnections') }}</option>@for (connection of workspace.connections(); track connection.id) { @if (!providerFilter() || connection.providerCode === providerFilter()) { <option [value]="connection.id">{{ connection.name }}</option> } }</select></label>
+          <label>{{ locale.t('filterStatus') }}<select [value]="statusFilter()" (change)="statusFilter.set($any($event.target).value); displayLimit.set(50); catalogChanged(false)"><option value="">{{ locale.t('allStatuses') }}</option>@for (state of ['available', 'bound', 'pending', 'unavailable']; track state) { <option [value]="state">{{ locale.t(state) }}</option> }</select></label>
         }
         <button class="secondary-action" type="button" (click)="clearFilters()">{{ locale.t('clearFilters') }}</button>
       </section>
       <p class="list-summary" role="status">{{ activeView() === 'products' ? filteredProducts().length : filteredLabels().length }} {{ locale.t('results') }}</p>
+    </ng-template>
+    <ng-template #paging>
+      @if (workspace.pagination()) {
+        <nav class="binding-footer" [attr.aria-label]="locale.t('catalogPages')">
+          <button class="refresh-button" type="button" [disabled]="workspace.loading() || workspace.busy() || !currentPage()?.offset" [attr.aria-label]="locale.t('previousPage')" [attr.title]="locale.t('previousPage')" (click)="changePage(-1)"><svg lucideChevronLeft [size]="18" aria-hidden="true"></svg></button>
+          <span role="status">{{ locale.t('catalogPage') }} {{ pageNumber() }}</span>
+          <button class="refresh-button" type="button" [disabled]="workspace.loading() || workspace.busy() || !currentPage()?.hasMore" [attr.aria-label]="locale.t('nextPage')" [attr.title]="locale.t('nextPage')" (click)="changePage(1)"><svg lucideChevronRight [size]="18" aria-hidden="true"></svg></button>
+        </nav>
+      }
     </ng-template>
 
     @if (isPlatformAdministrator()) {
@@ -124,8 +133,8 @@
         <div class="lower-grid">
           <section class="data-panel">
             <div class="panel-heading"><div><p class="eyebrow">{{ locale.t('catalog') }}</p><h2>{{ locale.t('workspaceData') }}</h2></div><span class="empty-tag">{{ locale.t('catalogData') }}</span></div>
-            <div class="data-row"><span>{{ locale.t('products') }}</span><strong>{{ workspace.products().length }}</strong><small>{{ locale.t('catalogData') }}</small></div>
-            <div class="data-row"><span>{{ locale.t('labels') }}</span><strong>{{ workspace.labels().length }}</strong><small>{{ providers().length }} {{ locale.t('providerCount') }}</small></div>
+            <div class="data-row"><span>{{ locale.t('products') }}</span><strong>{{ totalProducts() }}</strong><small>{{ locale.t('catalogData') }}</small></div>
+            <div class="data-row"><span>{{ locale.t('labels') }}</span><strong>{{ totalLabels() }}</strong><small>{{ providers().length }} {{ locale.t('providerCount') }}</small></div>
             <div class="data-row"><span>{{ locale.t('bindingCount') }}</span><strong>{{ activeBindingCount() }}</strong><small>{{ locale.t('currentlyAssigned') }}</small></div>
           </section>
 
@@ -141,7 +150,7 @@
       </section>
     } @else if (activeView() === 'products') {
       <section class="page-content list-page">
-        <div class="heading-row"><div><p class="eyebrow">{{ workspace.company()?.name ?? locale.t('portal') }} / {{ locale.t('catalogEyebrow') }}</p><h1>{{ locale.t('products') }}</h1><p class="subheading">{{ locale.t('productDescription') }}</p></div><span class="empty-tag">{{ workspace.products().length }} {{ locale.t('products') }}</span></div>
+        <div class="heading-row"><div><p class="eyebrow">{{ workspace.company()?.name ?? locale.t('portal') }} / {{ locale.t('catalogEyebrow') }}</p><h1>{{ locale.t('products') }}</h1><p class="subheading">{{ locale.t('productDescription') }}</p></div><span class="empty-tag">{{ totalProducts() }} {{ locale.t('products') }}</span></div>
         <ng-container [ngTemplateOutlet]="filters" />
         <section class="product-list" aria-label="Products">
           @for (product of filteredProducts().slice(0, displayLimit()); track product.id) {
@@ -161,10 +170,11 @@
           }
         </section>
         @if (filteredProducts().length > displayLimit()) { <button class="secondary-action load-more" type="button" (click)="showMore()">{{ locale.t('showMore') }}</button> }
+        <ng-container [ngTemplateOutlet]="paging" />
       </section>
     } @else if (activeView() === 'labels') {
       <section class="page-content list-page">
-        <div class="heading-row"><div><p class="eyebrow">{{ workspace.company()?.name ?? locale.t('portal') }} / {{ locale.t('inventory') }}</p><h1>{{ locale.t('labels') }}</h1><p class="subheading">{{ locale.t('labelDescription') }}</p></div><span class="empty-tag">{{ workspace.labels().length }} {{ locale.t('labels') }}</span></div>
+        <div class="heading-row"><div><p class="eyebrow">{{ workspace.company()?.name ?? locale.t('portal') }} / {{ locale.t('inventory') }}</p><h1>{{ locale.t('labels') }}</h1><p class="subheading">{{ locale.t('labelDescription') }}</p></div><span class="empty-tag">{{ totalLabels() }} {{ locale.t('labels') }}</span></div>
         <ng-container [ngTemplateOutlet]="filters" />
         <section class="label-list" aria-label="Electronic shelf labels">
           @for (label of filteredLabels().slice(0, displayLimit()); track label.id) {
@@ -179,6 +189,7 @@
           }
         </section>
         @if (filteredLabels().length > displayLimit()) { <button class="secondary-action load-more" type="button" (click)="showMore()">{{ locale.t('showMore') }}</button> }
+        <ng-container [ngTemplateOutlet]="paging" />
       </section>
     } @else {
       <section class="page-content list-page bindings-page">
@@ -203,6 +214,7 @@
           <div class="binding-controls">
             <label for="binding-product">{{ locale.t('product') }}</label>
             <select id="binding-product" [value]="selectedProductId()" [disabled]="workspace.busy() || workspace.loading()" (change)="selectProduct($any($event.target).value)">
+              @if (pinnedProduct(); as pinned) { <option [value]="pinned.id">{{ pinned.title }} ({{ pinned.sku }})</option> }
               <option value="">{{ locale.t('selectProduct') }}</option>
               @for (product of workspace.products(); track product.id) {
                 <option [value]="product.id">{{ product.title }} · {{ product.sku }}</option>
@@ -226,7 +238,8 @@
             }
           </div>
           @if (filteredLabels().length > displayLimit()) { <button class="secondary-action load-more" type="button" (click)="showMore()">{{ locale.t('showMore') }}</button> }
-          <div class="selection-summary" role="status"><strong>{{ selectedLabelIds().length }} {{ locale.t('selected') }}</strong><span>{{ selectedConnections() }} {{ locale.t('selectedConnections') }}</span><button class="secondary-action" type="button" [disabled]="workspace.busy() || selectedLabelIds().length === 0" (click)="selectedLabelIds.set([])">{{ locale.t('clearSelection') }}</button></div>
+          <ng-container [ngTemplateOutlet]="paging" />
+          <div class="selection-summary" role="status"><strong>{{ selectedLabelIds().length }} {{ locale.t('selected') }}</strong><span>{{ selectedConnections() }} {{ locale.t('selectedConnections') }}</span><button class="secondary-action" type="button" [disabled]="workspace.busy() || selectedLabelIds().length === 0" (click)="clearLabelSelection()">{{ locale.t('clearSelection') }}</button></div>
           <div class="binding-footer">
             <span>{{ locale.t('destination') }}</span>
             @if (scannedLabelIsBound()) {
@@ -257,7 +270,7 @@
         }
 
         <article class="catalog-reload">
-          <div><strong>{{ locale.t('catalog') }}</strong><p>{{ workspace.products().length }} {{ locale.t('products') }} | {{ workspace.labels().length }} {{ locale.t('labels') }}</p></div>
+          <div><strong>{{ locale.t('catalog') }}</strong><p>{{ totalProducts() }} {{ locale.t('products') }} | {{ totalLabels() }} {{ locale.t('labels') }}</p></div>
           <button type="button" class="catalog-reload-button" [disabled]="workspace.loading() || workspace.busy()" (click)="refresh()">{{ workspace.loading() ? locale.t('working') : locale.t('reloadCatalog') }}</button>
         </article>
       </section>

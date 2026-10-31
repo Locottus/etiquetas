@@ -28,6 +28,11 @@ const { createProductSyncService } = require('./production/product-sync.service'
 const { createEmailService } = require('./email/email.service');
 const { createEmailRouter } = require('./email/email.routes');
 const { assertRuntimeSchema } = require('./db/schema-health');
+const { createResourceAssignmentService } = require('./production/resource-assignment.service');
+const { createResourceAssignmentRouter } = require('./production/resource-assignment.routes');
+const { createAsyncImportService } = require('./production/async-import.service');
+const { createAsyncImportRouter } = require('./production/async-import.routes');
+const { createOperationalHealth } = require('./observability/operational-health');
 
 function createApp({
   database = pool,
@@ -42,7 +47,7 @@ function createApp({
   const metrics = createMetrics();
   app.locals.metrics = metrics;
   app.locals.email = emailService;
-  app.get('/api/v2/metrics', metrics.handler(process.env.V2_METRICS_TOKEN));
+  app.get('/api/v2/metrics', metrics.handler(process.env.V2_METRICS_TOKEN, () => app.locals.operational?.snapshot()));
   app.disable('x-powered-by');
   // Behind Nginx set V2_TRUST_PROXY (e.g. "loopback" or "1") so rate limits use the real client IP.
   const trustProxy = process.env.V2_TRUST_PROXY?.trim();
@@ -141,6 +146,16 @@ function createApp({
     const productSync = createProductSyncService({ database, registry: productionRegistry });
     const reconciliation = createReconciliationService({ database, registry: productionRegistry, productSync });
     app.locals.productSync = productSync;
+    app.locals.operational = createOperationalHealth({ database, metrics });
+    app.get('/api/v2/admin/observability', authenticate, requireRoles('platform_admin'), async (request, response, next) => {
+      try { response.json(await app.locals.operational.snapshot()); } catch (error) { next(error); }
+    });
+    const imports = createAsyncImportService({ database, productSync });
+    app.locals.imports = imports;
+    app.use('/api/v2/admin/companies/:companyId/imports', createAsyncImportRouter({ service: imports, authenticate, authorizeAdmin: requireRoles('platform_admin') }));
+    const resourceAssignments = createResourceAssignmentService({ database, registry: productionRegistry });
+    app.locals.resourceAssignments = resourceAssignments;
+    app.use('/api/v2/admin/companies/:companyId/label-resource-assignments', createResourceAssignmentRouter({ service: resourceAssignments, authenticate, authorizeAdmin: requireRoles('platform_admin') }));
     app.locals.reconciliation = reconciliation;
     app.use('/api/v2/admin', createProvisioningRouter({
       database,

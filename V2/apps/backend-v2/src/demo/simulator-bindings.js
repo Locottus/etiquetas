@@ -293,6 +293,9 @@ function createSimulatorBindingService({ database, registry, mode = 'demo', outb
         return { result: { ...base, ...previous, status: previous.status === 'succeeded' ? 'unbound' : previous.status } };
       }
       if (binding.status === 'unbound') return { result: { ...base, status: 'unbound', replayed: true } };
+      if (!wantSimulated && (await client.query("SELECT 1 FROM esl_label_resource_operations WHERE binding_id = $1::uuid AND status IN ('queued','sending','unknown')", [bindingId])).rowCount) {
+        return { result: { problem: [409, 'LABEL_OPERATION_PENDING', 'A resource assignment must settle before unbinding'] } };
+      }
       if (binding.status !== 'active' || binding.metadata?.pendingUnbindId) {
         return { result: { ...base, status: 'pending', code: 'OPERATION_OUTCOME_UNKNOWN' } };
       }

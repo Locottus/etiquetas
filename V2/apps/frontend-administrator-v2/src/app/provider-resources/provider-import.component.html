@@ -10,12 +10,30 @@
 
   <h2>1. Elige la tienda destino</h2>
   <div class="kind-switch" role="radiogroup" aria-label="Tipo de importacion">
-    <button type="button" role="radio" class="kind" [attr.aria-checked]="kind() === 'products'" [class.active]="kind() === 'products'" [disabled]="scope.busy()" (click)="setKind('products')">Productos</button>
-    <button type="button" role="radio" class="kind" [attr.aria-checked]="kind() === 'labels'" [class.active]="kind() === 'labels'" [disabled]="scope.busy()" (click)="setKind('labels')">Etiquetas</button>
+    <button type="button" role="radio" class="kind" [attr.aria-checked]="kind() === 'products'" [class.active]="kind() === 'products'" [disabled]="scope.busy() || jobActive()" (click)="setKind('products')">Productos</button>
+    <button type="button" role="radio" class="kind" [attr.aria-checked]="kind() === 'labels'" [class.active]="kind() === 'labels'" [disabled]="scope.busy() || jobActive()" (click)="setKind('labels')">Etiquetas</button>
   </div>
   <app-provider-resource-selector [companyOnly]="kind() === 'products'" />
 
   @if (scope.storeId()) {
+    @if (jobError()) { <p class="error" role="alert">{{ jobError() }}</p> }
+    @if (jobs().length) {
+      <label>Trabajos de importacion<select [value]="job()?.id ?? ''" [disabled]="scope.busy()" (change)="selectJob($any($event.target).value)">
+        @for (entry of jobs(); track entry.id) { <option [value]="entry.id">{{ entry.filename }} · {{ entry.status }} · {{ entry.id }}</option> }
+      </select></label>
+    }
+    @if (job(); as current) {
+      <section aria-label="Progreso de importacion" aria-live="polite">
+        <p>{{ current.filename }} · {{ current.status }} · {{ current.processedRows }} / {{ current.totalRows ?? 0 }}</p>
+        <progress [value]="current.processedRows" [max]="current.totalRows || 1" aria-label="Filas validas procesadas"></progress>
+        @if (current.errorCode) { <p class="error" role="alert">{{ current.errorCode }}</p> }
+        <div class="actions">
+          <button type="button" class="secondary" [disabled]="scope.busy()" (click)="refreshJob()">Actualizar estado</button>
+          @if (jobActive()) { <button type="button" [disabled]="scope.busy()" (click)="controlJob('cancel')">Cancelar trabajo</button> }
+          @if (current.status === 'failed') { <button type="button" [disabled]="scope.busy()" (click)="controlJob('retry')">Reintentar trabajo</button> }
+        </div>
+      </section>
+    }
     <h2>2. Elige qué importar y sube el archivo</h2>
 
     @if (kind() === 'products') {
@@ -30,7 +48,7 @@
       (dragover)="onDragOver($event)" (dragleave)="dragging.set(false)" (drop)="onDrop($event)">
       <p><strong>Arrastra tu archivo aquí</strong> o</p>
       <label class="file-picker">Seleccionar archivo
-        <input #fileInput type="file" accept=".xlsx,.xls,.csv" [disabled]="scope.busy()" (change)="chooseFile($event)">
+        <input #fileInput type="file" accept=".xlsx,.xls,.csv" [disabled]="scope.busy() || jobActive()" (change)="chooseFile($event)">
       </label>
       <p class="hint">.xlsx, .xls o .csv · máximo 10 MB</p>
       @if (file()) { <p class="file-name">📄 {{ file()!.name }} ({{ (file()!.size / 1024).toFixed(1) }} KB)</p> }
@@ -74,10 +92,10 @@
           Sincronizar etiquetas</label>
       }
       <div class="actions">
-        <button type="button" [disabled]="scope.busy() || !p.valid" (click)="confirm()">
+        <button type="button" [disabled]="scope.busy() || jobActive() || !p.valid" (click)="confirm()">
           Confirmar importación de {{ p.valid }} {{ kind() === 'products' ? 'productos' : 'etiquetas' }}
         </button>
-        <button type="button" class="secondary" [disabled]="scope.busy()" (click)="reset()">Cancelar</button>
+        <button type="button" class="secondary" [disabled]="scope.busy() || jobActive()" (click)="reset()">Cancelar</button>
       </div>
       @if (!p.valid) { <p class="error" role="alert">No hay filas válidas para importar. Corrige el archivo y vuelve a subirlo.</p> }
     }

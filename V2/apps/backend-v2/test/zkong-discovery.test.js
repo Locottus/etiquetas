@@ -29,6 +29,19 @@ test('listStores normalizes ZKONG stores', async () => {
   ]);
 });
 
+test('resource assignment maps only documented ZKONG commands and validates before sending', async () => {
+  const { adapter, requests } = adapterWith({});
+  const context = { connection, externalStoreId: '555', label: { displayCode: 'TAG-1' }, product: { gtin: 'SKU-1' } };
+  assert.equal((await adapter.assignAccessPoint({ ...context, accessPoint: { mac: 'aa:bb:cc:dd:ee:01' } })).status, 'accepted');
+  assert.deepEqual(requests[0], { path: '/zk/bind/bindItemPriceTag/1', query: {}, body: { storeId: 555, itemBarCode: 'SKU-1', priceTagCode: 'TAG-1', shelfNum: '', apMac: 'AABBCCDDEE01' } });
+  assert.equal((await adapter.assignTemplate({ ...context, template: { externalId: '1523', sceneNumber: 4 } })).status, 'accepted');
+  assert.deepEqual(requests[1].body, { storeId: 555, priceTagCode: 'TAG-1', templateId: 1523, shelfNum: '', itemOrders: [{ itemCode: 'SKU-1', order: 1 }] });
+  assert.equal(requests[1].path, '/zk/bind/bindMulti');
+  await assert.rejects(adapter.assignTemplate({ ...context, template: { externalId: '1523', sceneNumber: 1 } }), { code: 'TEMPLATE_SCENE_NOT_SUPPORTED' });
+  await assert.rejects(adapter.assignAccessPoint({ ...context, accessPoint: { mac: 'not-a-mac' } }), { code: 'ZKONG_ACCESS_POINT_INVALID' });
+  assert.equal(requests.length, 2);
+});
+
 test('listProducts pages until a short page and maps item fields', async () => {
   const page = (n) => Array.from({ length: n }, (_, i) => ({ barCode: `B${i}`, productSku: `S${i}`, itemTitle: `T${i}`, price: '2.5' }));
   const { adapter, requests } = adapterWith({ '/zk/erp/item/list': ({ query }) => (query.page === '1' ? page(200) : page(3)) });

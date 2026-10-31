@@ -1,0 +1,38 @@
+groups:
+  - name: esl-v2-operations
+    rules:
+      - alert: EslV2ApiUnavailable
+        expr: up{job="esl-v2"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: ESL V2 API cannot be scraped
+      - alert: EslV2WorkerMissing
+        expr: (max by(worker) (esl_v2_worker_healthy_instances) == 0) and on(worker) (max by(worker) (esl_v2_worker_enabled) == 1)
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: ESL V2 worker has no healthy heartbeat
+      - alert: EslV2QueueStalled
+        expr: max by(queue) (esl_v2_queue_overdue_seconds) > 300
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: ESL V2 queue has overdue work
+      - alert: EslV2UnknownProviderOutcome
+        expr: max by(queue) (esl_v2_queue_jobs{state="unknown"}) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: ESL V2 operations need provider reconciliation
+      - alert: EslV2FailedJobs
+        expr: max by(queue) (esl_v2_queue_jobs{state="failed"}) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: ESL V2 jobs require operator review
