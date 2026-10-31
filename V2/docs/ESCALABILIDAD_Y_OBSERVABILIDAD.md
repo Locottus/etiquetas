@@ -100,8 +100,10 @@ no una certificacion de latencia ZKONG ni de pantallas fisicas.
 Verificacion automatizada: backend y SDK 165 pruebas, Administrator 82 y Customer
 35, todas aprobadas sin omisiones. La regresion PostgreSQL (34 pruebas) se repitio
 tras ajustar heartbeats de instancias reemplazadas. Promtool valida las cinco
-reglas. Diagnosticos del editor sin errores. La revision de navegador fue limitada
-y simulada en escritorio; no reemplaza el E2E integrado ni certifica movil/handheld.
+reglas. Diagnosticos del editor sin errores. La revision posterior de navegador
+uso ambos portales reales y PostgreSQL desechable con un adaptador sin trafico
+externo; incluyo escritorio y movil 390 x 844. Ver REVISION_FRONTEND_2026-10-31.md.
+No certifica camara, handheld fisico, despliegue RDS ni fabricantes reales.
 
 ## Pendientes De Experiencia Frontend
 

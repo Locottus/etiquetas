@@ -77,6 +77,9 @@ describe('OperationsComponent', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('QUEUE_STALLED');
     expect(fixture.nativeElement.textContent).toContain('imports');
+    const healthTables = fixture.nativeElement.querySelectorAll('.operational-table');
+    expect(healthTables).toHaveLength(2);
+    for (const table of healthTables) expect(table.parentElement.classList.contains('operation-table-wrap')).toBe(true);
     expect(fixture.componentInstance.operations()).toHaveLength(1);
   });
 
