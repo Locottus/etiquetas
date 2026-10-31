@@ -58,8 +58,13 @@ public sealed class DaemonConfig
         if (Source.Type.Equals("sqlserver", StringComparison.OrdinalIgnoreCase))
         {
             if (string.IsNullOrWhiteSpace(Source.Server) || string.IsNullOrWhiteSpace(Source.Database) ||
-                string.IsNullOrWhiteSpace(Source.User) || string.IsNullOrWhiteSpace(Source.Query))
-                throw new InvalidOperationException("SQL Server source server, database, user and query are required.");
+                string.IsNullOrWhiteSpace(Source.User))
+                throw new InvalidOperationException("SQL Server source server, database and user are required.");
+            var hasSelectStep = SqlQueries.Any(step => !step.RunAfterSync && step.Type.Equals("select", StringComparison.OrdinalIgnoreCase));
+            if (!hasSelectStep && string.IsNullOrWhiteSpace(Source.Query))
+                throw new InvalidOperationException("source.query or a pre-sync sqlQueries step of type select is required.");
+            if (SqlQueries.Any(step => !step.RunAfterSync) && !hasSelectStep)
+                throw new InvalidOperationException("Pre-sync sqlQueries must include a step of type select.");
         }
         else if (Source.Type.Equals("excel", StringComparison.OrdinalIgnoreCase))
         {

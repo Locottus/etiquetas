@@ -15,6 +15,9 @@ public sealed class ProductSource
         this.logger = logger;
     }
 
+    // Shared by pre- and post-sync steps so a batch is confirmed only by the cycle that took it.
+    public Guid RunId { get; } = Guid.NewGuid();
+
     public async Task<DataTable> ReadAsync(string? selectedExcelFile = null, CancellationToken cancellationToken = default)
     {
         if (config.Source.Type.Equals("excel", StringComparison.OrdinalIgnoreCase))
@@ -44,7 +47,7 @@ public sealed class ProductSource
                 else
                 {
                     var affected = await ExecuteNonQueryAsync(step.Query, EffectiveDatabase(step), step.TimeoutSeconds, cancellationToken);
-                    logger.Info($"Consulta previa '{step.Name}' completada: {affected:N0} filas afectadas.");
+                    logger.Info($"Consulta previa '{step.Name}' completada{AffectedText(affected)}.");
                 }
             }
             catch (Exception exception) when (step.ContinueOnError)
@@ -63,7 +66,7 @@ public sealed class ProductSource
             try
             {
                 var affected = await ExecuteNonQueryAsync(step.Query, EffectiveDatabase(step), step.TimeoutSeconds, cancellationToken);
-                logger.Info($"Consulta post-sync '{step.Name}' completada: {affected:N0} filas afectadas.");
+                logger.Info($"Consulta post-sync '{step.Name}' completada{AffectedText(affected)}.");
             }
             catch (Exception exception) when (step.ContinueOnError)
             {
@@ -125,7 +128,7 @@ public sealed class ProductSource
     {
         await using var connection = new SqlConnection(BuildConnectionString(database));
         await connection.OpenAsync(cancellationToken);
-        await using var command = new SqlCommand(query, connection) { CommandTimeout = timeoutSeconds };
+        await using var command = CreateCommand(query, connection, timeoutSeconds);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         var table = new DataTable();
         table.Load(reader);
@@ -136,11 +139,24 @@ public sealed class ProductSource
     {
         await using var connection = new SqlConnection(BuildConnectionString(database));
         await connection.OpenAsync(cancellationToken);
-        await using var command = new SqlCommand(query, connection) { CommandTimeout = timeoutSeconds };
+        await using var command = CreateCommand(query, connection, timeoutSeconds);
         return await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
+    private SqlCommand CreateCommand(string query, SqlConnection connection, int timeoutSeconds)
+    {
+        var command = new SqlCommand(query, connection) { CommandTimeout = timeoutSeconds };
+        if (query.Contains("@RunId", StringComparison.OrdinalIgnoreCase))
+        {
+            command.Parameters.Add("@RunId", SqlDbType.UniqueIdentifier).Value = RunId;
+        }
+        return command;
+    }
+
     private string EffectiveDatabase(SqlQueryStep step) => string.IsNullOrWhiteSpace(step.Database) ? config.Source.Database : step.Database;
+
+    // Procedures with SET NOCOUNT ON report -1.
+    private static string AffectedText(int affected) => affected < 0 ? string.Empty : $": {affected:N0} filas afectadas";
 
     private string BuildConnectionString(string database) => new SqlConnectionStringBuilder
     {

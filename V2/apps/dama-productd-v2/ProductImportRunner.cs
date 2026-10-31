@@ -21,6 +21,7 @@ public sealed class ProductImportRunner
         logger.Info($"Destino: companyId={config.Target.CompanyId}, storeId={config.Target.StoreId}.");
 
         var source = new ProductSource(config, logger);
+        logger.Info($"Ciclo {source.RunId}.");
         var queryResult = await source.ReadAsync(selectedExcelFile, cancellationToken);
         var exportDirectory = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(config.ConfigPath)!, config.ExportDirectory));
         var exportPath = ProductSource.Export(queryResult, exportDirectory);
@@ -31,6 +32,11 @@ public sealed class ProductImportRunner
         if (mapped.ValidRows.Count == 0)
         {
             logger.Info("No hay productos con código para importar.");
+            if (commit && config.Source.Type.Equals("sqlserver", StringComparison.OrdinalIgnoreCase))
+            {
+                // Batches holding only deletions or rows without code must still be acknowledged.
+                await source.RunPostSyncAsync(cancellationToken);
+            }
             return new ImportSummary();
         }
 
