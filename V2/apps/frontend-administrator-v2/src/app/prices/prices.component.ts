@@ -2,7 +2,7 @@ import { Component, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { JsonPipe } from '@angular/common';
 import { ProviderConnectionsService, ProviderCompany } from '../core/provider-connections.service';
-import { PricingService, ProductPrice, PricePublicationEvent } from '../core/pricing.service';
+import { PricingService, ProductPrice, PricePublicationEvent, ScheduledPriceChange } from '../core/pricing.service';
 
 @Component({
   selector: 'app-prices',
@@ -21,6 +21,7 @@ export class PricesComponent {
   readonly prices = signal<ProductPrice[]>([]);
   readonly promotions = signal<unknown[]>([]);
   readonly events = signal<PricePublicationEvent[]>([]);
+  readonly schedules = signal<ScheduledPriceChange[]>([]);
   readonly bulkResult = signal<Record<string, unknown> | null>(null);
 
   readonly createForm = new FormGroup({
@@ -68,14 +69,16 @@ export class PricesComponent {
   async refresh(): Promise<void> {
     if (!this.companyId()) return;
     await this.run(async () => {
-      const [prices, promotions, events] = await Promise.all([
+      const [prices, promotions, events, schedules] = await Promise.all([
         this.pricingApi.prices(this.companyId()),
         this.pricingApi.promotions(this.companyId()),
         this.pricingApi.publicationEvents(this.companyId()),
+        this.pricingApi.scheduled(this.companyId()),
       ]);
       this.prices.set(prices.prices);
       this.promotions.set(promotions.promotions);
       this.events.set(events.events);
+      this.schedules.set(schedules.schedules ?? []);
     });
   }
 
@@ -149,6 +152,14 @@ export class PricesComponent {
     if (!this.companyId()) return;
     await this.run(async () => {
       await this.pricingApi.publish(this.companyId(), price.id);
+      await this.refresh();
+    });
+  }
+
+  async retrySchedule(schedule: ScheduledPriceChange): Promise<void> {
+    if (!this.companyId() || schedule.status !== 'failed') return;
+    await this.run(async () => {
+      await this.pricingApi.retryScheduled(this.companyId(), schedule.id);
       await this.refresh();
     });
   }

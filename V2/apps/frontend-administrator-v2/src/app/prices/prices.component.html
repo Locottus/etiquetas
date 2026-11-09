@@ -103,6 +103,29 @@
   </section>
 
   <section class="card">
+    <h2>Cambios programados</h2>
+    <table>
+      <thead><tr><th>ID</th><th>Estado</th><th>Ejecución</th><th>Intentos</th><th>Error</th><th>Acción</th></tr></thead>
+      <tbody>
+        @for (schedule of schedules(); track schedule.id) {
+          <tr>
+            <td>{{ schedule.id }}</td>
+            <td>{{ schedule.status }}</td>
+            <td>{{ schedule.scheduledFor }} ({{ schedule.timezone }})</td>
+            <td>{{ schedule.attempts }}</td>
+            <td>{{ schedule.lastErrorCode ?? '-' }}</td>
+            <td>
+              <button type="button" (click)="retrySchedule(schedule)" [disabled]="loading() || schedule.status !== 'failed'">
+                Reintentar
+              </button>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </section>
+
+  <section class="card">
     <h2>Eventos de publicación</h2>
     <table>
       <thead><tr><th>Precio</th><th>Estado</th><th>Proveedor</th><th>Fecha</th></tr></thead>

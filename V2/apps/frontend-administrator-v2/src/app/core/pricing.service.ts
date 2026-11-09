@@ -26,6 +26,21 @@ export interface PricePublicationEvent {
   requestedAt: string;
 }
 
+export interface ScheduledPriceChange {
+  id: string;
+  companyId: string;
+  storeId: string | null;
+  productId: string | null;
+  priceId: string | null;
+  status: string;
+  scheduledFor: string;
+  timezone: string;
+  attempts: number;
+  lastAttemptAt: string | null;
+  lastErrorCode: string | null;
+  lastErrorDetail: string | null;
+}
+
 @Injectable({ providedIn: 'root' })
 export class PricingService {
   private readonly http = inject(HttpClient);
@@ -59,6 +74,21 @@ export class PricingService {
     return firstValueFrom(this.http.post<{ scheduled: { id: string; status: string; scheduledFor: string; timezone: string } }>(
       `${this.base}/${encodeURIComponent(companyId)}/prices/scheduled`,
       payload
+    ));
+  }
+
+  scheduled(companyId: string, status?: string): Promise<{ schedules: ScheduledPriceChange[] }> {
+    const params = status ? { status } : undefined;
+    return firstValueFrom(this.http.get<{ schedules: ScheduledPriceChange[] }>(
+      `${this.base}/${encodeURIComponent(companyId)}/prices/scheduled`,
+      { params }
+    ));
+  }
+
+  retryScheduled(companyId: string, scheduleId: string): Promise<{ scheduled: { id: string; status: string } }> {
+    return firstValueFrom(this.http.post<{ scheduled: { id: string; status: string } }>(
+      `${this.base}/${encodeURIComponent(companyId)}/prices/scheduled/${encodeURIComponent(scheduleId)}/retry`,
+      {}
     ));
   }
 
