@@ -11,6 +11,12 @@
   border: 1px solid var(--v2-line);
   border-radius: 4px;
 }
+.actions-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
 form {
   display: grid;
   gap: 8px;

@@ -114,4 +114,29 @@ export class PricingService {
   publicationEvents(companyId: string): Promise<{ events: PricePublicationEvent[] }> {
     return firstValueFrom(this.http.get<{ events: PricePublicationEvent[] }>(`${this.base}/${encodeURIComponent(companyId)}/price-publication-events`));
   }
+
+  async downloadProductsExport(companyId: string): Promise<void> {
+    const blob = await firstValueFrom(this.http.get('/api/v2/admin/exports/products.xlsx', {
+      params: { companyId },
+      responseType: 'blob'
+    }));
+    this.triggerDownload(blob, `admin-products-${companyId}-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.xlsx`);
+  }
+
+  async downloadLabelsExport(companyId: string): Promise<void> {
+    const blob = await firstValueFrom(this.http.get('/api/v2/admin/exports/labels.xlsx', {
+      params: { companyId },
+      responseType: 'blob'
+    }));
+    this.triggerDownload(blob, `admin-labels-${companyId}-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.xlsx`);
+  }
+
+  private triggerDownload(blob: Blob, fileName: string): void {
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = fileName;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
 }

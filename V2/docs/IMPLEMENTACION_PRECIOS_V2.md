@@ -27,6 +27,19 @@ Se agregó el dominio de precios/promociones en backend V2 con:
 - `POST /api/v2/companies/:companyId/prices/:priceId/publish`
 - `GET /api/v2/companies/:companyId/price-publication-events`
 
+## Exportación Excel (productos y etiquetas)
+
+Se agregó descarga `.xlsx` en backend y consumo en ambos frontends:
+
+- Admin:
+  - `GET /api/v2/admin/exports/products.xlsx?companyId=<uuid>`
+  - `GET /api/v2/admin/exports/labels.xlsx?companyId=<uuid>`
+- Customer:
+  - `GET /api/v2/customer/exports/products.xlsx`
+  - `GET /api/v2/customer/exports/labels.xlsx`
+
+Los archivos se generan en servidor con `xlsx` y respetan autenticación, rol y alcance tenant.
+
 ## Reglas de seguridad aplicadas
 
 - validación de tenant por `companyId` y JWT

@@ -33,3 +33,15 @@ Ejecutado el 2026-11-09:
 
 - `npm test -- test/prices-routes.test.js test/price-publication.service.test.js test/health.test.js`
 - Resultado: 12 pruebas, 12 OK, 0 fallos
+
+## Exportaciones XLSX
+
+Se agregó validación backend para exportaciones:
+
+- `test/demo-exports.test.js`
+  - `GET /api/v2/admin/exports/products.xlsx`
+  - `GET /api/v2/admin/exports/labels.xlsx`
+  - `GET /api/v2/customer/exports/products.xlsx`
+  - `GET /api/v2/customer/exports/labels.xlsx`
+
+Resultado: endpoints responden `200` y `content-type` de Excel.

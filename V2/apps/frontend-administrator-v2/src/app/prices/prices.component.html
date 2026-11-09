@@ -21,6 +21,10 @@
         }
       </select>
     </label>
+    <div class="actions-row">
+      <button type="button" [disabled]="loading() || !companyId()" (click)="exportProducts()">Exportar productos (Excel)</button>
+      <button type="button" [disabled]="loading() || !companyId()" (click)="exportLabels()">Exportar etiquetas (Excel)</button>
+    </div>
   </section>
 
   <section class="grid">

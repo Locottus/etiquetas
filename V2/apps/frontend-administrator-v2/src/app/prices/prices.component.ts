@@ -170,6 +170,20 @@ export class PricesComponent {
     await this.refresh();
   }
 
+  async exportProducts(): Promise<void> {
+    if (!this.companyId()) return;
+    await this.run(async () => {
+      await this.pricingApi.downloadProductsExport(this.companyId());
+    });
+  }
+
+  async exportLabels(): Promise<void> {
+    if (!this.companyId()) return;
+    await this.run(async () => {
+      await this.pricingApi.downloadLabelsExport(this.companyId());
+    });
+  }
+
   private async run(action: () => Promise<void>): Promise<void> {
     if (this.loading()) return;
     this.loading.set(true);

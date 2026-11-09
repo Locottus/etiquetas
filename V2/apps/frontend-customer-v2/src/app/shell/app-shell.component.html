@@ -43,6 +43,10 @@
         @if (workspace.company() && workspace.syncState()) {
           <button class="refresh-button sync-action" type="button" [disabled]="workspace.loading() || workspace.busy()" [attr.title]="locale.t('syncLabels')" [attr.aria-label]="locale.t('syncLabels')" (click)="synchronizeLabels()"><svg lucideRefreshCw [size]="16" aria-hidden="true"></svg><span>{{ locale.t('syncLabels') }}</span></button>
         }
+        @if (workspace.company()) {
+          <button class="refresh-button" type="button" [disabled]="workspace.loading() || workspace.busy()" title="Exportar productos (Excel)" aria-label="Exportar productos (Excel)" (click)="exportProducts()"><span>Exportar productos</span></button>
+          <button class="refresh-button" type="button" [disabled]="workspace.loading() || workspace.busy()" title="Exportar etiquetas (Excel)" aria-label="Exportar etiquetas (Excel)" (click)="exportLabels()"><span>Exportar etiquetas</span></button>
+        }
         <span class="workspace-tag">{{ auth.user()?.email }}</span>
         <label class="language-picker"><span>{{ locale.t('language') }}</span><select [value]="locale.currentLanguage()" (change)="changeLanguage($any($event.target).value)">@for (language of locale.availableLanguages; track language.code) {<option [value]="language.code" [selected]="locale.currentLanguage() === language.code">{{ language.label }}</option>}</select></label>
         <button class="logout-button" type="button" [attr.title]="locale.t('signOut')" [attr.aria-label]="locale.t('signOut')" (click)="logout()"><svg lucideLogOut [size]="16" aria-hidden="true"></svg></button>

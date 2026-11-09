@@ -4,6 +4,7 @@ const { randomUUID } = require('node:crypto');
 const { Router } = require('express');
 const { createProblemDetails } = require('@esl-v2/shared-contracts');
 const { effectiveCapabilities } = require('@esl-v2/provider-sdk');
+const XLSX = require('xlsx');
 const { installSimulatorOnboarding } = require('./simulator-onboarding');
 const { createSimulatorBindingService } = require('./simulator-bindings');
 const { rateLimit } = require('express-rate-limit');
@@ -130,6 +131,23 @@ function createDemoRouter({ database, registry, authenticate, authorizeAdmin, au
   const companyScope = production
     ? { where: "company.status = 'active'", params: [] }
     : { where: 'company.code = $1', params: [DEMO_COMPANY_CODE] };
+
+  function toWorksheetRows(rows) {
+    return rows.map((row) => Object.fromEntries(
+      Object.entries(row).map(([key, value]) => [key, value === null || value === undefined ? '' : value])
+    ));
+  }
+
+  function sendWorkbook(response, fileName, sheetName, rows) {
+    const workbook = XLSX.utils.book_new();
+    const normalized = toWorksheetRows(rows);
+    const worksheet = XLSX.utils.json_to_sheet(normalized);
+    XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
+    const buffer = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
+    response.setHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    response.setHeader('content-disposition', `attachment; filename="${fileName}"`);
+    response.status(200).send(buffer);
+  }
 
   if (production) {
     router.get('/admin/stores', async (request, response, next) => {
@@ -274,6 +292,95 @@ function createDemoRouter({ database, registry, authenticate, authorizeAdmin, au
       `, companyScope.params);
 
       response.json({ connections: result.rows });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get('/admin/exports/products.xlsx', async (request, response, next) => {
+    try {
+      const companyId = typeof request.query.companyId === 'string' ? request.query.companyId : null;
+      if (companyId && !UUID_PATTERN.test(companyId)) {
+        return sendProblem(response, request, 400, 'INVALID_REQUEST', 'Invalid request', 'companyId must be a UUID.');
+      }
+      const parameters = [...companyScope.params];
+      const filters = [companyScope.where, "product.status = 'active'"];
+      if (companyId) {
+        parameters.push(companyId);
+        filters.push(`company.id = $${parameters.length}::uuid`);
+      }
+      const result = await database.query(`
+        SELECT company.name AS "companyName",
+               company.id::text AS "companyId",
+               product.id::text AS "productId",
+               product.store_id::text AS "storeId",
+               store.name AS "storeName",
+               product.sku AS sku,
+               product.gtin AS gtin,
+               product.title AS title,
+               product.price::text AS price,
+               product.currency AS currency,
+               product.status AS status,
+               product.updated_at AS "updatedAt"
+        FROM products AS product
+        JOIN companies AS company ON company.id = product.company_id
+        LEFT JOIN stores AS store
+          ON store.id = product.store_id AND store.company_id = product.company_id
+        WHERE ${filters.join(' AND ')}
+        ORDER BY company.name, product.title, product.id
+      `, parameters);
+      const suffix = companyId ? `_${companyId}` : '_all';
+      sendWorkbook(response, `products${suffix}.xlsx`, 'Products', result.rows);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get('/admin/exports/labels.xlsx', async (request, response, next) => {
+    try {
+      const companyId = typeof request.query.companyId === 'string' ? request.query.companyId : null;
+      if (companyId && !UUID_PATTERN.test(companyId)) {
+        return sendProblem(response, request, 400, 'INVALID_REQUEST', 'Invalid request', 'companyId must be a UUID.');
+      }
+      const parameters = [...companyScope.params];
+      const filters = [companyScope.where];
+      if (companyId) {
+        parameters.push(companyId);
+        filters.push(`company.id = $${parameters.length}::uuid`);
+      }
+      const result = await database.query(`
+        SELECT company.name AS "companyName",
+               company.id::text AS "companyId",
+               label.id::text AS "labelId",
+               label.display_code AS "displayCode",
+               label.status AS status,
+               label.store_id::text AS "storeId",
+               store.name AS "storeName",
+               label.connection_id::text AS "connectionId",
+               connection.name AS "connectionName",
+               provider.code AS "providerCode",
+               provider.display_name AS "providerName",
+               binding.id::text AS "bindingId",
+               binding.status AS "bindingStatus",
+               binding.product_id::text AS "boundProductId",
+               product.title AS "boundProductTitle",
+               label.updated_at AS "updatedAt"
+        FROM labels AS label
+        JOIN companies AS company ON company.id = label.company_id
+        JOIN esl_connections AS connection
+          ON connection.id = label.connection_id AND connection.company_id = label.company_id
+        JOIN esl_providers AS provider ON provider.id = connection.provider_id
+        LEFT JOIN stores AS store
+          ON store.id = label.store_id AND store.company_id = label.company_id
+        LEFT JOIN product_label_bindings AS binding
+          ON binding.label_id = label.id AND binding.status IN ('pending', 'active')
+        LEFT JOIN products AS product
+          ON product.id = binding.product_id AND product.company_id = label.company_id
+        WHERE ${filters.join(' AND ')}
+        ORDER BY company.name, label.display_code, label.id
+      `, parameters);
+      const suffix = companyId ? `_${companyId}` : '_all';
+      sendWorkbook(response, `labels${suffix}.xlsx`, 'Labels', result.rows);
     } catch (error) {
       next(error);
     }
@@ -480,6 +587,7 @@ function createDemoRouter({ database, registry, authenticate, authorizeAdmin, au
         return { ...connection, capabilities, canBind: active && capabilities.bindings === true && capabilities.products === true,
           canUnbind: active && capabilities.unbinding === true };
       });
+
       const bindableConnections = normalizedConnections.filter((connection) => connection.canBind).map((connection) => connection.id);
       const [products, labels, counts] = await Promise.all([
         include === 'labels' ? { rows: [] } : database.query(`
@@ -553,6 +661,72 @@ function createDemoRouter({ database, registry, authenticate, authorizeAdmin, au
         },
         synchronization: productSync ? await productSync.status({ companyId: company.id }) : null,
       });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get('/customer/exports/products.xlsx', async (request, response, next) => {
+    try {
+      const result = await database.query(`
+        SELECT product.id::text AS "productId",
+               product.store_id::text AS "storeId",
+               store.name AS "storeName",
+               product.sku AS sku,
+               product.gtin AS gtin,
+               product.title AS title,
+               product.price::text AS price,
+               product.currency AS currency,
+               product.status AS status,
+               product.updated_at AS "updatedAt"
+        FROM products AS product
+        LEFT JOIN stores AS store
+          ON store.id = product.store_id AND store.company_id = product.company_id
+        WHERE product.company_id = $1::uuid
+          AND product.status = 'active'
+          AND (product.store_id IS NULL OR EXISTS (
+            SELECT 1 FROM stores
+            WHERE stores.id = product.store_id AND stores.company_id = product.company_id AND stores.status = 'active'
+          ))
+        ORDER BY product.title, product.id
+      `, [request.customerCompanyId]);
+      sendWorkbook(response, `customer_products_${request.customerCompanyId}.xlsx`, 'Products', result.rows);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get('/customer/exports/labels.xlsx', async (request, response, next) => {
+    try {
+      const result = await database.query(`
+        SELECT label.id::text AS "labelId",
+               label.display_code AS "displayCode",
+               label.status AS status,
+               label.store_id::text AS "storeId",
+               store.name AS "storeName",
+               label.connection_id::text AS "connectionId",
+               connection.name AS "connectionName",
+               provider.code AS "providerCode",
+               provider.display_name AS "providerName",
+               binding.id::text AS "bindingId",
+               binding.status AS "bindingStatus",
+               binding.product_id::text AS "boundProductId",
+               product.title AS "boundProductTitle",
+               label.updated_at AS "updatedAt"
+        FROM labels AS label
+        JOIN esl_connections AS connection
+          ON connection.id = label.connection_id AND connection.company_id = label.company_id
+        JOIN esl_providers AS provider ON provider.id = connection.provider_id
+        LEFT JOIN stores AS store
+          ON store.id = label.store_id AND store.company_id = label.company_id
+        LEFT JOIN product_label_bindings AS binding
+          ON binding.label_id = label.id AND binding.status IN ('pending', 'active')
+        LEFT JOIN products AS product
+          ON product.id = binding.product_id AND product.company_id = label.company_id
+        WHERE label.company_id = $1::uuid
+        ORDER BY label.display_code, label.id
+      `, [request.customerCompanyId]);
+      sendWorkbook(response, `customer_labels_${request.customerCompanyId}.xlsx`, 'Labels', result.rows);
     } catch (error) {
       next(error);
     }

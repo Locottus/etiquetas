@@ -323,6 +323,25 @@ export class CustomerWorkspaceService {
     } finally { if (version === this.workspaceVersion) this.busy.set(false); }
   }
 
+  async downloadExport(kind: 'products' | 'labels', companyId?: string): Promise<void> {
+    if (this.busy() || this.loading()) return;
+    const version = this.workspaceVersion;
+    this.busy.set(true);
+    this.error.set(null);
+    try {
+      const params: Record<string, string> = companyId ? { companyId } : {};
+      const blob = await firstValueFrom(
+        this.http.get(`${this.apiBase}/customer/exports/${kind}.xlsx`, { params, responseType: 'blob' })
+      );
+      if (version !== this.workspaceVersion) return;
+      this.triggerDownload(blob, `${kind}-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.xlsx`);
+    } catch (error) {
+      if (version === this.workspaceVersion) this.error.set(this.getErrorMessage(error));
+    } finally {
+      if (version === this.workspaceVersion) this.busy.set(false);
+    }
+  }
+
   private getErrorMessage(error: unknown): string {
     if (error instanceof HttpErrorResponse && error.status === 0) return this.locale.t('networkError');
     if (error instanceof HttpErrorResponse && error.status === 429) return this.locale.t('rateLimited');
@@ -333,5 +352,14 @@ export class CustomerWorkspaceService {
     if (error instanceof HttpErrorResponse && error.status >= 500) return this.locale.t('serverError');
 
     return this.locale.t('requestFailed');
+  }
+
+  private triggerDownload(blob: Blob, fileName: string): void {
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = fileName;
+    anchor.click();
+    URL.revokeObjectURL(url);
   }
 }

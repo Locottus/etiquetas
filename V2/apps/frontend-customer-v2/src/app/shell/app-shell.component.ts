@@ -336,6 +336,14 @@ export class AppShellComponent {
     void this.workspace.synchronizeLabels(this.supportCompanyScope());
   }
 
+  exportProducts(): void {
+    void this.workspace.downloadExport('products', this.supportCompanyScope());
+  }
+
+  exportLabels(): void {
+    void this.workspace.downloadExport('labels', this.supportCompanyScope());
+  }
+
   setPriceDraft(productId: string, value: string): void {
     this.priceDrafts.update((drafts) => ({ ...drafts, [productId]: value }));
   }
