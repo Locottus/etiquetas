@@ -19,7 +19,8 @@
   <aside class="auth-aside">
     <img class="aside-background" [class.aside-background-active]="activeHeroImage() === 0" src="shelf1.jpeg" alt="" aria-hidden="true" fetchpriority="high">
     <img class="aside-background" [class.aside-background-active]="activeHeroImage() === 1" src="shelf2.jpeg" alt="" aria-hidden="true" loading="eager">
-    <span class="aside-index mono">FP / 02</span>
+    <img class="aside-background" [class.aside-background-active]="activeHeroImage() === 2" src="shelf3.png" alt="" aria-hidden="true" loading="lazy">
+    <span class="aside-index mono">FP / 03</span>
     <img class="aside-detail" src="shelf2.jpeg" alt="" aria-hidden="true" loading="lazy">
     <p>{{ locale.t('platform') }}</p><h2>{{ locale.t('pitch') }}</h2><span class="aside-line"></span><small>fast-price · V2</small>
   </aside>

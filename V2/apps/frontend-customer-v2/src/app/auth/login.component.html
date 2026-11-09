@@ -21,6 +21,7 @@
   <aside class="customer-photo">
     <img class="photo-background" [class.photo-background-active]="activeHeroImage() === 0" src="/shelf1.jpeg" [attr.alt]="activeHeroImage() === 0 ? locale.t('photoAlt') : ''" [attr.aria-hidden]="activeHeroImage() === 0 ? null : 'true'" fetchpriority="high">
     <img class="photo-background" [class.photo-background-active]="activeHeroImage() === 1" src="/shelf2.jpeg" [attr.alt]="activeHeroImage() === 1 ? locale.t('photoDetailAlt') : ''" [attr.aria-hidden]="activeHeroImage() === 1 ? null : 'true'" loading="eager">
+    <img class="photo-background" [class.photo-background-active]="activeHeroImage() === 2" src="/shelf3.png" [attr.alt]="activeHeroImage() === 2 ? locale.t('photoAlt') : ''" [attr.aria-hidden]="activeHeroImage() === 2 ? null : 'true'" loading="lazy">
     <div class="photo-caption"><span class="photo-kicker">{{ locale.t('photoKicker') }}</span><strong>{{ locale.t('photoTitle') }}</strong></div>
     <img class="photo-detail" src="/shelf2.jpeg" alt="" aria-hidden="true" loading="lazy">
   </aside>

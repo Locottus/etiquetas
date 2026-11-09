@@ -28,7 +28,7 @@ export class LoginComponent {
 
   constructor(private readonly auth: V2AuthService, destroyRef: DestroyRef) {
     if (typeof window !== 'undefined' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      const timer = window.setInterval(() => this.activeHeroImage.update((image) => (image + 1) % 2), 10_000);
+      const timer = window.setInterval(() => this.activeHeroImage.update((image) => (image + 1) % 3), 10_000);
       destroyRef.onDestroy(() => window.clearInterval(timer));
     }
   }
