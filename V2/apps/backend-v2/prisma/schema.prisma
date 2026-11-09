@@ -47,6 +47,16 @@ model Companies {
   PlatformAdminCustomerAccessLogs PlatformAdminCustomerAccessLogs[]
   ProductLabelBindings            ProductLabelBindings[]
   Products                        Products[]
+  ProductPrices                   ProductPrices[]
+  PriceHistory                    PriceHistory[]
+  ScheduledPriceChanges           ScheduledPriceChanges[]
+  PriceLists                      PriceLists[]
+  PriceListItems                  PriceListItems[]
+  PriceRules                      PriceRules[]
+  Promotions                      Promotions[]
+  PromotionAssignments            PromotionAssignments[]
+  PromotionConflicts              PromotionConflicts[]
+  PricePublicationEvents          PricePublicationEvents[]
   Stores                          Stores[]
 
   @@map("companies")
@@ -98,6 +108,7 @@ model EslConnections {
   EslResourceMappings    EslResourceMappings[]
   EslStoreMappings       EslStoreMappings[]
   Labels                 Labels[]
+  PricePublicationEvents PricePublicationEvents[]
   ProductLabelBindings   ProductLabelBindings[]
 
   @@unique([company_id, provider_id, name])
@@ -204,6 +215,7 @@ model Labels {
   Companies            Companies              @relation(fields: [company_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   EslConnections       EslConnections         @relation(fields: [connection_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction)
   Stores               Stores?                @relation(fields: [store_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction)
+  PricePublicationEvents PricePublicationEvents[]
   ProductLabelBindings ProductLabelBindings[]
 
   @@unique([connection_id, display_code])
@@ -281,6 +293,13 @@ model Products {
   updated_at           DateTime               @default(now()) @db.Timestamptz(6)
   ProductLabelBindings ProductLabelBindings[]
   Companies            Companies              @relation(fields: [company_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  PriceHistory         PriceHistory[]
+  PriceListItems       PriceListItems[]
+  ProductPrices        ProductPrices[]
+  PromotionAssignments PromotionAssignments[]
+  PromotionConflicts   PromotionConflicts[]
+  PricePublicationEvents PricePublicationEvents[]
+  ScheduledPriceChanges ScheduledPriceChanges[]
   Stores               Stores?                @relation(fields: [store_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction)
 
   @@unique([id, company_id])
@@ -297,6 +316,13 @@ model Stores {
   updated_at       DateTime           @default(now()) @db.Timestamptz(6)
   EslStoreMappings EslStoreMappings[]
   Labels           Labels[]
+  PriceHistory     PriceHistory[]
+  PriceListItems   PriceListItems[]
+  ProductPrices    ProductPrices[]
+  PromotionAssignments PromotionAssignments[]
+  PromotionConflicts   PromotionConflicts[]
+  PricePublicationEvents PricePublicationEvents[]
+  ScheduledPriceChanges ScheduledPriceChanges[]
   Products         Products[]
   Companies        Companies          @relation(fields: [company_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
@@ -370,4 +396,253 @@ model EslMedia {
 
   @@index([company_id, store_id, created_at(sort: Desc)], map: "ix_esl_media_company")
   @@map("esl_media")
+}
+
+model ProductPrices {
+  id                String                 @id @db.Uuid
+  company_id        String                 @db.Uuid
+  store_id          String?                @db.Uuid
+  product_id        String                 @db.Uuid
+  price_type        String                 @db.VarChar(30)
+  amount            Decimal                @db.Decimal(14, 4)
+  currency          String                 @db.VarChar(10)
+  unit_of_measure   String?                @db.VarChar(40)
+  min_quantity      Decimal?               @db.Decimal(14, 4)
+  is_active         Boolean                @default(true)
+  effective_from    DateTime               @default(now()) @db.Timestamptz(6)
+  effective_to      DateTime?              @db.Timestamptz(6)
+  source            String                 @default("manual") @db.VarChar(40)
+  metadata          Json                   @default("{}")
+  created_by        String?                @db.Uuid
+  created_at        DateTime               @default(now()) @db.Timestamptz(6)
+  updated_at        DateTime               @default(now()) @db.Timestamptz(6)
+  Companies         Companies              @relation(fields: [company_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  Products          Products               @relation(fields: [product_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction)
+  Stores            Stores?                @relation(fields: [store_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction)
+  PriceHistory      PriceHistory[]
+  ScheduledPriceChanges ScheduledPriceChanges[]
+  PricePublicationEvents PricePublicationEvents[]
+
+  @@index([company_id, store_id, product_id, price_type, effective_from(sort: Desc)], map: "ix_product_prices_company_scope")
+  @@index([company_id, is_active, effective_from(sort: Desc), effective_to], map: "ix_product_prices_active_window")
+  @@map("product_prices")
+}
+
+model PriceHistory {
+  id                  String       @id @db.Uuid
+  company_id          String       @db.Uuid
+  store_id            String?      @db.Uuid
+  product_id          String       @db.Uuid
+  price_id            String       @db.Uuid
+  previous_amount     Decimal?     @db.Decimal(14, 4)
+  new_amount          Decimal      @db.Decimal(14, 4)
+  currency            String       @db.VarChar(10)
+  change_type         String       @db.VarChar(40)
+  changed_by          String?      @db.Uuid
+  change_origin       String       @db.VarChar(60)
+  effective_at        DateTime     @default(now()) @db.Timestamptz(6)
+  status              String       @db.VarChar(40)
+  publication_status  String?      @db.VarChar(60)
+  metadata            Json         @default("{}")
+  created_at          DateTime     @default(now()) @db.Timestamptz(6)
+  Companies           Companies    @relation(fields: [company_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  ProductPrices       ProductPrices @relation(fields: [price_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  Products            Products     @relation(fields: [product_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction)
+  Stores              Stores?      @relation(fields: [store_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([company_id, product_id, effective_at(sort: Desc)], map: "ix_price_history_company_product_time")
+  @@map("price_history")
+}
+
+model ScheduledPriceChanges {
+  id                String        @id @db.Uuid
+  company_id        String        @db.Uuid
+  store_id          String?       @db.Uuid
+  product_id        String?       @db.Uuid
+  price_id          String?       @db.Uuid
+  payload           Json
+  status            String        @default("pending") @db.VarChar(20)
+  scheduled_for     DateTime      @db.Timestamptz(6)
+  timezone          String        @db.VarChar(80)
+  attempts          Int           @default(0)
+  last_attempt_at   DateTime?     @db.Timestamptz(6)
+  last_error_code   String?       @db.VarChar(80)
+  last_error_detail String?
+  created_by        String?       @db.Uuid
+  created_at        DateTime      @default(now()) @db.Timestamptz(6)
+  updated_at        DateTime      @default(now()) @db.Timestamptz(6)
+  Companies         Companies     @relation(fields: [company_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  Products          Products?     @relation(fields: [product_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction)
+  ProductPrices     ProductPrices? @relation(fields: [price_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  Stores            Stores?       @relation(fields: [store_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction)
+  PricePublicationEvents PricePublicationEvents[]
+
+  @@index([status, scheduled_for, company_id], map: "ix_scheduled_price_changes_queue")
+  @@map("scheduled_price_changes")
+}
+
+model PriceLists {
+  id           String          @id @db.Uuid
+  company_id   String          @db.Uuid
+  name         String          @db.VarChar(180)
+  description  String?
+  currency     String          @db.VarChar(10)
+  status       String          @default("active") @db.VarChar(20)
+  created_by   String?         @db.Uuid
+  created_at   DateTime        @default(now()) @db.Timestamptz(6)
+  updated_at   DateTime        @default(now()) @db.Timestamptz(6)
+  Companies    Companies       @relation(fields: [company_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  PriceListItems PriceListItems[]
+
+  @@unique([company_id, name])
+  @@index([company_id, status, updated_at(sort: Desc)], map: "ix_price_lists_company_status")
+  @@map("price_lists")
+}
+
+model PriceListItems {
+  id             String      @id @db.Uuid
+  company_id     String      @db.Uuid
+  price_list_id  String      @db.Uuid
+  product_id     String      @db.Uuid
+  store_id       String?     @db.Uuid
+  price_type     String      @db.VarChar(30)
+  amount         Decimal     @db.Decimal(14, 4)
+  effective_from DateTime    @default(now()) @db.Timestamptz(6)
+  effective_to   DateTime?   @db.Timestamptz(6)
+  is_active      Boolean     @default(true)
+  priority       Int         @default(100)
+  created_at     DateTime    @default(now()) @db.Timestamptz(6)
+  updated_at     DateTime    @default(now()) @db.Timestamptz(6)
+  Companies      Companies   @relation(fields: [company_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  PriceLists     PriceLists  @relation(fields: [price_list_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  Products       Products    @relation(fields: [product_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction)
+  Stores         Stores?     @relation(fields: [store_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([company_id, price_list_id, product_id, store_id, is_active], map: "ix_price_list_items_scope")
+  @@map("price_list_items")
+}
+
+model PriceRules {
+  id            String    @id @db.Uuid
+  company_id    String    @db.Uuid
+  name          String    @db.VarChar(180)
+  rule_type     String    @db.VarChar(40)
+  configuration Json
+  priority      Int       @default(100)
+  active        Boolean   @default(true)
+  created_by    String?   @db.Uuid
+  created_at    DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime  @default(now()) @db.Timestamptz(6)
+  Companies     Companies @relation(fields: [company_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([company_id, active, priority, updated_at(sort: Desc)], map: "ix_price_rules_company_priority")
+  @@map("price_rules")
+}
+
+model Promotions {
+  id                  String                @id @db.Uuid
+  company_id          String                @db.Uuid
+  name                String                @db.VarChar(180)
+  promotion_type      String                @db.VarChar(40)
+  discount_type       String                @db.VarChar(20)
+  discount_value      Decimal?              @db.Decimal(14, 4)
+  multibuy_buy_qty    Int?
+  multibuy_pay_qty    Int?
+  priority            Int                   @default(100)
+  stackable           Boolean               @default(false)
+  status              String                @default("active") @db.VarChar(20)
+  starts_at           DateTime              @db.Timestamptz(6)
+  ends_at             DateTime?             @db.Timestamptz(6)
+  timezone            String                @default("UTC") @db.VarChar(80)
+  metadata            Json                  @default("{}")
+  created_by          String?               @db.Uuid
+  created_at          DateTime              @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime              @default(now()) @db.Timestamptz(6)
+  Companies           Companies             @relation(fields: [company_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  PromotionAssignments PromotionAssignments[]
+  PromotionConflictsLeft PromotionConflicts[] @relation("PromotionConflictsLeft")
+  PromotionConflictsRight PromotionConflicts[] @relation("PromotionConflictsRight")
+  PromotionConflictsResolved PromotionConflicts[] @relation("PromotionConflictsResolved")
+
+  @@index([company_id, status, starts_at, ends_at, priority], map: "ix_promotions_company_window")
+  @@map("promotions")
+}
+
+model PromotionAssignments {
+  id                String      @id @db.Uuid
+  company_id        String      @db.Uuid
+  promotion_id      String      @db.Uuid
+  store_id          String?     @db.Uuid
+  product_id        String?     @db.Uuid
+  category          String?     @db.VarChar(120)
+  brand             String?     @db.VarChar(120)
+  priority_override Int?
+  status            String      @default("active") @db.VarChar(20)
+  created_at        DateTime    @default(now()) @db.Timestamptz(6)
+  Companies         Companies   @relation(fields: [company_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  Promotions        Promotions  @relation(fields: [promotion_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  Products          Products?   @relation(fields: [product_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction)
+  Stores            Stores?     @relation(fields: [store_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([company_id, promotion_id, store_id, product_id, status], map: "ix_promotion_assignments_scope")
+  @@map("promotion_assignments")
+}
+
+model PromotionConflicts {
+  id                   String      @id @db.Uuid
+  company_id           String      @db.Uuid
+  left_promotion_id    String      @db.Uuid
+  right_promotion_id   String      @db.Uuid
+  product_id           String?     @db.Uuid
+  store_id             String?     @db.Uuid
+  resolution           String      @db.VarChar(40)
+  resolved_promotion_id String?    @db.Uuid
+  metadata             Json        @default("{}")
+  detected_at          DateTime    @default(now()) @db.Timestamptz(6)
+  Companies            Companies   @relation(fields: [company_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  LeftPromotion        Promotions  @relation("PromotionConflictsLeft", fields: [left_promotion_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  RightPromotion       Promotions  @relation("PromotionConflictsRight", fields: [right_promotion_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  ResolvedPromotion    Promotions? @relation("PromotionConflictsResolved", fields: [resolved_promotion_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  Products             Products?   @relation(fields: [product_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction)
+  Stores               Stores?     @relation(fields: [store_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([company_id, detected_at(sort: Desc)], map: "ix_promotion_conflicts_company_time")
+  @@map("promotion_conflicts")
+}
+
+model PricePublicationEvents {
+  id                  String                 @id @db.Uuid
+  company_id          String                 @db.Uuid
+  store_id            String?                @db.Uuid
+  product_id          String                 @db.Uuid
+  price_id            String                 @db.Uuid
+  label_id            String?                @db.Uuid
+  connection_id       String?                @db.Uuid
+  scheduled_change_id String?                @db.Uuid
+  status              String                 @db.VarChar(50)
+  provider_status     String?                @db.VarChar(40)
+  attempt             Int                    @default(1)
+  published_amount    Decimal?               @db.Decimal(14, 4)
+  currency            String?                @db.VarChar(10)
+  error_code          String?                @db.VarChar(80)
+  error_detail        String?
+  correlation_id      String                 @db.VarChar(120)
+  requested_by        String?                @db.Uuid
+  requested_at        DateTime               @default(now()) @db.Timestamptz(6)
+  processed_at        DateTime?              @db.Timestamptz(6)
+  confirmed_at        DateTime?              @db.Timestamptz(6)
+  metadata            Json                   @default("{}")
+  created_at          DateTime               @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime               @default(now()) @db.Timestamptz(6)
+  Companies           Companies              @relation(fields: [company_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  EslConnections      EslConnections?        @relation(fields: [connection_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction)
+  Labels              Labels?                @relation(fields: [label_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction)
+  ProductPrices       ProductPrices          @relation(fields: [price_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  Products            Products               @relation(fields: [product_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction)
+  ScheduledPriceChanges ScheduledPriceChanges? @relation(fields: [scheduled_change_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  Stores              Stores?                @relation(fields: [store_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([company_id, status, created_at(sort: Desc)], map: "ix_price_publication_events_company_status_time")
+  @@index([company_id, product_id, store_id, created_at(sort: Desc)], map: "ix_price_publication_events_product_store")
+  @@map("price_publication_events")
 }

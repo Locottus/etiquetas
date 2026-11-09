@@ -1,0 +1,121 @@
+<section class="page-content">
+  <div class="page-title-row">
+    <div>
+      <p class="eyebrow">Pricing · Promotions</p>
+      <h1>Precios</h1>
+      <p class="intro">Gestión comercial de precios, promociones y publicación ESL.</p>
+    </div>
+    <button class="refresh-button" type="button" [disabled]="loading()" (click)="refresh()">Refrescar</button>
+  </div>
+
+  @if (error()) {
+    <p class="workspace-feedback error-feedback">{{ error() }}</p>
+  }
+
+  <section class="card">
+    <label>Empresa
+      <select [value]="companyId()" (change)="onCompanyChange($any($event.target).value)">
+        <option value="">Seleccione...</option>
+        @for (company of companies(); track company.id) {
+          <option [value]="company.id">{{ company.name }} ({{ company.code }})</option>
+        }
+      </select>
+    </label>
+  </section>
+
+  <section class="grid">
+    <article class="card">
+      <h2>Crear precio</h2>
+      <form [formGroup]="createForm" (ngSubmit)="createPrice()">
+        <input formControlName="productId" placeholder="productId (uuid)">
+        <input formControlName="storeId" placeholder="storeId opcional (uuid)">
+        <input formControlName="amount" placeholder="Monto">
+        <input formControlName="currency" placeholder="Moneda (USD)">
+        <select formControlName="priceType">
+          <option value="regular">regular</option>
+          <option value="promotional">promotional</option>
+          <option value="offer">offer</option>
+          <option value="wholesale">wholesale</option>
+          <option value="retail">retail</option>
+        </select>
+        <button type="submit" [disabled]="createForm.invalid || loading()">Guardar</button>
+      </form>
+    </article>
+
+    <article class="card">
+      <h2>Programar precio</h2>
+      <form [formGroup]="scheduleForm" (ngSubmit)="schedulePrice()">
+        <input formControlName="productId" placeholder="productId (uuid)">
+        <input formControlName="storeId" placeholder="storeId opcional (uuid)">
+        <input formControlName="amount" placeholder="Monto">
+        <input formControlName="currency" placeholder="Moneda (USD)">
+        <input formControlName="scheduledFor" placeholder="2026-12-31T23:59:00Z">
+        <input formControlName="timezone" placeholder="UTC">
+        <button type="submit" [disabled]="scheduleForm.invalid || loading()">Programar</button>
+      </form>
+    </article>
+
+    <article class="card">
+      <h2>Promoción</h2>
+      <form [formGroup]="promoForm" (ngSubmit)="createPromotion()">
+        <input formControlName="name" placeholder="Nombre">
+        <input formControlName="promotionType" placeholder="promotionType">
+        <select formControlName="discountType">
+          <option value="percent">percent</option>
+          <option value="amount">amount</option>
+          <option value="fixed_price">fixed_price</option>
+          <option value="multibuy">multibuy</option>
+        </select>
+        <input formControlName="discountValue" placeholder="Valor descuento">
+        <input formControlName="startsAt" placeholder="2026-12-01T00:00:00Z">
+        <input formControlName="endsAt" placeholder="2026-12-31T23:59:00Z">
+        <input type="number" formControlName="priority" placeholder="Prioridad">
+        <button type="submit" [disabled]="promoForm.invalid || loading()">Crear promoción</button>
+      </form>
+    </article>
+  </section>
+
+  <section class="card">
+    <h2>Bulk preview</h2>
+    <button type="button" (click)="previewBulkPercent()" [disabled]="loading()">Previsualizar -5%</button>
+    @if (bulkResult()) {
+      <pre>{{ bulkResult() | json }}</pre>
+    }
+  </section>
+
+  <section class="card">
+    <h2>Precios vigentes</h2>
+    <table>
+      <thead><tr><th>Producto</th><th>Tipo</th><th>Monto</th><th>Moneda</th><th>Inicio</th><th>Acción</th></tr></thead>
+      <tbody>
+        @for (price of prices(); track price.id) {
+          <tr>
+            <td>{{ price.productTitle }}<br><small>{{ price.productId }}</small></td>
+            <td>{{ price.priceType }}</td>
+            <td>{{ price.amount }}</td>
+            <td>{{ price.currency }}</td>
+            <td>{{ price.effectiveFrom }}</td>
+            <td><button type="button" (click)="publish(price)" [disabled]="loading()">Publicar</button></td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </section>
+
+  <section class="card">
+    <h2>Eventos de publicación</h2>
+    <table>
+      <thead><tr><th>Precio</th><th>Estado</th><th>Proveedor</th><th>Fecha</th></tr></thead>
+      <tbody>
+        @for (event of events(); track event.id) {
+          <tr>
+            <td>{{ event.priceId }}</td>
+            <td>{{ event.status }}</td>
+            <td>{{ event.providerStatus ?? '-' }}</td>
+            <td>{{ event.requestedAt }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </section>
+</section>

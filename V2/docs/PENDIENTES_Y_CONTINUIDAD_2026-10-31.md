@@ -4,12 +4,26 @@ Ultima verificacion: 31/10/2026, aproximadamente 23:30 UTC.
 Leer este documento al retomar. El estado descrito es el ultimo observado;
 comprobarlo de nuevo antes de actuar. No contiene credenciales.
 
+## Actualización 09/11/2026 (precios/promociones)
+
+- Migración `017_pricing_promotions_domain.sql` aplicada en RDS (`esl_v2`).
+- Respaldo previo verificado TLS:
+  - `C:\Users\herli\AppData\Local\Temp\esl-v2-backups\esl_v2-2026-11-09T17-15-57-977Z.dump`
+  - SHA256 `44caf9e06aaf55c087513f2d954b18cbe4b215884ccea6d838e1739b288efaa7`
+- `npm run db:audit` posterior a la migración: controles de esquema en `true`, incluyendo
+  `productPrices`, `priceHistory`, `scheduledPriceChanges`, `promotions` y
+  `pricePublicationEvents`.
+- Riesgo de continuidad de cambios programados mitigado en código:
+  - worker `priceScheduler` en backend (`V2_PRICE_SCHEDULER_INTERVAL_MS`, default 5000 ms)
+  - heartbeat en observabilidad para el worker
+  - endpoints de operación para list/retry de programaciones fallidas
+
 ## 1. Estado Actual
 
 | Elemento | Ultimo estado verificado |
 | --- | --- |
 | AWS RDS | PostgreSQL 18.3, base postgres, esquema esl_v2 |
-| Migraciones | **011 a 015 aplicadas** en RDS. **016 (`016_admin_entity_lifecycle.sql`) implementada y probada, NO aplicada** |
+| Migraciones | **011 a 016 aplicadas** en RDS (016 el 31/10 ~23:13 UTC, tras reiniciar RDS sin sesiones API; respaldo `esl_v2-2026-10-31T23-12-02-648Z.dump`, SHA256 1abd63a2902276d82df243d57f4aab2f35d15dfa55be922ed222807aba229a64). Esquema 10/10 controles OK; conteos sin cambios (3 empresas, 3 tiendas, 2 conexiones, 17260 productos, 8 etiquetas, 25 vinculos, 4 usuarios) |
 | Codigo local nuevo (sin desplegar) | Desactivacion auditada, mejoras UX/resiliencia en ambos portales, daemon en bandeja, SQL delta SAP probado. Ver seccion 10 |
 | Instancia externa | 52.2.76.232 (`api.fast-price.com`) actualizada por el usuario; ready 200 con codigo 015 (~21:53 UTC) |
 | Acceso AWS disponible | Perfil predeterminado falla con InvalidClientTokenId |
@@ -160,8 +174,15 @@ ni levantar una imagen antigua a ciegas.
 
 ## 4. P1: Observabilidad Operativa
 
-- [ ] Provisionar o configurar Prometheus externo con las reglas entregadas.
-- [ ] Configurar acceso seguro a /api/v2/metrics mediante archivo privado de token.
+- [x] Prometheus v2.55.1 y Alertmanager v0.27.0 instalados en el servidor API
+  (31/10 ~23:27 UTC) con `infrastructure/observability/install-monitoring.sh`;
+  Docker es snap, configuracion en `/var/snap/docker/common/esl-v2-monitoring`,
+  solo 127.0.0.1:9090/9093, limites 256m/64m, 5 reglas cargadas.
+- [x] `V2_METRICS_TOKEN` generado y escrito en `V2/.env` del servidor (respaldo
+  `.env.bak.20261031232545`, ignorado por git); toma efecto al levantar el backend.
+- [ ] Receptor de Alertmanager: el usuario decidio no configurarlo por ahora.
+  Reejecutar el instalador con ALERT_EMAIL_TO/SMTP_* o SLACK_CHANNEL.
+- [ ] Tras `./start.sh`, confirmar objetivo `esl-v2` UP (`--status`).
 - [ ] Configurar Alertmanager y receptor autorizado: aun no existe un receptor
   externo provisionado. Esto no implica habilitar email de negocio.
 - [ ] Probar ausencia/error de worker, cola vencida y resultado desconocido en
@@ -256,12 +277,10 @@ documento, sin secretos, y distinguir siempre implementado, probado y desplegado
 
 ## 10. Cambios Del 31/10 Noche (Implementado Y Probado, No Desplegado)
 
-**Despliegue: el backend nuevo exige la migracion 016.** `assertRuntimeSchema`
-ahora valida `admin_entity_audit_logs`; desplegar la imagen sin 016 deja
-`/ready` en 503. Orden: respaldo nuevo, detener la instancia publica (el
-migrador rechaza sesiones activas), `db:migrate -- --apply`, desplegar backend,
-luego frontends. 016 es aditiva (tabla de auditoria + indices); la imagen
-anterior sigue funcionando sobre 016.
+**Despliegue: 016 ya esta aplicada en RDS (31/10 ~23:13 UTC).** Pendiente: desplegar
+el backend nuevo y luego los frontends nuevos en los servidores publicos (apagados
+por el usuario para la ventana); comprobar `/ready` 200 y la auditoria de esquema.
+La imagen anterior tambien funciona sobre 016 si hiciera falta volver atras.
 
 - **Desactivacion auditada (punto 2):** `PATCH /api/v2/admin/companies/:id/status`,
   `.../stores/:id/status`, `.../products/:id/status`, `/api/v2/admin/users/:id/status`

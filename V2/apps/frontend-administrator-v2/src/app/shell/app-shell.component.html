@@ -35,6 +35,9 @@
       <button type="button" [attr.aria-current]="activeView() === 'providerConnections' ? 'page' : null" [class.current]="activeView() === 'providerConnections'" (click)="setView('providerConnections')">
         <svg lucideCable [size]="17" aria-hidden="true"></svg><span>{{ locale.t('providerConnections') }}</span>
       </button>
+      <button type="button" [attr.aria-current]="activeView() === 'prices' ? 'page' : null" [class.current]="activeView() === 'prices'" (click)="setView('prices')">
+        <svg lucideActivity [size]="17" aria-hidden="true"></svg><span>Precios</span>
+      </button>
       <button type="button" [attr.aria-current]="activeView() === 'accessPoints' ? 'page' : null" [class.current]="activeView() === 'accessPoints'" (click)="setView('accessPoints')"><svg lucideBoxes [size]="17" aria-hidden="true"></svg><span>Access points</span></button>
       <button type="button" [attr.aria-current]="activeView() === 'providerTemplates' ? 'page' : null" [class.current]="activeView() === 'providerTemplates'" (click)="setView('providerTemplates')"><svg lucideBoxes [size]="17" aria-hidden="true"></svg><span>Plantillas</span></button>
       <button type="button" [attr.aria-current]="activeView() === 'providerMedia' ? 'page' : null" [class.current]="activeView() === 'providerMedia'" (click)="setView('providerMedia')"><svg lucideBoxes [size]="17" aria-hidden="true"></svg><span>Media</span></button>
@@ -66,7 +69,7 @@
         </button>
       </div>
     </header>
-    @if (activeView() !== 'users' && activeView() !== 'providerConnections' && activeView() !== 'operations' && activeView() !== 'accessPoints' && activeView() !== 'providerTemplates' && activeView() !== 'providerMedia' && activeView() !== 'providerImport') {
+    @if (activeView() !== 'users' && activeView() !== 'providerConnections' && activeView() !== 'operations' && activeView() !== 'accessPoints' && activeView() !== 'providerTemplates' && activeView() !== 'providerMedia' && activeView() !== 'providerImport' && activeView() !== 'prices') {
       @if (demo.error()) { <div class="workspace-feedback error-feedback" role="alert"><span>{{ demo.error() }}</span><button class="secondary-action" type="button" [disabled]="demo.loading() || demo.saving()" (click)="refresh()">{{ locale.t('retry') }}</button></div> }
       <div aria-live="polite" aria-atomic="true">
         @if (demo.loading() || demo.saving()) { <p class="workspace-feedback" role="status">{{ locale.t(demo.saving() ? 'saving' : 'loading') }}</p> }
@@ -99,6 +102,8 @@
       <app-provider-media />
     } @else if (activeView() === 'providerImport') {
       <app-provider-import />
+    } @else if (activeView() === 'prices') {
+      <app-prices />
     } @else if (activeView() === 'overview') {
       <section class="page-content">
         <div class="page-title-row">

@@ -20,6 +20,7 @@ let emailTimer;
 let resourceTimer;
 let importTimer;
 let heartbeatTimer;
+let priceScheduleTimer;
 const executeWorker = (name, action) => app.locals.operational ? app.locals.operational.run(name, action) : action();
 
 async function start() {
@@ -38,6 +39,7 @@ async function start() {
     monitor.register('imports', 2000, Boolean(app.locals.imports));
     monitor.register('resources', 2000, Boolean(app.locals.resourceAssignments));
     monitor.register('productSync', 2000, Boolean(app.locals.productSync));
+    monitor.register('priceScheduler', Number(process.env.V2_PRICE_SCHEDULER_INTERVAL_MS ?? 5000), Boolean(app.locals.priceScheduleService) && Number(process.env.V2_PRICE_SCHEDULER_INTERVAL_MS ?? 5000) > 0);
     monitor.register('email', 2000, app.locals.email?.health().enabled === true);
     monitor.register('bindings', Number(process.env.V2_OUTBOX_INTERVAL_MS ?? 2000), Boolean(app.locals.outbox) && Number(process.env.V2_OUTBOX_INTERVAL_MS ?? 2000) > 0);
     monitor.register('reconciliation', Number(process.env.V2_RECONCILE_INTERVAL_MS ?? 300000), Boolean(app.locals.reconciliation) && Number(process.env.V2_RECONCILE_INTERVAL_MS ?? 300000) > 0);
@@ -93,6 +95,24 @@ async function start() {
       } finally { running = false; }
     }, 2000);
     productSyncTimer.unref();
+  }
+
+  const priceSchedulerInterval = Number.parseInt(process.env.V2_PRICE_SCHEDULER_INTERVAL_MS ?? '5000', 10);
+  if (app.locals.priceScheduleService && priceSchedulerInterval > 0) {
+    let running = false;
+    priceScheduleTimer = setInterval(async () => {
+      if (running) return;
+      running = true;
+      try {
+        const summary = await executeWorker('priceScheduler', () => app.locals.priceScheduleService.processDue());
+        if (summary.failed > 0) {
+          console.warn('Price scheduler processed with failures', summary);
+        }
+      } catch (error) {
+        console.error('Price scheduler worker failed', { code: error.code ?? error.name });
+      } finally { running = false; }
+    }, priceSchedulerInterval);
+    priceScheduleTimer.unref();
   }
 
   // Durable outbox worker (only when V2_ASYNC_OPERATIONS=true); drains queued bind/unbind jobs.
@@ -157,6 +177,7 @@ async function shutdown() {
   clearInterval(resourceTimer);
   clearInterval(importTimer);
   clearInterval(heartbeatTimer);
+  clearInterval(priceScheduleTimer);
   if (app.locals.outboxHealth) app.locals.outboxHealth.workerRunning = false;
   if (!server) {
     if (pool) await pool.end();

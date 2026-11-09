@@ -1,0 +1,37 @@
+:host { display: block; }
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.card {
+  margin-bottom: 12px;
+  padding: 16px;
+  background: var(--v2-panel);
+  border: 1px solid var(--v2-line);
+  border-radius: 4px;
+}
+form {
+  display: grid;
+  gap: 8px;
+}
+input, select, button {
+  min-height: 34px;
+  padding: 6px 8px;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+th, td {
+  padding: 6px;
+  border-bottom: 1px solid var(--v2-line);
+  font-size: 12px;
+  text-align: left;
+}
+pre {
+  max-height: 220px;
+  overflow: auto;
+  padding: 10px;
+  background: #f3f6f2;
+}

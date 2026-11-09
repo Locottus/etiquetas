@@ -35,6 +35,12 @@ const { createAsyncImportRouter } = require('./production/async-import.routes');
 const { createLifecycleService } = require('./production/lifecycle.service');
 const { createLifecycleRouter } = require('./production/lifecycle.routes');
 const { createOperationalHealth } = require('./observability/operational-health');
+const { createPriceService } = require('./prices/price.service');
+const { createPromotionService } = require('./promotions/promotion.service');
+const { createPriceScheduleService } = require('./price-scheduler/price-schedule.service');
+const { createPriceBulkUpdateService } = require('./price-import/price-bulk-update.service');
+const { createPricePublicationService } = require('./price-publication/price-publication.service');
+const { createPricesRouter } = require('./prices/prices.routes');
 
 function createApp({
   database = pool,
@@ -202,6 +208,27 @@ function createApp({
   }
 
   if (authService && authenticate) {
+    const priceService = createPriceService({ database });
+    const promotionService = createPromotionService({ database });
+    const priceScheduleService = createPriceScheduleService({ database, priceService });
+    const priceBulkUpdateService = createPriceBulkUpdateService({ database, priceService });
+    const pricePublicationService = createPricePublicationService({ database, priceService });
+    app.locals.prices = {
+      priceService,
+      promotionService,
+      priceScheduleService,
+      priceBulkUpdateService,
+      pricePublicationService,
+    };
+    app.locals.priceScheduleService = priceScheduleService;
+    app.use('/api/v2', createPricesRouter({
+      authenticate,
+      priceService,
+      promotionService,
+      priceScheduleService,
+      priceBulkUpdateService,
+      pricePublicationService,
+    }));
     app.use('/api/v2/admin/operations', createOperationsRouter({
       database,
       authenticate,
