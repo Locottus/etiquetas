@@ -1,0 +1,83 @@
+name: V2 Frontends Deploy (S3 + CloudFront)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "V2/apps/frontend-administrator-v2/**"
+      - "V2/apps/frontend-customer-v2/**"
+      - "V2/packages/shared-ui/**"
+      - ".github/workflows/v2-frontends-deploy-s3-cloudfront.yml"
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: v2-frontends-s3-prod
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION }}
+  FRONTEND_BUCKET: ${{ vars.V2_FRONTEND_BUCKET }}
+  CLOUDFRONT_DISTRIBUTION_ID: ${{ vars.V2_CLOUDFRONT_DISTRIBUTION_ID }}
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Install and build customer portal
+        working-directory: V2/apps/frontend-customer-v2
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run build
+
+      - name: Install and build administrator portal
+        working-directory: V2/apps/frontend-administrator-v2
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run build -- --base-href /administrator/
+
+      - name: Upload customer portal to S3 root
+        run: |
+          set -euo pipefail
+          aws s3 sync \
+            V2/apps/frontend-customer-v2/dist/frontend-customer-v2/browser/ \
+            "s3://${FRONTEND_BUCKET}/" \
+            --delete
+
+      - name: Upload administrator portal to /administrator
+        run: |
+          set -euo pipefail
+          aws s3 sync \
+            V2/apps/frontend-administrator-v2/dist/frontend-administrator-v2/browser/ \
+            "s3://${FRONTEND_BUCKET}/administrator/" \
+            --delete
+
+      - name: Invalidate CloudFront cache
+        run: |
+          set -euo pipefail
+          aws cloudfront create-invalidation \
+            --distribution-id "${CLOUDFRONT_DISTRIBUTION_ID}" \
+            --paths "/*"
+

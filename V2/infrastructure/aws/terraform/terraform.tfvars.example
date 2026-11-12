@@ -1,0 +1,62 @@
+aws_region  = "us-east-1"
+project     = "fast-price-v2"
+environment = "prod"
+
+vpc_id         = "vpc-xxxxxxxx"
+alb_subnet_ids = ["subnet-public-a", "subnet-public-b"]
+ecs_subnet_ids = ["subnet-private-a", "subnet-private-b"]
+
+acm_certificate_arn            = "arn:aws:acm:us-east-1:123456789012:certificate/alb-cert-id"
+cloudfront_acm_certificate_arn = "arn:aws:acm:us-east-1:123456789012:certificate/cloudfront-cert-id"
+
+domain_aliases = ["fast-price.com", "www.fast-price.com"]
+
+ecr_repository_name = "fast-price-v2-backend"
+frontend_bucket_name = "fast-price-v2-frontend-prod"
+
+backend_container_name  = "backend-v2"
+backend_container_port  = 5000
+backend_container_image = "123456789012.dkr.ecr.us-east-1.amazonaws.com/fast-price-v2-backend:bootstrap"
+
+ecs_task_cpu      = 1024
+ecs_task_memory   = 2048
+ecs_desired_count = 2
+
+backend_environment = {
+  NODE_ENV                     = "production"
+  PORT                         = "5000"
+  V2_DEMO_MODE                 = "false"
+  V2_JWT_EXPIRES_IN            = "8h"
+  V2_CORS_ORIGINS              = "https://fast-price.com,https://www.fast-price.com"
+  V2_TRUST_PROXY               = "1"
+  V2_DB_SCHEMA                 = "esl_v2"
+  V2_DB_SSL_MODE               = "verify-full"
+  V2_DB_SSL_CA                 = "infrastructure/db/certs/global-bundle.pem"
+  V2_ASYNC_IMPORT_MAX_ROWS     = "50000"
+  V2_WORKER_STALE_SECONDS      = "90"
+  V2_QUEUE_ALERT_SECONDS       = "300"
+  V2_ALLOW_ADMIN_SUPPORT_MODE  = "false"
+  V2_EMAIL_ENABLED             = "false"
+  V2_EMAIL_RETENTION_DAYS      = "7"
+}
+
+backend_secrets = {
+  V2_JWT_SECRET                 = "arn:aws:secretsmanager:us-east-1:123456789012:secret:fast-price/v2/jwt"
+  V2_SECRET_ENCRYPTION_KEY      = "arn:aws:secretsmanager:us-east-1:123456789012:secret:fast-price/v2/encryption"
+  V2_BOOTSTRAP_ADMIN_EMAIL      = "arn:aws:secretsmanager:us-east-1:123456789012:secret:fast-price/v2/bootstrap-admin-email"
+  V2_BOOTSTRAP_ADMIN_PASSWORD   = "arn:aws:secretsmanager:us-east-1:123456789012:secret:fast-price/v2/bootstrap-admin-password"
+  V2_DB_HOST                    = "arn:aws:secretsmanager:us-east-1:123456789012:secret:fast-price/v2/db-host"
+  V2_DB_PORT                    = "arn:aws:secretsmanager:us-east-1:123456789012:secret:fast-price/v2/db-port"
+  V2_DB_NAME                    = "arn:aws:secretsmanager:us-east-1:123456789012:secret:fast-price/v2/db-name"
+  V2_DB_USER                    = "arn:aws:secretsmanager:us-east-1:123456789012:secret:fast-price/v2/db-user"
+  V2_DB_PASSWORD                = "arn:aws:secretsmanager:us-east-1:123456789012:secret:fast-price/v2/db-password"
+}
+
+backend_secret_arns_for_execution_role = [
+  "arn:aws:secretsmanager:us-east-1:123456789012:secret:fast-price/v2/*"
+]
+
+github_repository            = "Locottus/etiquetas"
+create_github_oidc_provider = false
+github_oidc_provider_arn     = "arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com"
+

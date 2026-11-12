@@ -1,0 +1,90 @@
+services:
+  smtp-api:
+    build: ./smtp-api
+    restart: unless-stopped
+    environment:
+      SMTP_PUBLIC_BASE_URL: ${SMTP_PUBLIC_BASE_URL:?SMTP_PUBLIC_BASE_URL required}
+      SMTP_API_TOKEN: ${SMTP_API_TOKEN:?SMTP_API_TOKEN required}
+      SMTP_HOST: ${SMTP_HOST:-smtp-server}
+      SMTP_PORT: ${SMTP_PORT:-25}
+      SMTP_SECURE: "${SMTP_SECURE:-false}"
+      SMTP_SENDER_DOMAIN: ${SMTP_SENDER_DOMAIN:?SMTP_SENDER_DOMAIN required}
+      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:?SMTP_FROM_EMAIL required}
+      SMTP_FROM_NAME: ${SMTP_FROM_NAME:?SMTP_FROM_NAME required}
+      SMTP_CONNECTION_TIMEOUT: ${SMTP_CONNECTION_TIMEOUT:-10000}
+      SMTP_GREETING_TIMEOUT: ${SMTP_GREETING_TIMEOUT:-10000}
+      SMTP_SOCKET_TIMEOUT: ${SMTP_SOCKET_TIMEOUT:-30000}
+      SMTP_MAX_RECIPIENTS: ${SMTP_MAX_RECIPIENTS:-50}
+      SMTP_MAX_BULK_MESSAGES: ${SMTP_MAX_BULK_MESSAGES:-50}
+      SMTP_MAX_ATTACHMENT_BYTES: ${SMTP_MAX_ATTACHMENT_BYTES:-5242880}
+      SMTP_MAX_TOTAL_ATTACHMENT_BYTES: ${SMTP_MAX_TOTAL_ATTACHMENT_BYTES:-10485760}
+      SMTP_JSON_LIMIT: ${SMTP_JSON_LIMIT:-16mb}
+      SMTP_RATE_WINDOW_MS: ${SMTP_RATE_WINDOW_MS:-60000}
+      SMTP_RATE_MAX: ${SMTP_RATE_MAX:-60}
+      SMTP_DB_PATH: /data/mail.sqlite
+    ports:
+      - "127.0.0.1:${SMTP_API_BIND_PORT:-5090}:3000"
+    volumes:
+      - api-data:/data
+    networks:
+      mail:
+        ipv4_address: ${SMTP_API_IP:-172.29.56.2}
+    depends_on:
+      smtp-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "healthcheck.js"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    mem_limit: 512m
+    cpus: 1.0
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+  smtp-server:
+    build: ./smtp-server
+    restart: unless-stopped
+    environment:
+      SMTP_API_IP: ${SMTP_API_IP:-172.29.56.2}
+      SMTP_SENDER_DOMAIN: ${SMTP_SENDER_DOMAIN:?SMTP_SENDER_DOMAIN required}
+      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:?SMTP_FROM_EMAIL required}
+      SMTP_MYHOSTNAME: ${SMTP_MYHOSTNAME:?SMTP_MYHOSTNAME required}
+      SMTP_DELIVERY_MODE: ${SMTP_DELIVERY_MODE:-direct}
+      SMTP_RELAY_HOST: ${SMTP_RELAY_HOST:-}
+      SMTP_RELAY_PORT: ${SMTP_RELAY_PORT:-587}
+      SMTP_RELAY_USER: ${SMTP_RELAY_USER:-}
+      DKIM_SELECTOR: ${DKIM_SELECTOR:-mail}
+      SMTP_MESSAGE_SIZE_LIMIT: ${SMTP_MESSAGE_SIZE_LIMIT:-15728640}
+    volumes:
+      - postfix-queue:/var/spool/postfix
+      - dkim-keys:/var/lib/smtp-dkim
+      - ./secrets:/run/smtp-secrets:ro
+    networks:
+      mail:
+        ipv4_address: ${SMTP_SERVER_IP:-172.29.56.3}
+    healthcheck:
+      test: ["CMD-SHELL", "postfix status && pgrep -x opendkim >/dev/null"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    mem_limit: 512m
+    cpus: 1.0
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+networks:
+  mail:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: ${SMTP_NETWORK_SUBNET:-172.29.56.0/24}
+volumes:
+  postfix-queue:
+  dkim-keys:
+  api-data:

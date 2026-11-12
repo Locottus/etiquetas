@@ -46,6 +46,7 @@ This folder contains the new V2 program for a multi-provider ESL CRM platform.
 
 For a complete Windows/PowerShell walkthrough, including both Angular portals, see [Manual para levantar ESL CRM V2](./docs/LEVANTAR-V2.md).
 User manuals for the deployed portals are available at [Administrator V2 manual](./docs/MANUAL_USUARIO_ADMIN_V2.md) and [Customer V2 manual](./docs/MANUAL_USUARIO_CLIENTE_V2.md).
+For automated serverless AWS deployments (ECS Fargate + S3/CloudFront), see [Deploy AWS serverless automatico](./docs/DEPLOY_AWS_SERVERLESS_AUTOMATICO.md).
 
 ## Multiprovider workspace improvements
 

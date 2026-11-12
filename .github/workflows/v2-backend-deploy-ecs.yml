@@ -1,0 +1,173 @@
+name: V2 Backend Deploy (ECS)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "V2/apps/backend-v2/**"
+      - "V2/packages/**"
+      - "V2/infrastructure/db/**"
+      - "V2/apps/backend-v2/Dockerfile"
+      - ".github/workflows/v2-backend-deploy-ecs.yml"
+  workflow_dispatch:
+    inputs:
+      run_migrations:
+        description: "Run database migrations before deploy"
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: v2-backend-ecs-prod
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION }}
+  ECR_REPOSITORY: ${{ vars.V2_ECR_REPOSITORY }}
+  ECS_CLUSTER: ${{ vars.V2_ECS_CLUSTER }}
+  ECS_SERVICE: ${{ vars.V2_ECS_SERVICE }}
+  ECS_TASK_FAMILY: ${{ vars.V2_ECS_TASK_FAMILY }}
+  ECS_CONTAINER_NAME: ${{ vars.V2_ECS_CONTAINER_NAME }}
+  ECS_SUBNETS: ${{ vars.V2_ECS_SUBNETS }}
+  ECS_SECURITY_GROUPS: ${{ vars.V2_ECS_SECURITY_GROUPS }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Run backend tests
+        working-directory: V2/apps/backend-v2
+        run: |
+          set -euo pipefail
+          npm ci
+          npm test
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push image
+        id: image
+        run: |
+          set -euo pipefail
+          REGISTRY="${{ steps.login-ecr.outputs.registry }}"
+          IMAGE_TAG="${GITHUB_SHA}"
+          IMAGE_URI="${REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG}"
+
+          docker build \
+            -f V2/apps/backend-v2/Dockerfile \
+            -t "${IMAGE_URI}" \
+            V2
+
+          docker push "${IMAGE_URI}"
+          echo "image_uri=${IMAGE_URI}" >> "$GITHUB_OUTPUT"
+
+      - name: Fetch current task definition
+        run: |
+          set -euo pipefail
+          aws ecs describe-task-definition \
+            --task-definition "${ECS_TASK_FAMILY}" \
+            --query 'taskDefinition' \
+            > task-def.json
+
+      - name: Register next task definition revision
+        id: taskdef
+        run: |
+          set -euo pipefail
+          jq \
+            --arg image "${{ steps.image.outputs.image_uri }}" \
+            --arg cname "${ECS_CONTAINER_NAME}" \
+            '
+              .containerDefinitions = (
+                .containerDefinitions | map(
+                  if .name == $cname then .image = $image else . end
+                )
+              )
+              | del(
+                .taskDefinitionArn,
+                .revision,
+                .status,
+                .requiresAttributes,
+                .compatibilities,
+                .registeredAt,
+                .registeredBy
+              )
+            ' task-def.json > task-def-next.json
+
+          TASK_DEF_ARN="$(aws ecs register-task-definition \
+            --cli-input-json file://task-def-next.json \
+            --query 'taskDefinition.taskDefinitionArn' \
+            --output text)"
+
+          echo "task_definition_arn=${TASK_DEF_ARN}" >> "$GITHUB_OUTPUT"
+
+      - name: Run DB migrations
+        if: ${{ github.event_name == 'push' || inputs.run_migrations }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${ECS_SUBNETS}" || -z "${ECS_SECURITY_GROUPS}" ]]; then
+            echo "ECS_SUBNETS and ECS_SECURITY_GROUPS must be configured in repository variables."
+            exit 1
+          fi
+
+          NETWORK_CONFIG="awsvpcConfiguration={subnets=[${ECS_SUBNETS}],securityGroups=[${ECS_SECURITY_GROUPS}],assignPublicIp=DISABLED}"
+
+          TASK_ARN="$(aws ecs run-task \
+            --cluster "${ECS_CLUSTER}" \
+            --task-definition "${{ steps.taskdef.outputs.task_definition_arn }}" \
+            --launch-type FARGATE \
+            --network-configuration "${NETWORK_CONFIG}" \
+            --overrides "{\"containerOverrides\":[{\"name\":\"${ECS_CONTAINER_NAME}\",\"command\":[\"npm\",\"run\",\"db:migrate\",\"--\",\"--apply\"]}]}" \
+            --query 'tasks[0].taskArn' \
+            --output text)"
+
+          if [[ "${TASK_ARN}" == "None" || -z "${TASK_ARN}" ]]; then
+            echo "Migration task failed to start."
+            exit 1
+          fi
+
+          aws ecs wait tasks-stopped --cluster "${ECS_CLUSTER}" --tasks "${TASK_ARN}"
+
+          EXIT_CODE="$(aws ecs describe-tasks \
+            --cluster "${ECS_CLUSTER}" \
+            --tasks "${TASK_ARN}" \
+            --query "tasks[0].containers[?name=='${ECS_CONTAINER_NAME}'].exitCode | [0]" \
+            --output text)"
+
+          if [[ "${EXIT_CODE}" != "0" ]]; then
+            echo "Migration failed with exit code ${EXIT_CODE}."
+            exit 1
+          fi
+
+      - name: Deploy service
+        run: |
+          set -euo pipefail
+          aws ecs update-service \
+            --cluster "${ECS_CLUSTER}" \
+            --service "${ECS_SERVICE}" \
+            --task-definition "${{ steps.taskdef.outputs.task_definition_arn }}"
+
+          aws ecs wait services-stable \
+            --cluster "${ECS_CLUSTER}" \
+            --services "${ECS_SERVICE}"
