@@ -33,7 +33,14 @@ test('publication does not mark label as published only from provider acceptance
 
   const service = createPricePublicationService({
     database,
-    priceService: { getPrice: async () => ({ id: priceId, companyId, productId, storeId, amount: '10.0000', currency: 'USD', isActive: true }) }
+    priceService: {
+      getPrice: async () => ({ id: priceId, companyId, productId, storeId, amount: '10.0000', currency: 'USD', isActive: true, priceType: 'regular' }),
+      resolveEffectivePrice: async () => ({
+        id: priceId, amount: '10.0000', baseAmount: '10.0000', currency: 'USD',
+        appliedPromotions: [], promotionConflicts: [],
+      }),
+    },
+    productSync: { enqueue: async () => ({ queued: 1, status: 'queued' }) },
   });
 
   const result = await service.publishPrice({
@@ -44,9 +51,10 @@ test('publication does not mark label as published only from provider acceptance
   });
 
   assert.equal(result.events.length, 1);
-  assert.equal(result.events[0].status, 'publication_requires_verification');
+  assert.equal(result.events[0].status, 'publication_processing');
   assert.equal(inserts.length, 1);
-  assert.match(inserts[0].sql, /publication_requires_verification/);
+  assert.match(inserts[0].sql, /publication_processing/);
+  assert.doesNotMatch(inserts[0].sql, /acceptedByProvider/);
 });
 
 test('publication with no bound label keeps pending price event', async () => {
@@ -62,7 +70,13 @@ test('publication with no bound label keeps pending price event', async () => {
 
   const service = createPricePublicationService({
     database,
-    priceService: { getPrice: async () => ({ id: priceId, companyId, productId, storeId, amount: '10.0000', currency: 'USD', isActive: true }) }
+    priceService: {
+      getPrice: async () => ({ id: priceId, companyId, productId, storeId, amount: '10.0000', currency: 'USD', isActive: true, priceType: 'regular' }),
+      resolveEffectivePrice: async () => ({
+        id: priceId, amount: '10.0000', baseAmount: '10.0000', currency: 'USD',
+        appliedPromotions: [], promotionConflicts: [],
+      }),
+    }
   });
   const result = await service.publishPrice({ companyId, priceId, actorUserId: null, correlationId: 'corr-2' });
 

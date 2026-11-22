@@ -24,6 +24,9 @@ export interface PricePublicationEvent {
   status: string;
   providerStatus: string | null;
   requestedAt: string;
+  publishedAmount: string | null;
+  confirmedAt: string | null;
+  errorCode: string | null;
 }
 
 export interface ScheduledPriceChange {
@@ -41,13 +44,44 @@ export interface ScheduledPriceChange {
   lastErrorDetail: string | null;
 }
 
+export interface PricingProduct {
+  id: string;
+  storeId: string | null;
+  storeName: string | null;
+  sku: string | null;
+  gtin: string | null;
+  title: string;
+  price: number | null;
+  currency: string | null;
+  status: string;
+}
+
+export interface EffectivePrice {
+  id: string | null;
+  productId: string;
+  storeId: string | null;
+  amount: string;
+  baseAmount: string;
+  currency: string;
+  appliedPromotions: string[];
+  promotionConflicts: string[];
+}
+
 @Injectable({ providedIn: 'root' })
 export class PricingService {
   private readonly http = inject(HttpClient);
   private readonly base = '/api/v2/companies';
+  private readonly requestKeys = new Map<string, string>();
 
   prices(companyId: string): Promise<{ prices: ProductPrice[] }> {
     return firstValueFrom(this.http.get<{ prices: ProductPrice[] }>(`${this.base}/${encodeURIComponent(companyId)}/prices`));
+  }
+
+  products(companyId: string): Promise<{ products: PricingProduct[] }> {
+    return firstValueFrom(this.http.get<{ products: PricingProduct[] }>(
+      `/api/v2/admin/companies/${encodeURIComponent(companyId)}/products`,
+      { params: { status: 'active' } }
+    ));
   }
 
   createPrice(companyId: string, payload: {
@@ -59,7 +93,10 @@ export class PricingService {
     effectiveFrom?: string;
     effectiveTo?: string;
   }): Promise<{ price: ProductPrice }> {
-    return firstValueFrom(this.http.post<{ price: ProductPrice }>(`${this.base}/${encodeURIComponent(companyId)}/prices`, payload));
+    return firstValueFrom(this.http.post<{ price: ProductPrice }>(
+      `${this.base}/${encodeURIComponent(companyId)}/prices`, payload,
+      { headers: { 'Idempotency-Key': this.keyFor('create-price', payload) } }
+    ));
   }
 
   schedule(companyId: string, payload: {
@@ -73,7 +110,8 @@ export class PricingService {
   }): Promise<{ scheduled: { id: string; status: string; scheduledFor: string; timezone: string } }> {
     return firstValueFrom(this.http.post<{ scheduled: { id: string; status: string; scheduledFor: string; timezone: string } }>(
       `${this.base}/${encodeURIComponent(companyId)}/prices/scheduled`,
-      payload
+      payload,
+      { headers: { 'Idempotency-Key': this.keyFor('schedule-price', payload) } }
     ));
   }
 
@@ -92,8 +130,18 @@ export class PricingService {
     ));
   }
 
+  cancelScheduled(companyId: string, scheduleId: string): Promise<{ scheduled: { id: string; status: string } }> {
+    return firstValueFrom(this.http.post<{ scheduled: { id: string; status: string } }>(
+      `${this.base}/${encodeURIComponent(companyId)}/prices/scheduled/${encodeURIComponent(scheduleId)}/cancel`,
+      {}
+    ));
+  }
+
   bulk(companyId: string, payload: Record<string, unknown>): Promise<Record<string, unknown>> {
-    return firstValueFrom(this.http.post<Record<string, unknown>>(`${this.base}/${encodeURIComponent(companyId)}/prices/bulk`, payload));
+    return firstValueFrom(this.http.post<Record<string, unknown>>(
+      `${this.base}/${encodeURIComponent(companyId)}/prices/bulk`, payload,
+      { headers: { 'Idempotency-Key': this.keyFor('bulk-price', payload) } }
+    ));
   }
 
   promotions(companyId: string): Promise<{ promotions: unknown[] }> {
@@ -101,18 +149,38 @@ export class PricingService {
   }
 
   createPromotion(companyId: string, payload: Record<string, unknown>): Promise<{ promotion: unknown }> {
-    return firstValueFrom(this.http.post<{ promotion: unknown }>(`${this.base}/${encodeURIComponent(companyId)}/promotions`, payload));
+    return firstValueFrom(this.http.post<{ promotion: unknown }>(
+      `${this.base}/${encodeURIComponent(companyId)}/promotions`, payload,
+      { headers: { 'Idempotency-Key': this.keyFor('create-promotion', payload) } }
+    ));
   }
 
   publish(companyId: string, priceId: string): Promise<{ publication: { priceId: string; events: unknown[] } }> {
     return firstValueFrom(this.http.post<{ publication: { priceId: string; events: unknown[] } }>(
       `${this.base}/${encodeURIComponent(companyId)}/prices/${encodeURIComponent(priceId)}/publish`,
-      {}
+      {},
+      { headers: { 'Idempotency-Key': this.keyFor('publish-price', { priceId }) } }
     ));
   }
 
   publicationEvents(companyId: string): Promise<{ events: PricePublicationEvent[] }> {
     return firstValueFrom(this.http.get<{ events: PricePublicationEvent[] }>(`${this.base}/${encodeURIComponent(companyId)}/price-publication-events`));
+  }
+
+  effective(companyId: string, productId: string, storeId?: string | null): Promise<{ effective: EffectivePrice }> {
+    const params: Record<string, string> = {};
+    if (storeId) params['storeId'] = storeId;
+    return firstValueFrom(this.http.get<{ effective: EffectivePrice }>(
+      `${this.base}/${encodeURIComponent(companyId)}/products/${encodeURIComponent(productId)}/effective-price`,
+      { params }
+    ));
+  }
+
+  confirmPublication(companyId: string, eventId: string, verifiedAmount?: string): Promise<{ publication: unknown }> {
+    return firstValueFrom(this.http.post<{ publication: unknown }>(
+      `${this.base}/${encodeURIComponent(companyId)}/price-publication-events/${encodeURIComponent(eventId)}/confirm`,
+      verifiedAmount ? { verifiedAmount } : {}
+    ));
   }
 
   async downloadProductsExport(companyId: string): Promise<void> {
@@ -138,5 +206,14 @@ export class PricingService {
     anchor.download = fileName;
     anchor.click();
     URL.revokeObjectURL(url);
+  }
+
+  private keyFor(operation: string, payload: unknown): string {
+    const signature = `${operation}:${JSON.stringify(payload)}`;
+    const existing = this.requestKeys.get(signature);
+    if (existing) return existing;
+    const key = globalThis.crypto.randomUUID();
+    this.requestKeys.set(signature, key);
+    return key;
   }
 }

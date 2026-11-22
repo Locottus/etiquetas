@@ -7,6 +7,15 @@ comprobarlo de nuevo antes de actuar. No contiene credenciales.
 ## Actualización 09/11/2026 (precios/promociones)
 
 - Migración `017_pricing_promotions_domain.sql` aplicada en RDS (`esl_v2`).
+- Migraciones `018_price_processing_leases.sql` y
+  `019_pricing_idempotency.sql` aplicadas en RDS el 21/11/2026.
+- Respaldos TLS previos:
+  - `esl_v2-2026-11-21T23-24-49-420Z.dump`, SHA256
+    `ffb8f1cc3216a465e64b5e11492d59868438609ac7f5403f41edfcdd7f553a91`
+  - `esl_v2-2026-11-21T23-42-36-424Z.dump`, SHA256
+    `2a69c64e3f08d870878e43df803e46a27ea249531f319e69c72546eeb9b35525`
+- `npm run db:audit`: controles 018 y 019 en `true`, sin sesiones API durante la
+  migración.
 - Respaldo previo verificado TLS:
   - `C:\Users\herli\AppData\Local\Temp\esl-v2-backups\esl_v2-2026-11-09T17-15-57-977Z.dump`
   - SHA256 `44caf9e06aaf55c087513f2d954b18cbe4b215884ccea6d838e1739b288efaa7`
@@ -17,6 +26,9 @@ comprobarlo de nuevo antes de actuar. No contiene credenciales.
   - worker `priceScheduler` en backend (`V2_PRICE_SCHEDULER_INTERVAL_MS`, default 5000 ms)
   - heartbeat en observabilidad para el worker
   - endpoints de operación para list/retry de programaciones fallidas
+  - cancelación de programaciones, leases multiinstancia y claves de idempotencia
+    persistentes
+  - publicación ESL conectada a la cola real y confirmación física separada
 
 ## 1. Estado Actual
 

@@ -409,6 +409,8 @@ CREATE TABLE IF NOT EXISTS scheduled_price_changes (
   scheduled_for TIMESTAMPTZ NOT NULL,
   timezone VARCHAR(80) NOT NULL,
   attempts INTEGER NOT NULL DEFAULT 0,
+  lease_token UUID,
+  lease_until TIMESTAMPTZ,
   last_attempt_at TIMESTAMPTZ,
   last_error_code VARCHAR(80),
   last_error_detail TEXT,
@@ -420,6 +422,8 @@ CREATE TABLE IF NOT EXISTS scheduled_price_changes (
 );
 CREATE INDEX IF NOT EXISTS ix_scheduled_price_changes_queue
   ON scheduled_price_changes(status, scheduled_for, company_id);
+CREATE INDEX IF NOT EXISTS ix_scheduled_price_changes_lease
+  ON scheduled_price_changes(status, lease_until, scheduled_for);
 
 CREATE TABLE IF NOT EXISTS price_lists (
   id UUID PRIMARY KEY,
@@ -572,3 +576,21 @@ CREATE INDEX IF NOT EXISTS ix_price_publication_events_company_status_time
   ON price_publication_events(company_id, status, created_at DESC);
 CREATE INDEX IF NOT EXISTS ix_price_publication_events_product_store
   ON price_publication_events(company_id, product_id, store_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS ix_price_publication_events_correlation
+  ON price_publication_events(correlation_id, product_id, connection_id, status);
+
+CREATE TABLE IF NOT EXISTS pricing_request_receipts (
+  company_id UUID NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  idempotency_key VARCHAR(120) NOT NULL,
+  operation VARCHAR(80) NOT NULL,
+  request_hash CHAR(64) NOT NULL,
+  request_token UUID NOT NULL,
+  status VARCHAR(20) NOT NULL DEFAULT 'processing' CHECK (status IN ('processing','completed')),
+  response_status SMALLINT,
+  response_body JSONB,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (company_id, idempotency_key)
+);
+CREATE INDEX IF NOT EXISTS ix_pricing_request_receipts_cleanup
+  ON pricing_request_receipts(status, updated_at);

@@ -41,6 +41,7 @@ const { createPriceScheduleService } = require('./price-scheduler/price-schedule
 const { createPriceBulkUpdateService } = require('./price-import/price-bulk-update.service');
 const { createPricePublicationService } = require('./price-publication/price-publication.service');
 const { createPricesRouter } = require('./prices/prices.routes');
+const { createPricingIdempotency } = require('./prices/idempotency');
 
 function createApp({
   database = pool,
@@ -123,6 +124,27 @@ function createApp({
     : null;
   const authenticate = authService ? createAuthenticationMiddleware({ jwtSecret, database }) : null;
   app.locals.authService = authService;
+  let priceService = null;
+  let promotionService = null;
+  let priceScheduleService = null;
+  let priceBulkUpdateService = null;
+  let pricePublicationService = null;
+  let pricingIdempotency = null;
+
+  if (authService && authenticate) {
+    promotionService = createPromotionService({ database });
+    priceService = createPriceService({ database, promotionService });
+    priceScheduleService = createPriceScheduleService({ database, priceService });
+    priceBulkUpdateService = createPriceBulkUpdateService({ database, priceService });
+    pricePublicationService = createPricePublicationService({ database, priceService });
+    pricingIdempotency = createPricingIdempotency({ database });
+    app.locals.prices = {
+      priceService, promotionService, priceScheduleService,
+      priceBulkUpdateService, pricePublicationService,
+      pricingIdempotency,
+    };
+    app.locals.priceScheduleService = priceScheduleService;
+  }
 
   if (authService && authenticate) {
     app.use('/api/v2/admin/mail', createEmailRouter({ service: emailService, authenticate, authorizeAdmin: requireRoles('platform_admin') }));
@@ -145,6 +167,8 @@ function createApp({
       authenticate,
       authorizeAdmin: requireRoles('platform_admin'),
       authorizeCustomer: requireRoles('customer'),
+      priceService,
+      pricingIdempotency,
     }));
   } else if (productionRegistry) {
     if (!authService || !authenticate) {
@@ -152,6 +176,8 @@ function createApp({
     }
 
     const productSync = createProductSyncService({ database, registry: productionRegistry });
+    priceService?.setProductSync(productSync);
+    pricePublicationService?.setProductSync(productSync);
     const reconciliation = createReconciliationService({ database, registry: productionRegistry, productSync });
     app.locals.productSync = productSync;
     app.locals.operational = createOperationalHealth({ database, metrics });
@@ -178,6 +204,8 @@ function createApp({
       }),
       authenticate,
       authorizeAdmin: requireRoles('platform_admin'),
+      priceService,
+      pricingIdempotency,
     }));
     const asyncOperations = process.env.V2_ASYNC_OPERATIONS === 'true';
     const bindingService = createSimulatorBindingService({ database, registry: productionRegistry, mode: 'production', outbox: asyncOperations, productSync });
@@ -204,23 +232,12 @@ function createApp({
       mode: 'production',
       allowSupportMode: process.env.V2_ALLOW_ADMIN_SUPPORT_MODE === 'true',
       productSync,
+      priceService,
+      pricingIdempotency,
     }));
   }
 
-  if (authService && authenticate) {
-    const priceService = createPriceService({ database });
-    const promotionService = createPromotionService({ database });
-    const priceScheduleService = createPriceScheduleService({ database, priceService });
-    const priceBulkUpdateService = createPriceBulkUpdateService({ database, priceService });
-    const pricePublicationService = createPricePublicationService({ database, priceService });
-    app.locals.prices = {
-      priceService,
-      promotionService,
-      priceScheduleService,
-      priceBulkUpdateService,
-      pricePublicationService,
-    };
-    app.locals.priceScheduleService = priceScheduleService;
+  if (authService && authenticate && priceService) {
     app.use('/api/v2', createPricesRouter({
       authenticate,
       priceService,
@@ -228,6 +245,7 @@ function createApp({
       priceScheduleService,
       priceBulkUpdateService,
       pricePublicationService,
+      pricingIdempotency,
     }));
     app.use('/api/v2/admin/operations', createOperationsRouter({
       database,

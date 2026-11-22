@@ -60,9 +60,11 @@ function createPricesRouter({
   priceScheduleService,
   priceBulkUpdateService,
   pricePublicationService,
+  pricingIdempotency,
 }) {
   const router = Router();
   const authorizeCompany = createCompanyAuthorizer();
+  const idempotency = pricingIdempotency ?? { execute: ({ action }) => action() };
   router.use(authenticate);
 
   router.get('/companies/:companyId/prices', authorizeCompany, async (request, response, next) => {
@@ -80,25 +82,37 @@ function createPricesRouter({
 
   router.post('/companies/:companyId/prices', authorizeCompany, guardForbiddenScopeOverrides, async (request, response, next) => {
     try {
-      const price = await priceService.createPrice({
-        companyId: request.params.companyId,
-        actorUserId: request.auth.sub,
-        data: request.body ?? {},
+      const result = await idempotency.execute({
+        companyId: request.params.companyId, request, operation: 'create-price',
+        action: async () => {
+          const price = await priceService.createPrice({
+            companyId: request.params.companyId,
+            actorUserId: request.auth.sub,
+            data: request.body ?? {},
+          });
+          return { status: 201, body: { price } };
+        },
       });
-      response.status(201).json({ price });
+      response.status(result.status).json(result.body);
     } catch (error) { next(error); }
   });
 
   router.patch('/companies/:companyId/prices/:priceId', authorizeCompany, guardForbiddenScopeOverrides, async (request, response, next) => {
     try {
       if (!UUID.test(request.params.priceId)) return sendProblem(request, response, 400, 'INVALID_REQUEST', 'Invalid request', 'priceId must be a UUID.');
-      const price = await priceService.updatePrice({
-        companyId: request.params.companyId,
-        priceId: request.params.priceId,
-        actorUserId: request.auth.sub,
-        patch: request.body ?? {},
+      const result = await idempotency.execute({
+        companyId: request.params.companyId, request, operation: `update-price:${request.params.priceId}`,
+        action: async () => {
+          const price = await priceService.updatePrice({
+            companyId: request.params.companyId,
+            priceId: request.params.priceId,
+            actorUserId: request.auth.sub,
+            patch: request.body ?? {},
+          });
+          return { status: 200, body: { price } };
+        },
       });
-      response.json({ price });
+      response.status(result.status).json(result.body);
     } catch (error) { next(error); }
   });
 
@@ -109,29 +123,55 @@ function createPricesRouter({
         companyId: request.params.companyId,
         priceId: request.params.priceId,
       });
+
+      router.get('/companies/:companyId/products/:productId/effective-price', authorizeCompany, async (request, response, next) => {
+        try {
+          if (!UUID.test(request.params.productId)) return sendProblem(request, response, 400, 'INVALID_REQUEST', 'Invalid request', 'productId must be a UUID.');
+          const effective = await priceService.resolveEffectivePrice({
+            companyId: request.params.companyId,
+            productId: request.params.productId,
+            storeId: request.query.storeId ?? null,
+            effectiveAt: request.query.effectiveAt ?? new Date().toISOString(),
+            priceType: request.query.priceType ?? 'regular',
+          });
+          response.json({ effective });
+        } catch (error) { next(error); }
+      });
       response.json({ history });
     } catch (error) { next(error); }
   });
 
   router.post('/companies/:companyId/prices/bulk', authorizeCompany, guardForbiddenScopeOverrides, async (request, response, next) => {
     try {
-      const result = await priceBulkUpdateService.previewOrCommit({
-        companyId: request.params.companyId,
-        actorUserId: request.auth.sub,
-        payload: request.body ?? {},
+      const result = await idempotency.execute({
+        companyId: request.params.companyId, request, operation: 'bulk-price',
+        action: async () => ({
+          status: 200,
+          body: await priceBulkUpdateService.previewOrCommit({
+            companyId: request.params.companyId,
+            actorUserId: request.auth.sub,
+            payload: request.body ?? {},
+          }),
+        }),
       });
-      response.json(result);
+      response.status(result.status).json(result.body);
     } catch (error) { next(error); }
   });
 
   router.post('/companies/:companyId/prices/scheduled', authorizeCompany, guardForbiddenScopeOverrides, async (request, response, next) => {
     try {
-      const scheduled = await priceScheduleService.schedule({
-        companyId: request.params.companyId,
-        actorUserId: request.auth.sub,
-        payload: request.body ?? {},
+      const result = await idempotency.execute({
+        companyId: request.params.companyId, request, operation: 'schedule-price',
+        action: async () => {
+          const scheduled = await priceScheduleService.schedule({
+            companyId: request.params.companyId,
+            actorUserId: request.auth.sub,
+            payload: request.body ?? {},
+          });
+          return { status: 201, body: { scheduled } };
+        },
       });
-      response.status(201).json({ scheduled });
+      response.status(result.status).json(result.body);
     } catch (error) { next(error); }
   });
 
@@ -155,6 +195,17 @@ function createPricesRouter({
         companyId: request.params.companyId,
         scheduleId: request.params.scheduleId,
       });
+
+      router.post('/companies/:companyId/prices/scheduled/:scheduleId/cancel', authorizeCompany, async (request, response, next) => {
+        try {
+          if (!UUID.test(request.params.scheduleId)) return sendProblem(request, response, 400, 'INVALID_REQUEST', 'Invalid request', 'scheduleId must be a UUID.');
+          const scheduled = await priceScheduleService.cancel({
+            companyId: request.params.companyId,
+            scheduleId: request.params.scheduleId,
+          });
+          response.json({ scheduled });
+        } catch (error) { next(error); }
+      });
       response.json({ scheduled });
     } catch (error) { next(error); }
   });
@@ -173,12 +224,18 @@ function createPricesRouter({
 
   router.post('/companies/:companyId/promotions', authorizeCompany, guardForbiddenScopeOverrides, async (request, response, next) => {
     try {
-      const promotion = await promotionService.createPromotion({
-        companyId: request.params.companyId,
-        actorUserId: request.auth.sub,
-        data: request.body ?? {},
+      const result = await idempotency.execute({
+        companyId: request.params.companyId, request, operation: 'create-promotion',
+        action: async () => {
+          const promotion = await promotionService.createPromotion({
+            companyId: request.params.companyId,
+            actorUserId: request.auth.sub,
+            data: request.body ?? {},
+          });
+          return { status: 201, body: { promotion } };
+        },
       });
-      response.status(201).json({ promotion });
+      response.status(result.status).json(result.body);
     } catch (error) { next(error); }
   });
 
@@ -188,13 +245,21 @@ function createPricesRouter({
       if (Object.hasOwn(request.body ?? {}, 'storeId') || Object.hasOwn(request.body ?? {}, 'store_id')) {
         return sendProblem(request, response, 403, 'TENANT_SCOPE_OVERRIDE_FORBIDDEN', 'Tenant scope override is forbidden', 'storeId cannot be overridden during publication.');
       }
-      const publication = await pricePublicationService.publishPrice({
-        companyId: request.params.companyId,
-        priceId: request.params.priceId,
-        actorUserId: request.auth.sub,
-        correlationId: request.correlationId,
+      const result = await idempotency.execute({
+        companyId: request.params.companyId, request, operation: `publish-price:${request.params.priceId}`,
+        action: async () => ({
+          status: 202,
+          body: {
+            publication: await pricePublicationService.publishPrice({
+              companyId: request.params.companyId,
+              priceId: request.params.priceId,
+              actorUserId: request.auth.sub,
+              correlationId: request.correlationId,
+            }),
+          },
+        }),
       });
-      response.status(202).json({ publication });
+      response.status(result.status).json(result.body);
     } catch (error) { next(error); }
   });
 
@@ -208,6 +273,23 @@ function createPricesRouter({
         storeId: request.query.storeId ?? null,
         limit,
         offset,
+      });
+
+      router.post('/companies/:companyId/price-publication-events/:eventId/confirm', authorizeCompany, async (request, response, next) => {
+        try {
+          if (request.auth.role !== 'platform_admin') {
+            return sendProblem(request, response, 403, 'AUTH_FORBIDDEN', 'Insufficient role');
+          }
+          if (!UUID.test(request.params.eventId)) return sendProblem(request, response, 400, 'INVALID_REQUEST', 'Invalid request', 'eventId must be a UUID.');
+          const publication = await pricePublicationService.confirmEvent({
+            companyId: request.params.companyId,
+            eventId: request.params.eventId,
+            actorUserId: request.auth.sub,
+            verifiedAmount: request.body?.verifiedAmount ?? null,
+            evidence: request.body?.evidence ?? null,
+          });
+          response.json({ publication });
+        } catch (error) { next(error); }
       });
       response.json({ events, limit, offset });
     } catch (error) { next(error); }

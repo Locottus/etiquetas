@@ -115,6 +115,44 @@ function createProductSyncService({ database, registry, logger = console }) {
             attr_name = EXCLUDED.attr_name, cust_features = EXCLUDED.cust_features, updated_at = NOW()
         `, [product.id, companyId, storeId, product.sku, product.gtin, product.title, product.price, product.originalPrice,
           product.promotionText, product.unitName, product.attrCategory, product.attrName, JSON.stringify(product.custFeatures)]);
+        const priceChanged = !found || Number(found.price) !== Number(item.price);
+        if (priceChanged && Number.isFinite(Number(item.price))) {
+          const effectiveAt = new Date().toISOString();
+          await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`${companyId}:${product.id}:${storeId}:regular`]);
+          const previous = (await client.query(`
+            SELECT id::text AS id, amount::text AS amount
+            FROM product_prices
+            WHERE company_id = $1::uuid AND product_id = $2::uuid
+              AND store_id IS NOT DISTINCT FROM $3::uuid AND price_type = 'regular'
+              AND is_active = TRUE AND effective_from <= $4::timestamptz
+              AND (effective_to IS NULL OR effective_to > $4::timestamptz)
+            ORDER BY effective_from DESC, created_at DESC LIMIT 1 FOR UPDATE
+          `, [companyId, product.id, storeId, effectiveAt])).rows[0];
+          if (previous) {
+            await client.query('UPDATE product_prices SET effective_to = $2::timestamptz, updated_at = NOW() WHERE id = $1::uuid', [previous.id, effectiveAt]);
+          }
+          const priceId = randomUUID();
+          await client.query(`
+            INSERT INTO product_prices (
+              id, company_id, store_id, product_id, price_type, amount, currency,
+              is_active, effective_from, source, metadata, created_by
+            ) VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 'regular', $5::numeric,
+              $6, TRUE, $7::timestamptz, 'spreadsheet_import', $8::jsonb, $9::uuid)
+          `, [priceId, companyId, storeId, product.id, item.price, found?.currency ?? 'USD',
+            effectiveAt, JSON.stringify({ row: item.row }), actor?.id ?? null]);
+          await client.query(`
+            INSERT INTO price_history (
+              id, company_id, store_id, product_id, price_id, previous_amount, new_amount, currency,
+              change_type, changed_by, change_origin, effective_at, status, publication_status, metadata
+            ) VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6::numeric, $7::numeric,
+              $8, $9, $10::uuid, 'spreadsheet_import', $11::timestamptz, 'price_active',
+              'publication_pending', $12::jsonb)
+          `, [
+            randomUUID(), companyId, storeId, product.id, priceId, previous?.amount ?? null,
+            item.price, found?.currency ?? 'USD', previous ? 'updated' : 'created',
+            actor?.id ?? null, effectiveAt, JSON.stringify({ row: item.row }),
+          ]);
+        }
       }
       if (commit && sync && ids.length) {
         summary.providerSync.queued = await schedule(client, { companyId, productIds: ids, storeId, correlationId });
@@ -160,7 +198,7 @@ function createProductSyncService({ database, registry, logger = console }) {
   }
 
   async function finish(client, job, error = null, defer = false) {
-    await client.query(`
+    const finished = await client.query(`
       UPDATE esl_product_sync_jobs SET
         status = CASE WHEN revision <> $3::bigint OR $5 THEN 'queued' WHEN $4::text IS NULL THEN 'synced' WHEN $6 OR attempts >= 8 THEN 'failed' ELSE 'queued' END,
         error_code = CASE WHEN revision <> $3::bigint THEN NULL ELSE $4 END,
@@ -169,7 +207,32 @@ function createProductSyncService({ database, registry, logger = console }) {
         attempts = CASE WHEN $5 THEN GREATEST(0, attempts - 1) ELSE attempts END,
         lease_token = NULL, lease_until = NULL, updated_at = NOW()
       WHERE id = $1::uuid AND lease_token = $2::uuid
+      RETURNING status
     `, [job.id, job.lease_token, job.revision, error?.code ?? (error ? 'PROVIDER_SYNC_FAILED' : null), defer, error?.retryable === false]);
+    const finalStatus = finished.rows[0]?.status;
+    if (finalStatus === 'synced') {
+      await client.query(`
+        UPDATE price_publication_events
+        SET status = 'publication_requires_verification', provider_status = 'accepted',
+            error_code = NULL, error_detail = NULL, processed_at = NOW(),
+            attempt = GREATEST(attempt, $6::int), updated_at = NOW()
+        WHERE company_id = $1::uuid AND product_id = $2::uuid AND connection_id = $3::uuid
+          AND correlation_id = $4 AND ($5::uuid IS NULL OR store_id = $5::uuid)
+          AND status = 'publication_processing'
+      `, [job.company_id, job.product_id, job.connection_id, job.correlation_id, job.store_id, job.attempts]);
+    } else if (finalStatus === 'failed') {
+      await client.query(`
+        UPDATE price_publication_events
+        SET status = 'publication_failed', provider_status = 'failed',
+            error_code = $6, error_detail = $7, processed_at = NOW(),
+            attempt = GREATEST(attempt, $8::int), updated_at = NOW()
+        WHERE company_id = $1::uuid AND product_id = $2::uuid AND connection_id = $3::uuid
+          AND correlation_id = $4 AND ($5::uuid IS NULL OR store_id = $5::uuid)
+          AND status = 'publication_processing'
+      `, [job.company_id, job.product_id, job.connection_id, job.correlation_id, job.store_id,
+        error?.code ?? 'PROVIDER_SYNC_FAILED', error?.message ?? 'Provider synchronization failed', job.attempts]);
+    }
+    return finalStatus;
   }
 
   async function processBatch() {
@@ -197,6 +260,7 @@ function createProductSyncService({ database, registry, logger = console }) {
       const target = (await client.query(`
         SELECT product.*, connection.config AS "connectionConfig", connection.secret_version AS "secretVersion",
           provider.adapter_key AS "adapterKey", provider.capabilities AS "providerCapabilities", connection.capability_overrides AS "capabilityOverrides"
+          , publication.published_amount AS "publishedPrice"
         FROM products AS product
         JOIN companies AS company ON company.id = product.company_id AND company.status = 'active'
         JOIN esl_connections AS connection ON connection.id = $3::uuid AND connection.company_id = product.company_id AND connection.status = 'active'
@@ -204,9 +268,20 @@ function createProductSyncService({ database, registry, logger = console }) {
         JOIN esl_store_mappings AS mapping ON mapping.connection_id = connection.id AND mapping.company_id = product.company_id
           AND mapping.store_id = $4::uuid AND mapping.external_id = $5 AND mapping.status = 'active'
         JOIN stores AS store ON store.id = mapping.store_id AND store.company_id = product.company_id AND store.status = 'active'
+        LEFT JOIN LATERAL (
+          SELECT event.published_amount
+          FROM price_publication_events AS event
+          WHERE event.company_id = product.company_id AND event.product_id = product.id
+            AND event.connection_id = connection.id
+            AND event.store_id IS NOT DISTINCT FROM mapping.store_id
+            AND event.correlation_id = $6
+            AND event.status = 'publication_processing'
+          ORDER BY event.created_at DESC
+          LIMIT 1
+        ) AS publication ON TRUE
         WHERE product.id = $1::uuid AND product.company_id = $2::uuid AND product.status = 'active'
           AND (product.store_id IS NULL OR product.store_id = mapping.store_id)
-      `, [job.product_id, job.company_id, job.connection_id, job.store_id, job.external_store_id])).rows[0];
+      `, [job.product_id, job.company_id, job.connection_id, job.store_id, job.external_store_id, job.correlation_id])).rows[0];
       if (!target) throw syncError('PROVIDER_TARGET_INACTIVE');
       const adapter = registry.list().find((entry) => entry.adapterKey === target.adapterKey && entry.simulated !== true);
       if (!effectiveCapabilities(adapter, target.providerCapabilities, target.capabilityOverrides).products) throw syncError('CAPABILITY_NOT_SUPPORTED');
@@ -219,7 +294,10 @@ function createProductSyncService({ database, registry, logger = console }) {
         AND connection_id = $3 AND status IN ('queued','sending','unknown') LIMIT 1`, [job.company_id, job.product_id, job.connection_id]);
       if (pending.rowCount || assigning.rowCount) { await finish(client, job, null, true); return 1; }
       const connection = { id: job.connection_id, companyId: job.company_id, config: target.connectionConfig, secretVersion: target.secretVersion };
-      const product = fromRow(target);
+      const productRow = target.publishedPrice === null || target.publishedPrice === undefined
+        ? target
+        : { ...target, price: target.publishedPrice };
+      const product = fromRow(productRow);
       const externalId = await reserveProductIdentity(client, { companyId: job.company_id, connectionId: job.connection_id, externalStoreId: job.external_store_id, product, adapter });
       const receipt = await adapter.publishProduct({ connection, companyId: job.company_id, connectionId: job.connection_id,
         externalStoreId: job.external_store_id, product, idempotencyKey: `product-sync:${job.id}:${job.revision}` });

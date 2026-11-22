@@ -31,8 +31,18 @@
     <article class="card">
       <h2>Crear precio</h2>
       <form [formGroup]="createForm" (ngSubmit)="createPrice()">
-        <input formControlName="productId" placeholder="productId (uuid)">
-        <input formControlName="storeId" placeholder="storeId opcional (uuid)">
+        <select formControlName="productId">
+          <option value="">Producto...</option>
+          @for (product of products(); track product.id) {
+            <option [value]="product.id">{{ product.title }} · {{ product.sku || product.gtin }}</option>
+          }
+        </select>
+        <select formControlName="storeId">
+          <option value="">Alcance de empresa</option>
+          @for (store of stores(); track store.id) {
+            <option [value]="store.id">{{ store.name }}</option>
+          }
+        </select>
         <input formControlName="amount" placeholder="Monto">
         <input formControlName="currency" placeholder="Moneda (USD)">
         <select formControlName="priceType">
@@ -49,12 +59,27 @@
     <article class="card">
       <h2>Programar precio</h2>
       <form [formGroup]="scheduleForm" (ngSubmit)="schedulePrice()">
-        <input formControlName="productId" placeholder="productId (uuid)">
-        <input formControlName="storeId" placeholder="storeId opcional (uuid)">
+        <select formControlName="productId">
+          <option value="">Producto...</option>
+          @for (product of products(); track product.id) {
+            <option [value]="product.id">{{ product.title }} · {{ product.sku || product.gtin }}</option>
+          }
+        </select>
+        <select formControlName="storeId">
+          <option value="">Alcance de empresa</option>
+          @for (store of stores(); track store.id) {
+            <option [value]="store.id">{{ store.name }}</option>
+          }
+        </select>
         <input formControlName="amount" placeholder="Monto">
         <input formControlName="currency" placeholder="Moneda (USD)">
-        <input formControlName="scheduledFor" placeholder="2026-12-31T23:59:00Z">
-        <input formControlName="timezone" placeholder="UTC">
+        <input type="datetime-local" formControlName="scheduledFor">
+        <select formControlName="timezone">
+          <option value="UTC">UTC</option>
+          <option value="America/Mexico_City">México</option>
+          <option value="America/Bogota">Bogotá</option>
+          <option value="America/Lima">Lima</option>
+        </select>
         <button type="submit" [disabled]="scheduleForm.invalid || loading()">Programar</button>
       </form>
     </article>
@@ -74,14 +99,45 @@
         <input formControlName="startsAt" placeholder="2026-12-01T00:00:00Z">
         <input formControlName="endsAt" placeholder="2026-12-31T23:59:00Z">
         <input type="number" formControlName="priority" placeholder="Prioridad">
+        <select formControlName="productId">
+          <option value="">Todos los productos</option>
+          @for (product of products(); track product.id) {
+            <option [value]="product.id">{{ product.title }}</option>
+          }
+        </select>
+        <select formControlName="storeId">
+          <option value="">Todas las sucursales</option>
+          @for (store of stores(); track store.id) {
+            <option [value]="store.id">{{ store.name }}</option>
+          }
+        </select>
         <button type="submit" [disabled]="promoForm.invalid || loading()">Crear promoción</button>
       </form>
     </article>
   </section>
 
   <section class="card">
-    <h2>Bulk preview</h2>
-    <button type="button" (click)="previewBulkPercent()" [disabled]="loading()">Previsualizar -5%</button>
+    <h2>Cambio masivo</h2>
+    <form [formGroup]="bulkForm" (ngSubmit)="previewBulkPercent()">
+      <select formControlName="storeId">
+        <option value="">Todas las sucursales</option>
+        @for (store of stores(); track store.id) {
+          <option [value]="store.id">{{ store.name }}</option>
+        }
+      </select>
+      <select formControlName="mode">
+        <option value="percentage">Porcentaje</option>
+        <option value="amount">Importe</option>
+      </select>
+      <select formControlName="direction">
+        <option value="decrease">Disminuir</option>
+        <option value="increase">Aumentar</option>
+      </select>
+      <input type="number" formControlName="value" placeholder="Valor">
+      <input type="number" min="0" max="4" formControlName="roundTo" placeholder="Decimales">
+      <button type="submit" [disabled]="loading() || bulkForm.invalid">Previsualizar</button>
+      <button type="button" (click)="commitBulk()" [disabled]="loading() || bulkForm.invalid">Aplicar</button>
+    </form>
     @if (bulkResult()) {
       <pre>{{ bulkResult() | json }}</pre>
     }
@@ -107,6 +163,27 @@
   </section>
 
   <section class="card">
+    <h2>Catálogo y precio efectivo</h2>
+    <table>
+      <thead><tr><th>Producto</th><th>Sucursal</th><th>Precio base</th><th>Acción</th></tr></thead>
+      <tbody>
+        @for (product of products(); track product.id) {
+          <tr>
+            <td>{{ product.title }}<br><small>{{ product.sku || product.gtin }}</small></td>
+            <td>{{ product.storeName || 'Empresa' }}</td>
+            <td>{{ product.price ?? '-' }} {{ product.currency || '' }}</td>
+            <td><button type="button" (click)="previewEffective(product)" [disabled]="loading()">Resolver vigente</button></td>
+          </tr>
+        }
+      </tbody>
+    </table>
+    @if (effective()) {
+      <p><strong>Precio efectivo:</strong> {{ effective()!.amount }} {{ effective()!.currency }}</p>
+      <p><small>Base {{ effective()!.baseAmount }} · Promociones {{ effective()!.appliedPromotions.length }}</small></p>
+    }
+  </section>
+
+  <section class="card">
     <h2>Cambios programados</h2>
     <table>
       <thead><tr><th>ID</th><th>Estado</th><th>Ejecución</th><th>Intentos</th><th>Error</th><th>Acción</th></tr></thead>
@@ -122,6 +199,9 @@
               <button type="button" (click)="retrySchedule(schedule)" [disabled]="loading() || schedule.status !== 'failed'">
                 Reintentar
               </button>
+              <button type="button" (click)="cancelSchedule(schedule)" [disabled]="loading() || !['pending', 'failed'].includes(schedule.status)">
+                Cancelar
+              </button>
             </td>
           </tr>
         }
@@ -132,14 +212,21 @@
   <section class="card">
     <h2>Eventos de publicación</h2>
     <table>
-      <thead><tr><th>Precio</th><th>Estado</th><th>Proveedor</th><th>Fecha</th></tr></thead>
+      <thead><tr><th>Precio</th><th>Estado</th><th>Proveedor</th><th>Monto</th><th>Fecha</th><th>Acción</th></tr></thead>
       <tbody>
         @for (event of events(); track event.id) {
           <tr>
             <td>{{ event.priceId }}</td>
             <td>{{ event.status }}</td>
             <td>{{ event.providerStatus ?? '-' }}</td>
+            <td>{{ event.publishedAmount ?? '-' }}</td>
             <td>{{ event.requestedAt }}</td>
+            <td>
+              <button type="button" (click)="confirmPublication(event)"
+                [disabled]="loading() || event.status !== 'publication_requires_verification'">
+                Confirmar pantalla
+              </button>
+            </td>
           </tr>
         }
       </tbody>

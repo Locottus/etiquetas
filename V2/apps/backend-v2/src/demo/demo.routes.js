@@ -38,7 +38,7 @@ function supportAuditDetails(request) {
   return bindingMatch ? { bindingId: bindingMatch[1] } : {};
 }
 
-function createDemoRouter({ database, registry, authenticate, authorizeAdmin, authorizeCustomer, mode = 'demo', allowSupportMode = mode === 'demo', bindingService = null, productSync = null }) {
+function createDemoRouter({ database, registry, authenticate, authorizeAdmin, authorizeCustomer, mode = 'demo', allowSupportMode = mode === 'demo', bindingService = null, productSync = null, priceService = null, pricingIdempotency = null }) {
   const router = Router();
   const production = mode === 'production';
   const drivable = (adapter) => (adapter.simulated === true) !== production;
@@ -776,24 +776,44 @@ function createDemoRouter({ database, registry, authenticate, authorizeAdmin, au
     }
   });
 
-  if (productSync) {
+  if (productSync || priceService) {
     router.put('/customer/products/:productId/price', async (request, response, next) => {
       if (!UUID_PATTERN.test(request.params.productId)) return sendProblem(response, request, 400, 'INVALID_REQUEST', 'Invalid product ID');
       if (Object.keys(request.body ?? {}).some((key) => !['price', 'companyId'].includes(key))) return sendProblem(response, request, 400, 'ROUTING_OVERRIDE_FORBIDDEN', 'Routing is server controlled');
       try {
-        response.status(202).json(await productSync.updatePrice({ companyId: request.customerCompanyId, productId: request.params.productId, price: request.body?.price, correlationId: request.correlationId, actor: { id: request.auth.sub, role: request.auth.role } }));
+        const apply = async () => priceService
+          ? priceService.setProductPrice({
+              companyId: request.customerCompanyId, productId: request.params.productId,
+              price: request.body?.price, actorUserId: request.auth.sub,
+              correlationId: request.correlationId,
+            })
+          : productSync.updatePrice({
+              companyId: request.customerCompanyId, productId: request.params.productId,
+              price: request.body?.price, correlationId: request.correlationId,
+              actor: { id: request.auth.sub, role: request.auth.role },
+            });
+        const result = pricingIdempotency
+          ? await pricingIdempotency.execute({
+              companyId: request.customerCompanyId, request,
+              operation: `customer-price:${request.params.productId}`,
+              action: async () => ({ status: 202, body: await apply() }),
+            })
+          : { status: 202, body: await apply() };
+        response.status(result.status).json(result.body);
       } catch (error) {
         if (error.status >= 400 && error.status < 500) return sendProblem(response, request, error.status, error.code, error.code);
         next(error);
       }
     });
     router.get('/customer/product-sync', async (request, response, next) => {
+      if (!productSync) return response.json({ total: 0, pending: 0, synced: 0, failed: 0, lastSyncedAt: null });
       try { response.json(await productSync.status({ companyId: request.customerCompanyId })); } catch (error) { next(error); }
     });
     router.post('/customer/product-sync', rateLimit({ windowMs: 60000, limit: 10, keyGenerator: (request) => request.customerCompanyId,
       standardHeaders: 'draft-8', legacyHeaders: false, handler: (request, response) => sendProblem(response, request, 429, 'SYNC_RATE_LIMITED', 'Please wait before requesting another update') }), async (request, response, next) => {
       const body = request.body ?? {};
       if (Object.keys(body).some((key) => key !== 'companyId')) return sendProblem(response, request, 400, 'ROUTING_OVERRIDE_FORBIDDEN', 'Routing is server controlled');
+      if (!productSync) return sendProblem(response, request, 409, 'PROVIDER_SYNC_NOT_CONFIGURED', 'Provider synchronization is not configured');
       try {
         response.status(202).json(await productSync.enqueue({ companyId: request.customerCompanyId, boundOnly: true, correlationId: request.correlationId, actor: { id: request.auth.sub, role: request.auth.role } }));
       } catch (error) { next(error); }

@@ -828,6 +828,108 @@ test('PostgreSQL integration', { skip: url ? false : 'V2_TEST_DATABASE_URL not s
     assert.deepEqual(await service.listMedia({ companyId: randomUUID(), storeId }), []);
   });
 
+  await t.test('pricing domain drives provider publication and scheduler leases prevent duplicate work', async () => {
+    const { createPromotionService } = require('../src/promotions/promotion.service');
+    const { createPriceService } = require('../src/prices/price.service');
+    const { createPricePublicationService } = require('../src/price-publication/price-publication.service');
+    const { createPriceScheduleService } = require('../src/price-scheduler/price-schedule.service');
+    const { createProductSyncService } = require('../src/production/product-sync.service');
+    const { createPricingIdempotency } = require('../src/prices/idempotency');
+    const productId = randomUUID();
+    const labelId = randomUUID();
+    await pool.query(
+      "INSERT INTO products (id, company_id, store_id, sku, gtin, title, price) VALUES ($1, $2, $3, 'PRICE-DOMAIN', 'PRICE-DOMAIN', 'Pricing domain', 10)",
+      [productId, companyId, storeId],
+    );
+    await pool.query(
+      "INSERT INTO labels (id, company_id, connection_id, store_id, display_code, status) VALUES ($1, $2, $3, $4, 'PRICE-LABEL', 'bound')",
+      [labelId, companyId, connectionId, storeId],
+    );
+    await pool.query(
+      "INSERT INTO product_label_bindings (id, company_id, connection_id, label_id, product_id, status) VALUES ($1, $2, $3, $4, $5, 'active')",
+      [randomUUID(), companyId, connectionId, labelId, productId],
+    );
+    const published = [];
+    const adapter = {
+      adapterKey: 'zkong', simulated: false, productPublicationIdempotent: true,
+      capabilities: { products: true }, externalProductId: (product) => product.gtin,
+      publishProduct: async ({ product }) => { published.push(Number(product.price)); return { externalId: product.gtin, connectionId }; },
+      refreshLabels: async ({ labels }) => ({ refreshed: labels.length }),
+    };
+    const sync = createProductSyncService({ database: pool, registry: { list: () => [adapter] }, logger: { error() {} } });
+    const promotions = createPromotionService({ database: pool });
+    const prices = createPriceService({ database: pool, productSync: sync, promotionService: promotions });
+    const publications = createPricePublicationService({ database: pool, priceService: prices, productSync: sync });
+    const actor = randomUUID();
+    await pool.query("INSERT INTO app_users (id,email,password_hash,display_name,role) VALUES ($1,$2,'test','Pricing','platform_admin')", [actor, `${actor}@example.com`]);
+    const promotion = await promotions.createPromotion({
+      companyId, actorUserId: actor,
+      data: {
+        name: 'Oferta 20%', promotionType: 'discount', discountType: 'percent', discountValue: 20,
+        startsAt: new Date(Date.now() - 60000).toISOString(), assignments: [],
+      },
+    });
+    assert.ok(promotion.id);
+    const set = await prices.setProductPrice({
+      companyId, productId, price: 10, currency: 'USD', actorUserId: actor, correlationId: 'price-domain-set',
+    });
+    assert.equal(set.queued, 1);
+    while (await sync.processBatch());
+    assert.equal(published.at(-1), 10);
+    const publication = await publications.publishPrice({
+      companyId, priceId: set.priceId, actorUserId: actor, correlationId: 'price-domain-publish',
+    });
+    assert.equal(publication.effectiveAmount, '8.0000');
+    assert.equal(publication.events[0].status, 'publication_processing');
+    while (await sync.processBatch());
+    assert.equal(published.at(-1), 8);
+    const event = (await pool.query(
+      "SELECT status, provider_status, published_amount FROM price_publication_events WHERE id = $1",
+      [publication.events[0].id],
+    )).rows[0];
+    assert.equal(event.status, 'publication_requires_verification');
+    assert.equal(event.provider_status, 'accepted');
+    assert.equal(Number(event.published_amount), 8);
+    assert.equal(Number((await pool.query('SELECT price FROM products WHERE id = $1', [productId])).rows[0].price), 10);
+
+    const scheduler = createPriceScheduleService({ database: pool, priceService: prices, leaseMs: 10000 });
+    const scheduled = await scheduler.schedule({
+      companyId, actorUserId: actor,
+      payload: {
+        priceId: set.priceId, productId, patch: { amount: 12 },
+        scheduledFor: new Date(Date.now() - 1000).toISOString(), timezone: 'UTC',
+      },
+    });
+    const [left, right] = await Promise.all([
+      scheduler.processDue({ now: new Date().toISOString(), limit: 1 }),
+      scheduler.processDue({ now: new Date().toISOString(), limit: 1 }),
+    ]);
+    assert.equal(left.applied + right.applied, 1);
+    const schedule = (await pool.query('SELECT status, attempts FROM scheduled_price_changes WHERE id = $1', [scheduled.id])).rows[0];
+    assert.deepEqual([schedule.status, schedule.attempts], ['applied', 1]);
+
+    const idempotency = createPricingIdempotency({ database: pool });
+    const request = { body: { amount: 15 }, get: () => 'pricing-test-key' };
+    let calls = 0;
+    const action = async () => {
+      calls += 1;
+      return { status: 201, body: { created: true } };
+    };
+    const first = await idempotency.execute({ companyId, request, operation: 'test', action });
+    const replay = await idempotency.execute({ companyId, request, operation: 'test', action });
+    assert.equal(calls, 1);
+    assert.equal(replay.replayed, true);
+    assert.deepEqual([first.status, replay.status], [201, 201]);
+    await assert.rejects(
+      idempotency.execute({
+        companyId, request: { body: { amount: 16 }, get: () => 'pricing-test-key' },
+        operation: 'test', action,
+      }),
+      { code: 'IDEMPOTENCY_CONFLICT' },
+    );
+    await pool.query('DELETE FROM app_users WHERE id = $1', [actor]);
+  });
+
   await t.test('price update saves, republishes and refreshes bound labels; provider failure keeps the price', async () => {
     const { createProvisioningService } = require('../src/production/provisioning.service');
     const storeId = randomUUID();

@@ -119,7 +119,7 @@ function createLifecycleService({ database }) {
 
   async function listProducts({ companyId, search = '', status = 'all', storeId = null, offset = 0, pageSize = 50 }) {
     const rows = (await database.query(`SELECT product.id::text, product.store_id::text AS "storeId", store.name AS "storeName",
-        product.sku, product.gtin, product.title, product.price::float8 AS price, product.status,
+        product.sku, product.gtin, product.title, product.price::float8 AS price, product.currency, product.status,
         EXISTS (SELECT 1 FROM product_label_bindings AS binding WHERE binding.product_id = product.id AND binding.status IN ('pending','active')) AS bound
       FROM products AS product LEFT JOIN stores AS store ON store.id = product.store_id
       WHERE product.company_id = $1::uuid AND ($2 = 'all' OR product.status = $2)

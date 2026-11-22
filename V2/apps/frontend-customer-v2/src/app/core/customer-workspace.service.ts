@@ -88,6 +88,7 @@ export class CustomerWorkspaceService {
   private loadVersion = 0;
   private pendingBinding: { signature: string; key: string } | null = null;
   private readonly pendingUnbindKeys = new Map<string, string>();
+  private readonly pendingPriceKeys = new Map<string, string>();
 
   readonly company = signal<CustomerCompany | null>(null);
   readonly supportCompanies = signal<CustomerCompany[]>([]);
@@ -115,6 +116,7 @@ export class CustomerWorkspaceService {
     this.loadVersion++;
     this.pendingBinding = null;
     this.pendingUnbindKeys.clear();
+    this.pendingPriceKeys.clear();
     this.company.set(null);
     this.connections.set([]);
     this.products.set([]);
@@ -309,13 +311,21 @@ export class CustomerWorkspaceService {
     this.error.set(null);
     this.priceConflict.set(null);
     try {
-      const response = await firstValueFrom(this.http.put<{ previousPrice: number | null }>(`${this.apiBase}/customer/products/${encodeURIComponent(productId)}/price`, { price, ...(companyId ? { companyId } : {}) }));
+      const signature = JSON.stringify({ productId, price, companyId: companyId ?? null });
+      const idempotencyKey = this.pendingPriceKeys.get(signature) ?? globalThis.crypto.randomUUID();
+      this.pendingPriceKeys.set(signature, idempotencyKey);
+      const response = await firstValueFrom(this.http.put<{ previousPrice: number | null }>(
+        `${this.apiBase}/customer/products/${encodeURIComponent(productId)}/price`,
+        { price, ...(companyId ? { companyId } : {}) },
+        { headers: { 'Idempotency-Key': idempotencyKey } }
+      ));
       if (version !== this.workspaceVersion) return false;
       // Last write wins on the server; tell the user when someone else changed the price after it was loaded.
       if (expectedPrice !== undefined && response?.previousPrice !== undefined && response.previousPrice !== expectedPrice) {
         this.priceConflict.set({ productId, previousPrice: response.previousPrice });
       }
       await this.load(companyId);
+      this.pendingPriceKeys.delete(signature);
       return true;
     } catch (error) {
       if (version === this.workspaceVersion) this.error.set(this.getErrorMessage(error));

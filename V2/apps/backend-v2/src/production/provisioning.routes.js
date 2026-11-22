@@ -17,7 +17,7 @@ function problem(request, response, status, code, title, detail) {
 const isText = (value, max) => typeof value === 'string' && value.trim().length > 0 && value.length <= max;
 
 // Platform-admin onboarding API for real provider connections. Responses never include secrets.
-function createProvisioningRouter({ service, reconciliation, productSync, database, authenticate, authorizeAdmin }) {
+function createProvisioningRouter({ service, reconciliation, productSync, database, authenticate, authorizeAdmin, priceService = null, pricingIdempotency = null }) {
   const router = Router();
   router.use(authenticate, authorizeAdmin);
   router.use((request, response, next) => {
@@ -275,10 +275,23 @@ function createProvisioningRouter({ service, reconciliation, productSync, databa
   router.put('/companies/:companyId/products/:productId/price', handle(async (request, response) => {
     const { price } = request.body ?? {};
     if (!UUID.test(request.params.productId)) return problem(request, response, 400, 'INVALID_REQUEST', 'Invalid product ID');
-    response.json(await service.updateProductPrice({
-      companyId: request.params.companyId, productId: request.params.productId, price,
-      actor: actor(request), correlationId: request.correlationId,
-    }));
+    const apply = async () => priceService
+      ? priceService.setProductPrice({
+          companyId: request.params.companyId, productId: request.params.productId,
+          price, actorUserId: request.auth.sub, correlationId: request.correlationId,
+        })
+      : service.updateProductPrice({
+          companyId: request.params.companyId, productId: request.params.productId, price,
+          actor: actor(request), correlationId: request.correlationId,
+        });
+    const result = pricingIdempotency
+      ? await pricingIdempotency.execute({
+          companyId: request.params.companyId, request,
+          operation: `admin-product-price:${request.params.productId}`,
+          action: async () => ({ status: 200, body: await apply() }),
+        })
+      : { status: 200, body: await apply() };
+    response.status(result.status).json(result.body);
   }));
 
   router.post('/companies/:companyId/reconcile', handle(async (request, response) => {

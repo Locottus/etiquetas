@@ -79,6 +79,17 @@ function createPromotionService({ database }) {
     }
 
     const discountValue = discountType === 'multibuy' ? null : parseAmount(data.discountValue ?? 0, 'discountValue');
+    if (discountType === 'percent' && discountValue > 100) {
+      throw new DomainError(400, 'INVALID_REQUEST', 'Invalid request', 'percent discountValue cannot exceed 100.');
+    }
+    if (discountType === 'multibuy'
+      && (!Number.isInteger(data?.multibuyBuyQty) || !Number.isInteger(data?.multibuyPayQty)
+        || data.multibuyBuyQty <= data.multibuyPayQty || data.multibuyPayQty < 1)) {
+      throw new DomainError(400, 'INVALID_REQUEST', 'Invalid request', 'multibuy requires buy quantity greater than pay quantity.');
+    }
+    if (!['active', 'inactive'].includes(data?.status ?? 'active')) {
+      throw new DomainError(400, 'INVALID_REQUEST', 'Invalid request', 'status must be active or inactive.');
+    }
     const priority = Number.isInteger(data?.priority) ? data.priority : 100;
     const assignments = Array.isArray(data?.assignments) ? data.assignments : [];
     const promotionId = randomUUID();
@@ -102,6 +113,14 @@ function createPromotionService({ database }) {
       ]);
 
       for (const assignment of assignments) {
+        if (assignment.storeId) {
+          const store = await client.query('SELECT 1 FROM stores WHERE id = $1::uuid AND company_id = $2::uuid', [assignment.storeId, companyId]);
+          if (!store.rowCount) throw new DomainError(404, 'RESOURCE_NOT_FOUND', 'Resource not found', 'Promotion assignment store was not found.');
+        }
+        if (assignment.productId) {
+          const product = await client.query('SELECT 1 FROM products WHERE id = $1::uuid AND company_id = $2::uuid', [assignment.productId, companyId]);
+          if (!product.rowCount) throw new DomainError(404, 'RESOURCE_NOT_FOUND', 'Resource not found', 'Promotion assignment product was not found.');
+        }
         await client.query(`
           INSERT INTO promotion_assignments (
             id, company_id, promotion_id, store_id, product_id, category, brand, priority_override, status
@@ -142,26 +161,37 @@ function createPromotionService({ database }) {
 
   async function resolvePromotion({ companyId, productId, storeId = null, amount, effectiveAt = new Date().toISOString() }) {
     const candidates = await database.query(`
-      SELECT promotion.id::text AS id,
+      SELECT DISTINCT ON (promotion.id)
+             promotion.id::text AS id,
              promotion.discount_type AS "discountType",
              promotion.discount_value::text AS "discountValue",
-             promotion.priority,
+             COALESCE(assignment.priority_override, promotion.priority) AS priority,
              promotion.stackable,
              assignment.id::text AS "assignmentId"
       FROM promotions AS promotion
-      JOIN promotion_assignments AS assignment
+      JOIN products AS product
+        ON product.id = $3::uuid AND product.company_id = promotion.company_id
+      LEFT JOIN promotion_assignments AS assignment
         ON assignment.promotion_id = promotion.id
        AND assignment.company_id = promotion.company_id
        AND assignment.status = 'active'
+        AND (assignment.product_id IS NULL OR assignment.product_id = product.id)
+        AND (assignment.store_id IS NULL OR assignment.store_id = $4::uuid)
+        AND (assignment.category IS NULL OR assignment.category = product.attr_category)
+        AND (assignment.brand IS NULL OR assignment.brand = product.attr_name)
       WHERE promotion.company_id = $1::uuid
         AND promotion.status = 'active'
         AND promotion.starts_at <= $2::timestamptz
         AND (promotion.ends_at IS NULL OR promotion.ends_at > $2::timestamptz)
-        AND (assignment.product_id IS NULL OR assignment.product_id = $3::uuid)
-        AND (assignment.store_id IS NULL OR assignment.store_id = $4::uuid)
-      ORDER BY COALESCE(assignment.priority_override, promotion.priority) ASC, promotion.id ASC
+        AND (
+          NOT EXISTS (SELECT 1 FROM promotion_assignments AS configured WHERE configured.promotion_id = promotion.id
+            AND configured.company_id = promotion.company_id AND configured.status = 'active')
+          OR assignment.id IS NOT NULL
+        )
+      ORDER BY promotion.id ASC, COALESCE(assignment.priority_override, promotion.priority) ASC
     `, [companyId, effectiveAt, productId, storeId]);
 
+    candidates.rows.sort((left, right) => left.priority - right.priority || left.id.localeCompare(right.id));
     if (!candidates.rows.length) {
       return { finalAmount: Number(amount).toFixed(4), appliedPromotions: [], conflicts: [] };
     }
@@ -186,8 +216,16 @@ function createPromotionService({ database }) {
         await database.query(`
           INSERT INTO promotion_conflicts (
             id, company_id, left_promotion_id, right_promotion_id, product_id, store_id, resolution, resolved_promotion_id, metadata
-          ) VALUES (
+          )
+          SELECT
             $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6::uuid, 'winner_priority', $7::uuid, $8::jsonb
+          WHERE NOT EXISTS (
+            SELECT 1 FROM promotion_conflicts
+            WHERE company_id = $2::uuid AND left_promotion_id = $3::uuid
+              AND right_promotion_id = $4::uuid
+              AND (product_id IS NOT DISTINCT FROM $5::uuid)
+              AND (store_id IS NOT DISTINCT FROM $6::uuid)
+              AND detected_at >= NOW() - INTERVAL '1 hour'
           )
         `, [
           randomUUID(), companyId, winner, candidate.id, productId, storeId,

@@ -1,8 +1,8 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { JsonPipe } from '@angular/common';
-import { ProviderConnectionsService, ProviderCompany } from '../core/provider-connections.service';
-import { PricingService, ProductPrice, PricePublicationEvent, ScheduledPriceChange } from '../core/pricing.service';
+import { CompanyStore, ProviderConnectionsService, ProviderCompany } from '../core/provider-connections.service';
+import { EffectivePrice, PricingProduct, PricingService, ProductPrice, PricePublicationEvent, ScheduledPriceChange } from '../core/pricing.service';
 
 @Component({
   selector: 'app-prices',
@@ -23,6 +23,9 @@ export class PricesComponent {
   readonly events = signal<PricePublicationEvent[]>([]);
   readonly schedules = signal<ScheduledPriceChange[]>([]);
   readonly bulkResult = signal<Record<string, unknown> | null>(null);
+  readonly stores = signal<CompanyStore[]>([]);
+  readonly products = signal<PricingProduct[]>([]);
+  readonly effective = signal<EffectivePrice | null>(null);
 
   readonly createForm = new FormGroup({
     productId: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
@@ -49,6 +52,16 @@ export class PricesComponent {
     startsAt: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
     endsAt: new FormControl('', { nonNullable: true }),
     priority: new FormControl(100, { nonNullable: true, validators: [Validators.required] }),
+    productId: new FormControl('', { nonNullable: true }),
+    storeId: new FormControl('', { nonNullable: true }),
+  });
+
+  readonly bulkForm = new FormGroup({
+    mode: new FormControl('percentage', { nonNullable: true, validators: [Validators.required] }),
+    direction: new FormControl('decrease', { nonNullable: true, validators: [Validators.required] }),
+    value: new FormControl(5, { nonNullable: true, validators: [Validators.required, Validators.min(0)] }),
+    roundTo: new FormControl(2, { nonNullable: true, validators: [Validators.required, Validators.min(0), Validators.max(4)] }),
+    storeId: new FormControl('', { nonNullable: true }),
   });
 
   constructor() {
@@ -69,16 +82,20 @@ export class PricesComponent {
   async refresh(): Promise<void> {
     if (!this.companyId()) return;
     await this.run(async () => {
-      const [prices, promotions, events, schedules] = await Promise.all([
+      const [prices, promotions, events, schedules, stores, products] = await Promise.all([
         this.pricingApi.prices(this.companyId()),
         this.pricingApi.promotions(this.companyId()),
         this.pricingApi.publicationEvents(this.companyId()),
         this.pricingApi.scheduled(this.companyId()),
+        this.companiesApi.stores(this.companyId()),
+        this.pricingApi.products(this.companyId()),
       ]);
       this.prices.set(prices.prices);
       this.promotions.set(promotions.promotions);
       this.events.set(events.events);
       this.schedules.set(schedules.schedules ?? []);
+      this.stores.set(stores.stores);
+      this.products.set(products.products);
     });
   }
 
@@ -130,21 +147,62 @@ export class PricesComponent {
         startsAt: raw.startsAt,
         endsAt: raw.endsAt || null,
         priority: raw.priority,
-        assignments: [],
+        assignments: raw.productId || raw.storeId
+          ? [{ productId: raw.productId || null, storeId: raw.storeId || null }]
+          : [],
       });
       await this.refresh();
     });
   }
 
   async previewBulkPercent(): Promise<void> {
-    if (!this.companyId()) return;
+    if (!this.companyId() || this.bulkForm.invalid) return;
+    const raw = this.bulkForm.getRawValue();
     await this.run(async () => {
       const result = await this.pricingApi.bulk(this.companyId(), {
         preview: true,
-        scope: {},
-        operation: { mode: 'percentage', direction: 'decrease', value: 5, roundTo: 2, priceType: 'regular' },
+        scope: { ...(raw.storeId ? { storeIds: [raw.storeId] } : {}) },
+        operation: { mode: raw.mode, direction: raw.direction, value: raw.value, roundTo: raw.roundTo, priceType: 'regular' },
       });
       this.bulkResult.set(result);
+    });
+  }
+
+  async commitBulk(): Promise<void> {
+    if (!this.companyId() || this.bulkForm.invalid) return;
+    const raw = this.bulkForm.getRawValue();
+    await this.run(async () => {
+      const result = await this.pricingApi.bulk(this.companyId(), {
+        preview: false,
+        scope: { ...(raw.storeId ? { storeIds: [raw.storeId] } : {}) },
+        operation: { mode: raw.mode, direction: raw.direction, value: raw.value, roundTo: raw.roundTo, priceType: 'regular' },
+      });
+      this.bulkResult.set(result);
+      await this.refresh();
+    });
+  }
+
+  async previewEffective(product: PricingProduct): Promise<void> {
+    if (!this.companyId()) return;
+    await this.run(async () => {
+      const result = await this.pricingApi.effective(this.companyId(), product.id, product.storeId);
+      this.effective.set(result.effective);
+    });
+  }
+
+  async cancelSchedule(schedule: ScheduledPriceChange): Promise<void> {
+    if (!this.companyId() || !['pending', 'failed'].includes(schedule.status)) return;
+    await this.run(async () => {
+      await this.pricingApi.cancelScheduled(this.companyId(), schedule.id);
+      await this.refresh();
+    });
+  }
+
+  async confirmPublication(event: PricePublicationEvent): Promise<void> {
+    if (!this.companyId() || event.status !== 'publication_requires_verification') return;
+    await this.run(async () => {
+      await this.pricingApi.confirmPublication(this.companyId(), event.id, event.publishedAmount ?? undefined);
+      await this.refresh();
     });
   }
 
@@ -167,6 +225,7 @@ export class PricesComponent {
   async onCompanyChange(value: string): Promise<void> {
     this.companyId.set(value);
     this.bulkResult.set(null);
+    this.effective.set(null);
     await this.refresh();
   }
 
