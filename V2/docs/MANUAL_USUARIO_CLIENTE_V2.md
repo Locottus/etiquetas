@@ -9,6 +9,9 @@ Cuando esté habilitado para una prueba autorizada, el botón **Asistente IA** a
 un panel donde se puede crear y seleccionar conversaciones, consultar el saldo
 del mes, enviar preguntas y leer la respuesta progresiva. También permite
 renombrar o eliminar conversaciones. El saldo mostrado es estimado.
+El presupuesto corresponde al mes UTC y se renueva al comenzar el siguiente;
+las recargas no utilizadas vencen al terminar el mes. La tarifa conservadora
+configurada puede sobrestimar el consumo fuera de las horas pico.
 El asistente puede consultar el estado agregado de sincronización de productos
 de tu empresa. Un envío aceptado por el proveedor no confirma la actualización
 física de las etiquetas; para investigar operaciones concretas, contacta a

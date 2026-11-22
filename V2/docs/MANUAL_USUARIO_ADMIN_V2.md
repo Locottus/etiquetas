@@ -27,6 +27,13 @@
 La opción aparece para administradores de plataforma cuando el backend anuncia
 `aiAssistant`. En esta pantalla:
 
+La configuración inicial registrada en RDS el 22 de noviembre de 2026 establece
+un presupuesto global de USD 20 mensuales y USD 5 mensuales para cada empresa
+existente. Ambos presupuestos permanecen deshabilitados, al igual que DeepSeek,
+y no hay clave de API configurada. Estos valores pueden cambiar posteriormente.
+El contacto inicial es «Contacte al administrador de Fast-Price»; reemplácelo
+por el correo definitivo en cada empresa cuando esté disponible.
+
 1. Use **Chat de diagnóstico** para consultar ayuda, colas, procesos y alertas
    agregadas de la plataforma. Si el soporte IA está habilitado, seleccione explícitamente una
    empresa en la sección de presupuestos y elija **Soporte de empresa**. En ese
@@ -45,7 +52,8 @@ La opción aparece para administradores de plataforma cuando el backend anuncia
    pico pueden sobrestimar el consumo de ambas cuotas. Revise las tarifas
    vigentes de DeepSeek antes de habilitar el servicio y cuando cambien.
 4. Busque y seleccione una empresa, configure su límite mensual, contacto de
-   soporte y habilitación. Las recargas adicionales aplican solo al mes UTC
+   soporte y habilitación, y guarde los cambios. El contacto se configura por
+   empresa, no como un valor global. Las recargas adicionales aplican solo al mes UTC
    vigente; el saldo no utilizado vence al finalizarlo. Las empresas nuevas
    aún requieren configurar su cuota y contacto manualmente.
 5. Revise las solicitudes que requieren atención. Concilie únicamente una
