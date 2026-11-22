@@ -7,6 +7,7 @@ type ServiceState = 'checking' | 'online' | 'offline';
 interface HealthResponse {
   status: string;
   service: string;
+  features?: { aiAssistant?: boolean; aiAssistantSupport?: boolean };
 }
 
 interface ReadinessResponse {
@@ -22,6 +23,8 @@ export class BackendStatusService {
   readonly apiStatus = signal<ServiceState>('checking');
   readonly databaseStatus = signal<ServiceState>('checking');
   readonly checkedAt = signal<string | null>(null);
+  readonly aiAssistantAvailable = signal(false);
+  readonly aiAssistantSupportAvailable = signal(false);
 
   constructor() {
     void this.refresh();
@@ -39,6 +42,10 @@ export class BackendStatusService {
     this.apiStatus.set(
       health.status === 'fulfilled' && health.value.status === 'ok' ? 'online' : 'offline'
     );
+    if (health.status === 'fulfilled' && health.value.status === 'ok') {
+      this.aiAssistantAvailable.set(health.value.features?.aiAssistant === true);
+      this.aiAssistantSupportAvailable.set(health.value.features?.aiAssistantSupport === true);
+    }
     this.databaseStatus.set(
       readiness.status === 'fulfilled' && readiness.value.database === 'ok'
         ? 'online'

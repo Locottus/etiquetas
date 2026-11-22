@@ -1,5 +1,28 @@
 # Manual de Usuario — Cliente V2
 
+> El asistente de IA está en desarrollo y desactivado por defecto; todavía no está
+> disponible en producción.
+
+### Asistente de IA (experimental)
+
+Cuando esté habilitado para una prueba autorizada, el botón **Asistente IA** abre
+un panel donde se puede crear y seleccionar conversaciones, consultar el saldo
+del mes, enviar preguntas y leer la respuesta progresiva. También permite
+renombrar o eliminar conversaciones. El saldo mostrado es estimado.
+El asistente puede consultar el estado agregado de sincronización de productos
+de tu empresa. Un envío aceptado por el proveedor no confirma la actualización
+física de las etiquetas; para investigar operaciones concretas, contacta a
+soporte con su identificador.
+
+Las preguntas y el contexto necesario se envían a DeepSeek; no incluyas
+contraseñas ni información que no deba compartirse con el proveedor. El historial
+no vence automáticamente. Al eliminar una conversación se borran sus mensajes;
+los registros de consumo y auditoría se conservan.
+
+**Cancelar** interrumpe la recepción, pero el proveedor podría haber generado
+consumo. Si el resultado queda incierto, contacta a soporte. Al agotarse el
+presupuesto de la empresa o el global, no se aceptan nuevas consultas.
+
 ## 1) URL oficial
 
 - Portal cliente: https://www.fast-price.com/

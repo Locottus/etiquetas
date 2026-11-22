@@ -5,6 +5,7 @@ const { getPrisma } = require('../src/db/prisma');
 const { pool } = require('../src/db/pool');
 const { createEmailService } = require('../src/email/email.service');
 const { createAsyncImportService } = require('../src/production/async-import.service');
+const { createAiAdminService } = require('../src/ai/ai-admin.service');
 
 // Usage: set V2_SECRET_ENCRYPTION_KEY to the NEW key and V2_SECRET_ENCRYPTION_KEY_PREVIOUS to the old one.
 async function main() {
@@ -17,6 +18,11 @@ async function main() {
   console.log(`Email payloads re-encrypted: ${emails.rotated}.`);
   const imports = await createAsyncImportService({ database: pool }).rotatePayloads();
   console.log(`Import files re-encrypted: ${imports.rotated}.`);
+  const aiService = createAiAdminService({ database: pool });
+  const ai = await aiService.rotateSecrets();
+  console.log(`AI provider secrets re-encrypted: ${ai.rotated}.`);
+  const messages = await aiService.rotateMessages();
+  console.log(`AI messages re-encrypted: ${messages.rotated}.`);
   console.log('Now remove V2_SECRET_ENCRYPTION_KEY_PREVIOUS from the environment.');
 }
 

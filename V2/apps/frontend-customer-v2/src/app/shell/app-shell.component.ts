@@ -19,6 +19,7 @@ import { LoginComponent } from '../auth/login.component';
 import { BarcodeScannerComponent } from '../scanner/barcode-scanner.component';
 import { LocalizationService } from '../core/localization.service';
 import { ViewStateService } from '../core/view-state.service';
+import { AssistantComponent } from '../assistant/assistant.component';
 
 type CustomerView = 'overview' | 'products' | 'labels' | 'bindings';
 type CaptureTarget = 'product' | 'label';
@@ -40,7 +41,8 @@ const VIEWS: CustomerView[] = ['overview', 'products', 'labels', 'bindings'];
     LucideSave,
     LucideChevronLeft, LucideChevronRight,
     LoginComponent,
-    BarcodeScannerComponent
+    BarcodeScannerComponent,
+    AssistantComponent
   ],
   templateUrl: './app-shell.component.html',
   styleUrl: './app-shell.component.css'
@@ -52,6 +54,7 @@ export class AppShellComponent {
   readonly locale = inject(LocalizationService);
   readonly activeView = signal<CustomerView>('overview');
   readonly mobileMenuOpen = signal(false);
+  readonly assistantOpen = signal(false);
   readonly selectedSupportCompanyId = signal('');
   readonly selectedProductId = signal('');
   readonly selectedLabelIds = signal<string[]>([]);
@@ -368,6 +371,7 @@ export class AppShellComponent {
   logout(): void {
     this.viewStateReady = false;
     this.auth.logout();
+    this.assistantOpen.set(false);
     this.workspace.clear();
     this.clearSelectionCache();
     this.selectedSupportCompanyId.set('');

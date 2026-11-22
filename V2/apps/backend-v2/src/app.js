@@ -42,6 +42,10 @@ const { createPriceBulkUpdateService } = require('./price-import/price-bulk-upda
 const { createPricePublicationService } = require('./price-publication/price-publication.service');
 const { createPricesRouter } = require('./prices/prices.routes');
 const { createPricingIdempotency } = require('./prices/idempotency');
+const { createAiAdminService } = require('./ai/ai-admin.service');
+const { createAiAdminRouter } = require('./ai/ai-admin.routes');
+const { createAiChatService } = require('./ai/ai-chat.service');
+const { createAiChatRouter } = require('./ai/ai-chat.routes');
 
 function createApp({
   database = pool,
@@ -53,6 +57,8 @@ function createApp({
   emailService = createEmailService({ database }),
 } = {}) {
   const app = express();
+  const aiAssistantExperimental = process.env.V2_AI_ASSISTANT_EXPERIMENTAL === 'true';
+  const aiAssistantSupport = aiAssistantExperimental && process.env.V2_ALLOW_ADMIN_SUPPORT_MODE === 'true';
   const metrics = createMetrics();
   app.locals.metrics = metrics;
   app.locals.email = emailService;
@@ -94,6 +100,7 @@ function createApp({
       status: 'ok',
       service: 'backend-v2',
       correlationId: request.correlationId,
+      features: { aiAssistant: aiAssistantExperimental && Boolean(authService), aiAssistantSupport: aiAssistantSupport && Boolean(authService) },
     });
   });
 
@@ -148,6 +155,17 @@ function createApp({
 
   if (authService && authenticate) {
     app.use('/api/v2/admin/mail', createEmailRouter({ service: emailService, authenticate, authorizeAdmin: requireRoles('platform_admin') }));
+    if (aiAssistantExperimental) {
+      const aiAdmin = createAiAdminService({ database });
+      const aiChat = createAiChatService({ database, priceService,
+        getProductSync: () => app.locals.productSync, getOperationalHealth: () => app.locals.operational });
+      app.use('/api/v2/admin/ai', createAiAdminRouter({ service: aiAdmin, authenticate, authorizeAdmin: requireRoles('platform_admin') }));
+      app.use('/api/v2/customer/assistant', createAiChatRouter({ service: aiChat, adminService: aiAdmin, database, authenticate, authorize: requireRoles('customer'), mode: 'customer' }));
+      app.use('/api/v2/admin/assistant', createAiChatRouter({ service: aiChat, adminService: aiAdmin, database, authenticate, authorize: requireRoles('platform_admin'), mode: 'platform' }));
+      if (aiAssistantSupport) {
+        app.use('/api/v2/admin/ai/companies/:companyId/assistant', createAiChatRouter({ service: aiChat, adminService: aiAdmin, database, authenticate, authorize: requireRoles('platform_admin'), mode: 'support' }));
+      }
+    }
     app.use('/api/v2/auth', createAuthRouter({ service: authService, authenticate }));
     const users = createUserRouters({
       service: createUserService(database), authenticate, authorizeAdmin: requireRoles('platform_admin'),

@@ -1,5 +1,9 @@
 # Manual de Usuario — Administrador V2
 
+> El asistente de IA está en desarrollo y solo aparece en entornos con la
+> capacidad experimental habilitada. No lo active en producción: faltan la
+> validación integral y la recuperación operativa de solicitudes interrumpidas.
+
 ## 1) URL oficial
 
 - Portal administrador: https://admin.fast-price.com/
@@ -16,6 +20,48 @@
 - **Operations**: monitoreo operativo.
 - **Provider Connections / Resources**: conexiones, importaciones, templates, media y access points.
 - **Prices**: gestión comercial de precios y promociones.
+- **Asistente IA**: configuración experimental del proveedor, tarifas y presupuestos.
+
+### Asistente IA (solo entorno experimental)
+
+La opción aparece para administradores de plataforma cuando el backend anuncia
+`aiAssistant`. En esta pantalla:
+
+1. Use **Chat de diagnóstico** para consultar ayuda, colas, procesos y alertas
+   agregadas de la plataforma. Si el soporte IA está habilitado, seleccione explícitamente una
+   empresa en la sección de presupuestos y elija **Soporte de empresa**. En ese
+   ámbito puede preguntar por el estado de sincronización o una operación
+   mediante su UUID o identificador de correlación. El acceso de soporte se audita y consume la cuota de esa
+   empresa. Cambiar de ámbito interrumpe la recepción de una respuesta en curso;
+   el consumo del proveedor podría quedar pendiente de conciliación.
+2. Configure el modelo, límites de respuesta, tiempo de espera y clave DeepSeek.
+   La clave guardada nunca se muestra; deje el campo vacío para conservarla.
+   La prueba del proveedor realiza una llamada real y consume presupuesto global.
+3. Configure el presupuesto mensual global en USD y las tarifas por millón de
+   tokens del proveedor y comerciales por separado. Los importes admiten hasta
+   seis decimales. El consumo global usa el costo estimado del proveedor; el de
+   cada empresa usa la tarifa comercial. No son una garantía de la factura. Las
+   tarifas pico iniciales son una estimación conservadora: fuera de las horas
+   pico pueden sobrestimar el consumo de ambas cuotas. Revise las tarifas
+   vigentes de DeepSeek antes de habilitar el servicio y cuando cambien.
+4. Busque y seleccione una empresa, configure su límite mensual, contacto de
+   soporte y habilitación. Las recargas adicionales aplican solo al mes UTC
+   vigente; el saldo no utilizado vence al finalizarlo. Las empresas nuevas
+   aún requieren configurar su cuota y contacto manualmente.
+5. Revise las solicitudes que requieren atención. Concilie únicamente una
+   solicitud `unknown` con los tokens y evidencia verificados del proveedor.
+   Una solicitud `reserved` no puede conciliarse directamente en esta pantalla:
+   requiere recuperación operativa supervisada y fuera de línea según el
+   procedimiento del backend. La reserva se conserva hasta conciliar con
+   evidencia. No indique cero sin evidencia.
+
+Si una recarga pierde la respuesta, conserve la pestaña, seleccione la misma
+empresa y reintente el mismo importe: se reutiliza su identificador. No agregue
+otra recarga ni cierre la sesión del navegador antes de verificarla. La
+protección guardada es por pestaña, no entre navegadores ni dispositivos; al
+cambiar el mes UTC se bloquea el reintento y el operador debe consultar el
+registro auditado antes de limpiar la sesión o emitir una nueva recarga. La
+pantalla no ofrece aún un historial detallado de recargas.
 
 ## 4) Gestión de precios y promociones (Prices)
 

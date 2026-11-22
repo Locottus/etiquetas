@@ -1,0 +1,129 @@
+<section class="ai-page">
+  <header><div><h1>{{ locale.t('aiTitle') }}</h1><p>{{ locale.t('aiExperimental') }}</p></div>
+    <button type="button" [disabled]="busy()" (click)="refresh()">{{ locale.t('refresh') }}</button></header>
+  @if (error()) { <p class="error" role="alert">{{ locale.t(error()) }}</p> }
+  @if (notice()) { <p class="notice" role="status">{{ locale.t(notice()) }}</p> }
+  @if (pendingInvalid()) { <p class="error" role="alert">{{ locale.t('aiPendingInvalid') }}</p> }
+  @if (busy()) { <p role="status">{{ locale.t('aiWorking') }}</p> }
+
+  <section class="card">
+    <h2>{{ locale.t('aiChatTitle') }}</h2>
+    <label>{{ locale.t('aiChatScope') }}
+      <select [(ngModel)]="chatScope">
+        <option value="platform">{{ locale.t('aiPlatform') }}</option>
+        @if (supportAvailable) { <option value="support">{{ locale.t('aiChatCompanyScope') }}</option> }
+      </select>
+    </label>
+    @if (chatScope === 'platform') {
+      <app-ai-chat apiBase="/api/v2/admin/assistant" />
+    } @else if (supportAvailable && selectedCompanyId && entitlement()) {
+      <p>{{ locale.t('aiChatCompanyScope') }}: {{ entitlement()?.name }}</p>
+      <app-ai-chat [apiBase]="'/api/v2/admin/ai/companies/' + selectedCompanyId + '/assistant'" />
+    } @else {
+      <p role="status">{{ locale.t('aiChatChooseCompany') }}</p>
+    }
+  </section>
+
+  <section class="card">
+    <h2>{{ locale.t('aiProvider') }}</h2>
+    <p>{{ locale.t(provider()?.configured ? 'aiKeyConfigured' : 'aiKeyMissing') }}</p>
+    <div class="grid">
+      <label>{{ locale.t('aiModel') }}
+        <select [(ngModel)]="providerForm.model" [disabled]="busy()">
+          <option value="deepseek-flash">deepseek-flash</option><option value="deepseek-v4-pro">deepseek-v4-pro</option>
+        </select>
+      </label>
+      <label>{{ locale.t('aiOutputTokens') }}<input type="number" min="128" max="8192" [(ngModel)]="providerForm.maxOutputTokens" [disabled]="busy()"></label>
+      <label>{{ locale.t('aiTimeout') }}<input type="number" min="1000" max="120000" [(ngModel)]="providerForm.timeoutMs" [disabled]="busy()"></label>
+      <label>{{ locale.t('aiApiKey') }}<input type="password" maxlength="500" autocomplete="new-password" [(ngModel)]="providerForm.apiKey" [disabled]="busy()"></label>
+      <label class="checkbox"><input type="checkbox" [(ngModel)]="providerForm.enabled" [disabled]="busy()">{{ locale.t('aiEnabled') }}</label>
+    </div>
+    <p class="hint">{{ locale.t('aiKeyHelp') }}</p>
+    <div class="actions"><button type="button" [disabled]="busy()" (click)="saveProvider()">{{ locale.t('aiSaveProvider') }}</button>
+      <button type="button" [disabled]="busy()" (click)="testProvider()">{{ locale.t('aiTestProvider') }}</button></div>
+  </section>
+
+  <section class="card">
+    <h2>{{ locale.t('aiBudget') }}</h2>
+    <p>{{ locale.t('aiEstimate') }}</p>
+    @if (budget(); as value) {
+      <p>{{ locale.t('aiSpent') }}: {{ dollars(value.spentMicros) }} USD · {{ locale.t('aiReserved') }}: {{ dollars(value.reservedMicros) }} USD</p>
+    }
+    <div class="grid">
+      <label>{{ locale.t('aiMonthlyLimit') }}<input type="text" inputmode="decimal" maxlength="17" [(ngModel)]="budgetForm.limit" [disabled]="busy()" placeholder="0.000000"></label>
+      <label class="checkbox"><input type="checkbox" [(ngModel)]="budgetForm.enabled" [disabled]="busy()">{{ locale.t('aiEnabled') }}</label>
+    </div>
+    <button type="button" [disabled]="busy()" (click)="saveBudget()">{{ locale.t('aiSaveBudget') }}</button>
+  </section>
+
+  <section class="card">
+    <h2>{{ locale.t('aiPricing') }}</h2>
+    <p>{{ locale.t('aiPricingHelp') }}</p>
+    <label>{{ locale.t('aiModel') }}
+      <select [(ngModel)]="priceModel" (ngModelChange)="loadPricing($event)" [disabled]="busy()">
+        <option value="deepseek-flash">deepseek-flash</option><option value="deepseek-v4-pro">deepseek-v4-pro</option>
+      </select>
+    </label>
+    <div class="grid">
+      @for (key of priceFields; track key) {
+        <label>{{ locale.t(priceLabels[key]) }}<input type="text" inputmode="decimal" maxlength="17" [(ngModel)]="prices[key]" [disabled]="busy()"></label>
+      }
+    </div>
+    <button type="button" [disabled]="busy()" (click)="savePricing()">{{ locale.t('aiSavePricing') }}</button>
+  </section>
+
+  <section class="card">
+    <h2>{{ locale.t('aiCompanies') }}</h2>
+    <div class="actions"><label>{{ locale.t('search') }}<input maxlength="100" [(ngModel)]="search" [disabled]="busy()" (keydown.enter)="searchCompanies()"></label>
+      <button type="button" [disabled]="busy()" (click)="searchCompanies()">{{ locale.t('search') }}</button></div>
+    <label>{{ locale.t('aiSelectCompany') }}
+      <select [ngModel]="selectedCompanyId" (ngModelChange)="selectCompany($event)" [disabled]="busy()">
+        <option value="">{{ locale.t('aiChooseCompany') }}</option>
+        @for (company of companies(); track company.id) { <option [value]="company.id">{{ company.name }} ({{ company.status }})</option> }
+      </select>
+    </label>
+    <div class="actions"><button type="button" [disabled]="busy() || offset === 0" (click)="searchCompanies(offset - 50)">{{ locale.t('aiPrevious') }}</button>
+      <button type="button" [disabled]="busy() || companies().length < 50" (click)="searchCompanies(offset + 50)">{{ locale.t('aiNext') }}</button></div>
+    @if (entitlement(); as company) {
+      <h3>{{ company.name }}</h3>
+      <p>{{ locale.t('aiSpent') }}: {{ dollars(company.spentMicros) }} USD · {{ locale.t('aiReserved') }}: {{ dollars(company.reservedMicros) }} USD · {{ locale.t('aiTopups') }}: {{ dollars(company.topupMicros) }} USD</p>
+      <p>{{ locale.t('aiTokens') }}: {{ company.totalTokens }}</p>
+      <div class="grid">
+        <label>{{ locale.t('aiMonthlyLimit') }}<input type="text" inputmode="decimal" maxlength="17" [(ngModel)]="companyForm.limit" [disabled]="busy()"></label>
+        <label>{{ locale.t('aiSupport') }}<input maxlength="300" [(ngModel)]="companyForm.supportContact" [disabled]="busy()"></label>
+        <label class="checkbox"><input type="checkbox" [(ngModel)]="companyForm.enabled" [disabled]="busy()">{{ locale.t('aiEnabled') }}</label>
+      </div>
+      <button type="button" [disabled]="busy()" (click)="saveCompany()">{{ locale.t('aiSaveCompany') }}</button>
+      @if (pendingTopup(); as pending) { <p class="error" role="alert">{{ locale.t('aiPendingTopup') }} {{ pending.companyId }}</p> }
+      <div class="actions"><label>{{ locale.t('aiTopupAmount') }}<input type="text" inputmode="decimal" maxlength="17" [(ngModel)]="topupAmount" [disabled]="busy() || !!pendingTopup()"></label>
+        <button type="button" [disabled]="busy() || pendingInvalid() || (!!pendingTopup() && pendingTopup()?.companyId !== selectedCompanyId)" (click)="topup()">{{ locale.t('aiAddTopup') }}</button></div>
+      <p class="hint">{{ locale.t('aiTopupHelp') }}</p>
+      @if (usage().length) {
+        <h3>{{ locale.t('aiUsage') }}</h3>
+        <ul>@for (item of usage(); track item.status) { <li>{{ item.status }}: {{ item.requests }} · {{ locale.t('aiInputTokens') }} {{ item.promptTokens }} · {{ locale.t('aiOutputTokens') }} {{ item.completionTokens }}</li> }</ul>
+      }
+    }
+  </section>
+
+  <section class="card">
+    <h2>{{ locale.t('aiUncertain') }}</h2>
+    <p>{{ locale.t('aiReconcileHelp') }}</p>
+    <label>{{ locale.t('aiRequest') }}
+      <select [(ngModel)]="reconcileId" [disabled]="busy()">
+        <option value="">{{ locale.t('aiChooseRequest') }}</option>
+        @for (request of uncertain(); track request.id) {
+          <option [value]="request.id" [disabled]="request.status !== 'unknown'">{{ request.id }} · {{ request.status }} · {{ request.periodStart }} · {{ request.companyId || locale.t('aiPlatform') }}</option>
+        }
+      </select>
+    </label>
+    @if (reconcileId) {
+      <div class="grid">
+        <label>{{ locale.t('aiInputTokens') }}<input inputmode="numeric" [(ngModel)]="reconciliation.promptTokens" [disabled]="busy()"></label>
+        <label>{{ locale.t('aiCachedTokens') }}<input inputmode="numeric" [(ngModel)]="reconciliation.cachedPromptTokens" [disabled]="busy()"></label>
+        <label>{{ locale.t('aiOutputTokens') }}<input inputmode="numeric" [(ngModel)]="reconciliation.completionTokens" [disabled]="busy()"></label>
+        <label>{{ locale.t('aiReason') }}<input maxlength="500" [(ngModel)]="reconciliation.reason" [disabled]="busy()"></label>
+      </div>
+      <button type="button" [disabled]="busy()" (click)="reconcile()">{{ locale.t('aiReconcile') }}</button>
+    }
+  </section>
+</section>

@@ -10,6 +10,7 @@
     "db:check": "node --env-file-if-exists=../../.env scripts/database.js check",
     "db:audit": "node --env-file-if-exists=../../.env scripts/schema-audit.js",
     "db:backup": "node --env-file-if-exists=../../.env scripts/backup-schema.js",
+    "ai:recover-reserved": "node --env-file-if-exists=../../.env scripts/recover-ai-request.js",
     "admin:reset-password": "node --env-file-if-exists=../../.env scripts/reset-admin-password.js",
     "db:init": "node --env-file-if-exists=../../.env scripts/database.js init",
     "db:migrate": "node --env-file-if-exists=../../.env scripts/database.js migrate",

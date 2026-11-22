@@ -27,6 +27,7 @@ import { ProviderMediaComponent } from '../provider-resources/provider-media.com
 import { ProviderImportComponent } from '../provider-resources/provider-import.component';
 import { OperationsComponent } from '../operations/operations.component';
 import { PricesComponent } from '../prices/prices.component';
+import { AiAdminComponent } from '../ai/ai-admin.component';
 
 const adminRoutes = {
   operations: '#/admin/operations',
@@ -41,7 +42,7 @@ function routedView(): AdminView {
   return (Object.entries(adminRoutes).find(([, path]) => path === window.location.hash)?.[0] as AdminView) ?? 'overview';
 }
 
-type AdminView = 'providerImport' | 'accessPoints' | 'providerTemplates' | 'providerMedia' | 'providerConnections' | 'prices' | 'overview' | 'companies' | 'providers' | 'connections' | 'routing' | 'operations' | 'users';
+type AdminView = 'aiTitle' | 'providerImport' | 'accessPoints' | 'providerTemplates' | 'providerMedia' | 'providerConnections' | 'prices' | 'overview' | 'companies' | 'providers' | 'connections' | 'routing' | 'operations' | 'users';
 
 @Component({
   selector: 'app-root',
@@ -65,7 +66,8 @@ type AdminView = 'providerImport' | 'accessPoints' | 'providerTemplates' | 'prov
     ProviderMediaComponent,
     ProviderImportComponent,
     OperationsComponent,
-    PricesComponent
+    PricesComponent,
+    AiAdminComponent
   ],
   templateUrl: './app-shell.component.html',
   styleUrl: './app-shell.component.css'

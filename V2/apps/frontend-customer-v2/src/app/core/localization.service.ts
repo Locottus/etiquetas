@@ -4,6 +4,15 @@ export type V2Language = 'en' | 'es' | 'fr' | 'pt';
 
 const strings: Record<V2Language, Record<string, string>> = {
   en: {
+    aiTitle: 'AI assistant', aiClose: 'Close assistant', aiDisclaimer: 'Questions and necessary context are sent to DeepSeek. AI answers can be mistaken.',
+    aiBalance: 'Available this month', aiTokens: 'Tokens confirmed this month', aiSupport: 'Support', aiNew: 'New conversation', aiConversation: 'Conversation', aiChooseConversation: 'Select a conversation',
+    aiConversationTitle: 'Title', aiRename: 'Save title', aiDelete: 'Delete', aiDeleteConfirm: 'Delete this conversation and its messages?', aiMessages: 'Messages',
+    aiYou: 'You', aiPendingStatus: 'Request status', aiEmpty: 'Ask a question to get started.', aiQuestion: 'Question', aiSend: 'Send', aiCancel: 'Cancel',
+    aiKeyboard: 'Ctrl+Enter to send', aiCompleted: 'Response completed.', aiCancelled: 'Cancelled locally. Provider usage may still require reconciliation.',
+    aiSessionExpired: 'Your session expired. Sign in again.', aiQuotaExceeded: 'Company budget exhausted. Contact support.',
+    aiGlobalQuotaExceeded: 'The platform AI budget is exhausted. Contact support.', aiDisabled: 'AI is not enabled for this company.',
+    aiUnavailable: 'The AI provider is not configured.', aiInProgress: 'This request is still in progress.', aiUnknown: 'The outcome is uncertain; contact support before retrying.',
+    aiRateLimited: 'Too many requests. Try again later.', aiConversationMissing: 'This conversation is no longer available.', aiError: 'The assistant could not complete the request.',
     catalogPages: 'Catalog pages', catalogPage: 'Page', previousPage: 'Previous page', nextPage: 'Next page',
     noSyncTargets: 'There are no linked labels ready to update. Contact your administrator.',
     syncLabels: 'Update labels', syncPending: 'Pending', syncSent: 'Accepted by provider', syncFailed: 'Needs attention', savePrice: 'Save price', price: 'Price',
@@ -68,6 +77,15 @@ const strings: Record<V2Language, Record<string, string>> = {
     priceChangedMeanwhile: 'Saved. Note: someone else had changed this price to {price} after you loaded it; your value replaced it.'
   },
   es: {
+    aiTitle: 'Asistente IA', aiClose: 'Cerrar asistente', aiDisclaimer: 'Las preguntas y el contexto necesario se envían a DeepSeek. Las respuestas pueden contener errores.',
+    aiBalance: 'Disponible este mes', aiTokens: 'Tokens confirmados este mes', aiSupport: 'Soporte', aiNew: 'Nueva conversación', aiConversation: 'Conversación', aiChooseConversation: 'Selecciona una conversación',
+    aiConversationTitle: 'Título', aiRename: 'Guardar título', aiDelete: 'Eliminar', aiDeleteConfirm: '¿Eliminar esta conversación y sus mensajes?', aiMessages: 'Mensajes',
+    aiYou: 'Tú', aiPendingStatus: 'Estado de solicitud', aiEmpty: 'Haz una pregunta para comenzar.', aiQuestion: 'Pregunta', aiSend: 'Enviar', aiCancel: 'Cancelar',
+    aiKeyboard: 'Ctrl+Enter para enviar', aiCompleted: 'Respuesta completada.', aiCancelled: 'Cancelado localmente. El consumo del proveedor podría requerir conciliación.',
+    aiSessionExpired: 'La sesión venció. Inicia sesión nuevamente.', aiQuotaExceeded: 'Se agotó el presupuesto de la empresa. Contacta a soporte.',
+    aiGlobalQuotaExceeded: 'Se agotó el presupuesto global de IA. Contacta a soporte.', aiDisabled: 'La IA no está habilitada para esta empresa.',
+    aiUnavailable: 'El proveedor de IA no está configurado.', aiInProgress: 'Esta solicitud sigue en curso.', aiUnknown: 'El resultado es incierto; contacta a soporte antes de reintentar.',
+    aiRateLimited: 'Demasiadas solicitudes. Intenta más tarde.', aiConversationMissing: 'Esta conversación ya no está disponible.', aiError: 'El asistente no pudo completar la solicitud.',
     catalogPages: 'Paginas del catalogo', catalogPage: 'Pagina', previousPage: 'Pagina anterior', nextPage: 'Pagina siguiente',
     noSyncTargets: 'No hay etiquetas vinculadas disponibles para actualizar. Contacta al administrador.',
     syncLabels: 'Actualizar etiquetas', syncPending: 'Pendientes', syncSent: 'Aceptadas por el proveedor', syncFailed: 'Requieren atencion', savePrice: 'Guardar precio', price: 'Precio',
@@ -132,6 +150,15 @@ const strings: Record<V2Language, Record<string, string>> = {
     priceChangedMeanwhile: 'Guardado. Atención: otra persona había cambiado este precio a {price} después de que lo cargaste; tu valor lo reemplazó.'
   },
   fr: {
+    aiTitle: 'Assistant IA', aiClose: 'Fermer l’assistant', aiDisclaimer: 'Les questions et le contexte nécessaire sont envoyés à DeepSeek. Les réponses peuvent être erronées.',
+    aiBalance: 'Disponible ce mois', aiTokens: 'Tokens confirmés ce mois', aiSupport: 'Assistance', aiNew: 'Nouvelle conversation', aiConversation: 'Conversation', aiChooseConversation: 'Choisir une conversation',
+    aiConversationTitle: 'Titre', aiRename: 'Enregistrer le titre', aiDelete: 'Supprimer', aiDeleteConfirm: 'Supprimer cette conversation et ses messages ?', aiMessages: 'Messages',
+    aiYou: 'Vous', aiPendingStatus: 'État de la demande', aiEmpty: 'Posez une question pour commencer.', aiQuestion: 'Question', aiSend: 'Envoyer', aiCancel: 'Annuler',
+    aiKeyboard: 'Ctrl+Entrée pour envoyer', aiCompleted: 'Réponse terminée.', aiCancelled: 'Annulé localement. La consommation peut nécessiter un rapprochement.',
+    aiSessionExpired: 'Votre session a expiré. Reconnectez-vous.', aiQuotaExceeded: 'Budget de l’entreprise épuisé. Contactez l’assistance.',
+    aiGlobalQuotaExceeded: 'Budget global IA épuisé. Contactez l’assistance.', aiDisabled: 'L’IA n’est pas activée pour cette entreprise.',
+    aiUnavailable: 'Le fournisseur IA n’est pas configuré.', aiInProgress: 'Cette demande est toujours en cours.', aiUnknown: 'Résultat incertain ; contactez l’assistance avant de réessayer.',
+    aiRateLimited: 'Trop de demandes. Réessayez plus tard.', aiConversationMissing: 'Cette conversation n’est plus disponible.', aiError: 'L’assistant n’a pas pu traiter la demande.',
     catalogPages: 'Pages du catalogue', catalogPage: 'Page', previousPage: 'Page precedente', nextPage: 'Page suivante',
     noSyncTargets: 'Aucune etiquette liee ne peut etre actualisee. Contactez votre administrateur.',
     syncLabels: 'Actualiser les etiquettes', syncPending: 'En attente', syncSent: 'Acceptees par le fournisseur', syncFailed: 'A verifier', savePrice: 'Enregistrer le prix', price: 'Prix',
@@ -196,6 +223,15 @@ const strings: Record<V2Language, Record<string, string>> = {
     priceChangedMeanwhile: 'Enregistré. Attention : quelqu’un avait changé ce prix en {price} entre-temps ; votre valeur l’a remplacé.'
   },
   pt: {
+    aiTitle: 'Assistente de IA', aiClose: 'Fechar assistente', aiDisclaimer: 'Perguntas e contexto necessário são enviados ao DeepSeek. As respostas podem conter erros.',
+    aiBalance: 'Disponível neste mês', aiTokens: 'Tokens confirmados neste mês', aiSupport: 'Suporte', aiNew: 'Nova conversa', aiConversation: 'Conversa', aiChooseConversation: 'Selecione uma conversa',
+    aiConversationTitle: 'Título', aiRename: 'Salvar título', aiDelete: 'Excluir', aiDeleteConfirm: 'Excluir esta conversa e suas mensagens?', aiMessages: 'Mensagens',
+    aiYou: 'Você', aiPendingStatus: 'Estado da solicitação', aiEmpty: 'Faça uma pergunta para começar.', aiQuestion: 'Pergunta', aiSend: 'Enviar', aiCancel: 'Cancelar',
+    aiKeyboard: 'Ctrl+Enter para enviar', aiCompleted: 'Resposta concluída.', aiCancelled: 'Cancelado localmente. O consumo pode precisar de conciliação.',
+    aiSessionExpired: 'Sua sessão expirou. Entre novamente.', aiQuotaExceeded: 'O orçamento da empresa acabou. Contate o suporte.',
+    aiGlobalQuotaExceeded: 'O orçamento global de IA acabou. Contate o suporte.', aiDisabled: 'A IA não está habilitada para esta empresa.',
+    aiUnavailable: 'O provedor de IA não está configurado.', aiInProgress: 'Esta solicitação ainda está em andamento.', aiUnknown: 'O resultado é incerto; contate o suporte antes de tentar novamente.',
+    aiRateLimited: 'Muitas solicitações. Tente novamente mais tarde.', aiConversationMissing: 'Esta conversa não está mais disponível.', aiError: 'O assistente não conseguiu concluir a solicitação.',
     catalogPages: 'Paginas do catalogo', catalogPage: 'Pagina', previousPage: 'Pagina anterior', nextPage: 'Proxima pagina',
     noSyncTargets: 'Nao ha etiquetas vinculadas disponiveis para atualizar. Contate o administrador.',
     syncLabels: 'Atualizar etiquetas', syncPending: 'Pendentes', syncSent: 'Aceitas pelo fornecedor', syncFailed: 'Requerem atencao', savePrice: 'Salvar preco', price: 'Preco',

@@ -1,0 +1,15 @@
+:host { display: block; }
+.chat { display: grid; gap: .75rem; }
+h3, p { margin: 0; }
+.actions { display: flex; gap: .5rem; align-items: end; flex-wrap: wrap; }
+label { display: grid; gap: .3rem; }
+.title { flex: 1; }
+input, select, textarea, button { font: inherit; }
+input, select, textarea { box-sizing: border-box; width: 100%; padding: .5rem; border: 1px solid #aebdcb; border-radius: 5px; }
+button { padding: .5rem .75rem; border: 1px solid #9aabba; border-radius: 5px; background: #f5f8fb; cursor: pointer; }
+button:disabled { opacity: .6; cursor: not-allowed; }
+.messages { max-height: 22rem; overflow: auto; display: grid; gap: .5rem; }
+.messages article { background: #eef4fa; border-radius: 8px; padding: .6rem; overflow-wrap: anywhere; }
+.messages article.user { background: #e9f4ed; }
+.messages article p { white-space: pre-wrap; }
+.error { color: #a32020; }

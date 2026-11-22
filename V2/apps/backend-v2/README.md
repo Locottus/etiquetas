@@ -4,6 +4,73 @@ Node.js backend for ESL CRM V2.
 
 Current audit and RDS deployment evidence: [Multiprovider audit](../../docs/AUDITORIA_MULTIPROVEEDOR_2026-10-31.md). Optional backend-only email API: [Email API](../../docs/EMAIL_API.md). Email is disabled by default and is not connected to business events or frontends.
 
+## AI assistant implementation status
+
+The assistant backend is experimental and disabled by default. It is not ready
+for production: the administrator portal is experimental, and complete operational
+recovery and full validation remain outstanding. Do not set
+`V2_AI_ASSISTANT_EXPERIMENTAL=true` in production.
+Migration 020 must not be applied to an existing database without the normal
+backup, downtime, and deployment review.
+
+On 2026-11-22, migration 020 was applied to the configured `esl_v2` RDS
+schema and its checksum was verified. A pre-migration schema dump was restored
+successfully into an isolated PostgreSQL 18 instance. The existing backend was
+not deployed with these changes. Initial disabled settings were subsequently
+recorded: a USD 20 monthly platform limit, a USD 5 monthly limit for each
+existing company, a configurable provisional support contact, and DeepSeek
+peak token prices for both provider and commercial estimates. The provider has
+no API key. New companies do not yet receive a limit automatically. This does
+not certify the assistant for production.
+
+The experimental administrator chat supports platform-wide aggregate operational
+health and explicitly selected, audited company support. Support can look up an
+operation by UUID or exact correlation ID within that company and receives only the administrator API's
+safe fields, never raw messages or payloads. Customer chats can consult their
+company's aggregate product synchronization status but cannot read operation
+logs. Responses are advisory and do not prove physical label updates.
+
+The isolated PostgreSQL tests use `V2_TEST_DATABASE_URL` and a simulated
+provider. The global and company limits are estimated in USD using separately
+configured provider and commercial prices. The provider connection test also
+reserves and charges the global budget. A dedicated provider key and reconciliation
+against the provider invoice are necessary because local estimates cannot
+guarantee the invoice amount.
+The initial peak rates are conservative estimates, not the actual off-peak
+prices: they can overstate both provider and company consumption. Review the
+provider's current prices before enabling the assistant and whenever prices
+change; matching provider and commercial rates does not make the estimates
+equal to the invoice.
+
+Administrators can list pending requests through `GET /api/v2/admin/ai/requests/uncertain`.
+Only `unknown` requests can be resolved through
+`POST /api/v2/admin/ai/requests/:requestId/reconcile`, supplying
+`promptTokens`, `cachedPromptTokens`, `completionTokens` and an evidence-based
+`reason`. The operation charges the confirmed totals to the original period,
+releases the reservation and audits the actor. Do not enter zero without evidence
+that there was no charge. Requests left in `reserved` after a crash require
+offline recovery before reconciliation:
+
+1. Stop **all** Fast-Price V2 API and worker instances across every host, prevent
+   restarts and confirm no AI requests are still running. The database session
+   check cannot prove that disconnected processes will not reconnect.
+2. With trusted database access, identify the request and an active platform
+   administrator, and record evidence of why the request was abandoned. Run
+   `npm run ai:recover-reserved -- <request-uuid> <admin-uuid> "<evidence>" --confirm-all-ai-writers-stopped`.
+   The command requires an explicit confirmation, rejects visible V2 sessions,
+   verifies the administrator and records an audit event. The operator supplies
+   the actor ID; operating-system access to this command must be restricted.
+3. This changes `reserved` to `unknown` without releasing any budget. Restart
+   the matching backend and reconcile only after verifying the provider's usage.
+   Never assume a process crash means the provider did not charge.
+
+Conversation content has no automatic expiry by decision of the product owner.
+Deleting a conversation removes its messages immediately while retaining usage
+and audit records; deletion is refused while a request is in progress. Backups
+have their own lifecycle and may still contain deleted content. Stop all writers
+before rotating encryption keys; the existing `secrets:rotate` command now also
+rotates AI messages. Keep the previous key until every rotation has succeeded.
+
 ## Responsibilities
 - Neutral provider API endpoints.
 - Multiple active provider connections per company.

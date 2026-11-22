@@ -1,0 +1,53 @@
+<section class="assistant" role="dialog" aria-modal="false" [attr.aria-label]="locale.t('aiTitle')">
+  <header>
+    <h2>{{ locale.t('aiTitle') }}</h2>
+    <button type="button" [disabled]="sending()" (click)="closed.emit()" [attr.aria-label]="locale.t('aiClose')">×</button>
+  </header>
+  <p class="disclaimer">{{ locale.t('aiDisclaimer') }}</p>
+  @if (quota(); as currentQuota) {
+    <p class="quota">{{ locale.t('aiBalance') }}: <strong>{{ balance() }}</strong></p>
+    <p class="quota">{{ locale.t('aiTokens') }}: {{ currentQuota.totalTokens }}</p>
+    @if (!currentQuota.enabled) { <p role="status">{{ locale.t('aiDisabled') }}</p> }
+    @if (currentQuota.supportContact) { <p>{{ locale.t('aiSupport') }}: {{ currentQuota.supportContact }}</p> }
+  }
+  @if (error()) { <p class="error" role="alert">{{ locale.t(error()) }}</p> }
+  @if (notice()) { <p role="status">{{ locale.t(notice()) }}</p> }
+  <div class="actions">
+    <button type="button" [disabled]="busy() || sending()" (click)="create()">{{ locale.t('aiNew') }}</button>
+    <button type="button" [disabled]="busy() || sending()" (click)="refresh()">{{ locale.t('refresh') }}</button>
+  </div>
+  <label>{{ locale.t('aiConversation') }}
+    <select [value]="activeId()" [disabled]="busy() || sending()" (change)="selectById($any($event.target).value)">
+      <option value="" [selected]="!activeId()" [disabled]="!!activeId()">{{ locale.t('aiChooseConversation') }}</option>
+      @for (conversation of conversations(); track conversation.id) {
+        <option [value]="conversation.id" [selected]="activeId() === conversation.id">{{ conversation.title }}</option>
+      }
+    </select>
+  </label>
+  @if (activeId()) {
+    <div class="actions">
+      <label class="title">{{ locale.t('aiConversationTitle') }}<input maxlength="120" [value]="titleDraft()" (input)="titleDraft.set($any($event.target).value)"></label>
+      <button type="button" [disabled]="busy() || sending() || !titleDraft().trim()" (click)="rename()">{{ locale.t('aiRename') }}</button>
+      <button type="button" [disabled]="busy() || sending()" (click)="remove()">{{ locale.t('aiDelete') }}</button>
+    </div>
+    <div class="messages" role="log" aria-live="polite" [attr.aria-label]="locale.t('aiMessages')">
+      @for (message of messages(); track message.id) {
+        <article [class.user]="message.role === 'user'">
+          <strong>{{ locale.t(message.role === 'user' ? 'aiYou' : 'aiTitle') }}</strong>
+          <p>{{ message.content }}</p>
+          @if (message.status && message.status !== 'completed') { <small>{{ locale.t('aiPendingStatus') }}: {{ message.status }}</small> }
+        </article>
+      } @empty { <p>{{ locale.t('aiEmpty') }}</p> }
+    </div>
+    <label>{{ locale.t('aiQuestion') }}
+      <textarea maxlength="4000" rows="3" [disabled]="busy() || sending()" [value]="draft()"
+        (input)="draft.set($any($event.target).value)" (keydown.control.enter)="send(); $event.preventDefault()"></textarea>
+    </label>
+    <div class="actions">
+      <button type="button" [disabled]="busy() || sending() || !draft().trim() || !quota()?.enabled" (click)="send()">{{ locale.t('aiSend') }}</button>
+      @if (sending()) { <button type="button" (click)="cancel()">{{ locale.t('aiCancel') }}</button> }
+      @if (retryAvailable()) { <button type="button" [disabled]="busy() || sending()" (click)="retry()">{{ locale.t('retry') }}</button> }
+    </div>
+    <small>{{ locale.t('aiKeyboard') }}</small>
+  }
+</section>

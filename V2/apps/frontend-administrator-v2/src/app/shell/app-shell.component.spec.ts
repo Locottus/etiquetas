@@ -27,6 +27,8 @@ describe('AppShellComponent', () => {
           useValue: {
             apiStatus: signal('online'),
             databaseStatus: signal('online'),
+            aiAssistantAvailable: signal(false),
+            aiAssistantSupportAvailable: signal(false),
             checkedAt: signal('10:30:00'),
             refresh: vi.fn()
           }
@@ -69,6 +71,20 @@ describe('AppShellComponent', () => {
   });
 
   afterEach(() => window.history.replaceState(null, '', window.location.pathname));
+
+  it('shows AI administration only when the experimental capability is available', () => {
+    const fixture = TestBed.createComponent(AppShellComponent);
+    const status = TestBed.inject(BackendStatusService);
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('AI assistant');
+    status.aiAssistantAvailable.set(true);
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('AI assistant');
+    status.aiAssistantAvailable.set(false);
+    fixture.componentInstance.setView('aiTitle');
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('app-ai-admin')).toBeNull();
+  });
 
   it('opens the provider connection hash route inside the authenticated layout', async () => {
     window.history.replaceState(null, '', '#/admin/provider-connections');

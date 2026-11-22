@@ -48,6 +48,11 @@
       <button type="button" [attr.aria-current]="activeView() === 'operations' ? 'page' : null" [class.current]="activeView() === 'operations'" (click)="setView('operations')">
         <svg lucideActivity [size]="17" aria-hidden="true"></svg><span>{{ locale.t('operations') }}</span>
       </button>
+      @if (status.aiAssistantAvailable() && auth.isAdministrator()) {
+        <button type="button" [attr.aria-current]="activeView() === 'aiTitle' ? 'page' : null" [class.current]="activeView() === 'aiTitle'" (click)="setView('aiTitle')">
+          <svg lucideActivity [size]="17" aria-hidden="true"></svg><span>{{ locale.t('aiTitle') }}</span>
+        </button>
+      }
     </nav>
 
     <div class="rail-bottom">
@@ -69,7 +74,7 @@
         </button>
       </div>
     </header>
-    @if (activeView() !== 'users' && activeView() !== 'providerConnections' && activeView() !== 'operations' && activeView() !== 'accessPoints' && activeView() !== 'providerTemplates' && activeView() !== 'providerMedia' && activeView() !== 'providerImport' && activeView() !== 'prices') {
+    @if (activeView() !== 'aiTitle' && activeView() !== 'users' && activeView() !== 'providerConnections' && activeView() !== 'operations' && activeView() !== 'accessPoints' && activeView() !== 'providerTemplates' && activeView() !== 'providerMedia' && activeView() !== 'providerImport' && activeView() !== 'prices') {
       @if (demo.error()) { <div class="workspace-feedback error-feedback" role="alert"><span>{{ demo.error() }}</span><button class="secondary-action" type="button" [disabled]="demo.loading() || demo.saving()" (click)="refresh()">{{ locale.t('retry') }}</button></div> }
       <div aria-live="polite" aria-atomic="true">
         @if (demo.loading() || demo.saving()) { <p class="workspace-feedback" role="status">{{ locale.t(demo.saving() ? 'saving' : 'loading') }}</p> }
@@ -86,7 +91,9 @@
       </section>
     }
 
-    @if (activeView() === 'users') {
+    @if (activeView() === 'aiTitle') {
+      @if (status.aiAssistantAvailable() && auth.isAdministrator()) { <app-ai-admin [supportAvailable]="status.aiAssistantSupportAvailable()" /> }
+    } @else if (activeView() === 'users') {
       <app-users />
     } @else if (activeView() === 'companies' && !demo.simulatorMode()) {
       <app-companies />

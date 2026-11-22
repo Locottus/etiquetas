@@ -1,0 +1,41 @@
+<section class="chat" [attr.aria-label]="locale.t('aiChatTitle')">
+  <h3>{{ locale.t('aiChatTitle') }}</h3>
+  <p>{{ locale.t('aiChatDisclaimer') }}</p>
+  @if (quota(); as current) {
+    <p>{{ locale.t('aiChatBalance') }}: {{ balance() }}</p>
+    @if (!current.enabled) { <p role="status">{{ locale.t('aiChatDisabled') }}</p> }
+  }
+  @if (error()) { <p class="error" role="alert">{{ locale.t(error()) }}</p> }
+  @if (notice()) { <p role="status">{{ locale.t(notice()) }}</p> }
+  <div class="actions">
+    <button type="button" [disabled]="busy() || sending()" (click)="create()">{{ locale.t('aiChatNew') }}</button>
+    <button type="button" [disabled]="busy() || sending()" (click)="refresh()">{{ locale.t('refresh') }}</button>
+  </div>
+  <label>{{ locale.t('aiChatConversation') }}
+    <select [ngModel]="selected" (ngModelChange)="select($event)" [disabled]="busy() || sending()">
+      <option value="">{{ locale.t('aiChatSelect') }}</option>
+      @for (conversation of conversations(); track conversation.id) { <option [value]="conversation.id">{{ conversation.title }}</option> }
+    </select>
+  </label>
+  @if (selected) {
+    <div class="actions">
+      <label class="title">{{ locale.t('aiChatTitleLabel') }}<input maxlength="120" [(ngModel)]="title" [disabled]="busy() || sending()"></label>
+      <button type="button" [disabled]="busy() || sending() || !title.trim()" (click)="rename()">{{ locale.t('aiChatRename') }}</button>
+      <button type="button" [disabled]="busy() || sending()" (click)="remove()">{{ locale.t('aiChatDelete') }}</button>
+    </div>
+    <div class="messages" role="log" aria-live="polite">
+      @for (message of messages(); track message.id) {
+        <article [class.user]="message.role === 'user'"><strong>{{ locale.t(message.role === 'user' ? 'aiChatYou' : 'aiTitle') }}</strong>
+          <p>{{ message.content }}</p>
+          @if (message.status && message.status !== 'completed') { <small>{{ message.status }}</small> }
+        </article>
+      } @empty { <p>{{ locale.t('aiChatEmpty') }}</p> }
+    </div>
+    <label>{{ locale.t('aiChatQuestion') }}<textarea maxlength="4000" rows="3" [(ngModel)]="draft" [disabled]="busy() || sending()" (keydown.control.enter)="send(); $event.preventDefault()"></textarea></label>
+    <div class="actions">
+      <button type="button" [disabled]="busy() || sending() || !draft.trim() || !quota()?.enabled" (click)="send()">{{ locale.t('aiChatSend') }}</button>
+      @if (sending()) { <button type="button" (click)="cancel()">{{ locale.t('aiChatCancel') }}</button> }
+      @if (retryAvailable()) { <button type="button" [disabled]="busy() || sending()" (click)="retry()">{{ locale.t('retry') }}</button> }
+    </div>
+  }
+</section>

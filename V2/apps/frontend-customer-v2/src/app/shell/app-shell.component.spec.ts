@@ -16,6 +16,8 @@ describe('Customer AppShellComponent', () => {
           useValue: {
             apiStatus: signal('online'),
             databaseStatus: signal('online'),
+            aiAssistantAvailable: signal(false),
+            aiAssistantSupportAvailable: signal(false),
             checkedAt: signal('10:30:00'),
             refresh: vi.fn()
           }
@@ -69,6 +71,15 @@ describe('Customer AppShellComponent', () => {
     expect(text).toContain('online');
     expect(text).toContain('Workspace data');
     expect(text).toContain('2');
+  });
+
+  it('only offers the assistant when the backend advertises the experimental feature', () => {
+    const fixture = TestBed.createComponent(AppShellComponent);
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('AI assistant');
+    TestBed.inject(BackendStatusService).aiAssistantAvailable.set(true);
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('AI assistant');
   });
 
   it('shows the provider context for every label', () => {
