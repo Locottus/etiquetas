@@ -1,6 +1,7 @@
 # Requerimiento: asistente de IA para Fast-Price V2
 
-**Estado:** implementación experimental parcial; no disponible en producción  
+**Estado:** implementación experimental completa en código y habilitada en el
+runtime local respaldado por RDS; pendiente de validación y publicación pública
 **Versión:** 1.0  
 **Fuente de la idea:** [`V2/smtp/req.txt`](../smtp/req.txt)
 
@@ -58,8 +59,13 @@ sistema paralelo de autenticación, datos o navegación.
 | Esquema y migraciones | Las instalaciones existentes reciben cambios mediante migraciones SQL numeradas; `db:init` no debe recrear ni sobrescribir una base existente. | Incorporar una migración nueva, transaccional y compatible con los datos V2 existentes. |
 | Convenciones UI | Vistas con componentes Angular, servicios HTTP, interceptor Bearer, estado de carga/error y localización ES/EN. | El chat debe respetar el interceptor y la estructura visual, accesibilidad y estados existentes. |
 
-No se encontró una implementación de chat/IA en las rutas o la documentación V2
-revisada. Los roles actuales tampoco incluyen un rol de administrador de empresa:
+La implementación inicial ya incluye migración 020, rutas administrativas y de
+chat, adaptador DeepSeek, cuotas, conversaciones y UI en ambos portales. Al
+25/11/2026, el runtime local contra RDS tiene el flag UI habilitado, la clave
+cifrada persistida, el proveedor y presupuesto global activos, y las dos empresas
+activas habilitadas. La empresa QA inactiva permanece bloqueada. Falta verificar
+el despliegue equivalente en los portales públicos. Los roles actuales tampoco
+incluyen un rol de administrador de empresa:
 la administración global corresponde a `platform_admin`; no debe suponerse un
 permiso de empresa que el modelo actual no ofrece.
 

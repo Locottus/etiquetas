@@ -1,11 +1,13 @@
 # Manual de Usuario — Cliente V2
 
-> El asistente de IA está en desarrollo y desactivado por defecto; todavía no está
-> disponible en producción.
+> El asistente de IA está habilitado para las empresas activas autorizadas cuando
+> el backend y ambos presupuestos están activos. Al 25/11/2026 está disponible
+> en el runtime local, y el despliegue público debe verificarse por separado.
+> Actualmente RDS no tiene usuarios cliente activos para las empresas habilitadas.
 
 ### Asistente de IA (experimental)
 
-Cuando esté habilitado para una prueba autorizada, el botón **Asistente IA** abre
+Para un usuario activo de una empresa habilitada, el botón **Asistente IA** abre
 un panel donde se puede crear y seleccionar conversaciones, consultar el saldo
 del mes, enviar preguntas y leer la respuesta progresiva. También permite
 renombrar o eliminar conversaciones. El saldo mostrado es estimado.

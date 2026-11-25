@@ -1,8 +1,9 @@
 # Manual de Usuario — Administrador V2
 
-> El asistente de IA está en desarrollo y solo aparece en entornos con la
-> capacidad experimental habilitada. No lo active en producción: faltan la
-> validación integral y la recuperación operativa de solicitudes interrumpidas.
+> El asistente de IA está implementado y marcado como experimental. En el
+> runtime local respaldado por RDS fue habilitado el 25/11/2026. Antes de
+> liberarlo públicamente deben aprobarse privacidad, precios y presupuestos, y
+> verificarse el despliegue de ambos portales.
 
 ## 1) URL oficial
 
@@ -20,19 +21,21 @@
 - **Operations**: monitoreo operativo.
 - **Provider Connections / Resources**: conexiones, importaciones, templates, media y access points.
 - **Prices**: gestión comercial de precios y promociones.
-- **Asistente IA**: configuración experimental del proveedor, tarifas y presupuestos.
+- **Asistente IA**: chat de diagnóstico y configuración del proveedor, tarifas y presupuestos.
 
-### Asistente IA (solo entorno experimental)
+### Asistente IA
 
 La opción aparece para administradores de plataforma cuando el backend anuncia
 `aiAssistant`. En esta pantalla:
 
-La configuración inicial registrada en RDS el 22 de noviembre de 2026 establece
-un presupuesto global de USD 20 mensuales y USD 5 mensuales para cada empresa
-existente. Ambos presupuestos permanecen deshabilitados, al igual que DeepSeek,
-y no hay clave de API configurada. Estos valores pueden cambiar posteriormente.
-El contacto inicial es «Contacte al administrador de Fast-Price»; reemplácelo
-por el correo definitivo en cada empresa cuando esté disponible.
+La configuración registrada en RDS establece un presupuesto provisional global
+de USD 20 mensuales y USD 5 mensuales para cada empresa existente. Desde el
+25/11/2026, el proveedor, el presupuesto global y las empresas activas Aldana
+Store y Damas están habilitados en el runtime local. La empresa QA inactiva
+sigue deshabilitada. La clave DeepSeek está guardada cifrada y la interfaz solo
+indica que está configurada; nunca muestra el valor. Estos importes son
+provisionales y deben revisarse antes de publicación pública. El contacto actual
+es «Contacte al administrador de Fast-Price» y puede reemplazarse por empresa.
 
 1. Use **Chat de diagnóstico** para consultar ayuda, colas, procesos y alertas
    agregadas de la plataforma. Si el soporte IA está habilitado, seleccione explícitamente una
@@ -44,6 +47,7 @@ por el correo definitivo en cada empresa cuando esté disponible.
 2. Configure el modelo, límites de respuesta, tiempo de espera y clave DeepSeek.
    La clave guardada nunca se muestra; deje el campo vacío para conservarla.
    La prueba del proveedor realiza una llamada real y consume presupuesto global.
+   Si una clave se expuso, rótela antes de continuar usando el servicio.
 3. Configure el presupuesto mensual global en USD y las tarifas por millón de
    tokens del proveedor y comerciales por separado. Los importes admiten hasta
    seis decimales. El consumo global usa el costo estimado del proveedor; el de

@@ -6,10 +6,11 @@ Current audit and RDS deployment evidence: [Multiprovider audit](../../docs/AUDI
 
 ## AI assistant implementation status
 
-The assistant backend is experimental and disabled by default. It is not ready
-for production: the administrator portal is experimental, and complete operational
-recovery and full validation remain outstanding. Do not set
-`V2_AI_ASSISTANT_EXPERIMENTAL=true` in production.
+The assistant backend is implemented and remains marked experimental. It is
+disabled by default and is exposed only when
+`V2_AI_ASSISTANT_EXPERIMENTAL=true`. Enabling the feature flag publishes the UI
+and administrative routes, but requests still require the DeepSeek provider,
+platform budget and company entitlement to be enabled.
 Migration 020 must not be applied to an existing database without the normal
 backup, downtime, and deployment review.
 
@@ -17,11 +18,25 @@ On 2026-11-22, migration 020 was applied to the configured `esl_v2` RDS
 schema and its checksum was verified. A pre-migration schema dump was restored
 successfully into an isolated PostgreSQL 18 instance. The existing backend was
 not deployed with these changes. Initial disabled settings were subsequently
-recorded: a USD 20 monthly platform limit, a USD 5 monthly limit for each
-existing company, a configurable provisional support contact, and DeepSeek
-peak token prices for both provider and commercial estimates. The provider has
-no API key. New companies do not yet receive a limit automatically. This does
-not certify the assistant for production.
+recorded: a provisional USD 20 monthly platform limit, a USD 5 monthly limit
+for each existing company, a configurable support contact, and DeepSeek peak
+token prices for provider and commercial estimates.
+
+On 2026-11-25, a dedicated DeepSeek key was stored in `ai_provider_configs` on
+the configured `esl_v2` RDS schema through the AI administration service. The
+key is AES-256-GCM encrypted, bound to `ai-provider:deepseek`, and never exposed
+by the provider API. A real provider smoke test completed successfully. The
+provider, global budget, and all active company entitlements were enabled in
+RDS for the local RDS-backed runtime; the inactive QA company remained disabled.
+New companies do not yet receive an entitlement automatically. This enables the
+local deployment only and does not certify that the matching build has been
+published to the public Fast-Price portals.
+
+The Docker RDS and local Compose files forward
+`V2_AI_ASSISTANT_EXPERIMENTAL` to the backend. The example environment keeps it
+disabled. Production rollout still requires approval of privacy, retention,
+budgets, DeepSeek prices and customer accounts, plus public deployment and
+end-to-end browser verification.
 
 The experimental administrator chat supports platform-wide aggregate operational
 health and explicitly selected, audited company support. Support can look up an
