@@ -39,6 +39,7 @@ services:
       V2_SENDGRID_API_KEY: ${V2_SENDGRID_API_KEY:-}
       V2_EMAIL_FROM: ${V2_EMAIL_FROM:-}
       V2_EMAIL_RETENTION_DAYS: ${V2_EMAIL_RETENTION_DAYS:-7}
+      V2_AI_ASSISTANT_EXPERIMENTAL: ${V2_AI_ASSISTANT_EXPERIMENTAL:-false}
     volumes:
       - type: bind
         source: ./infrastructure/db/certs/global-bundle.pem
