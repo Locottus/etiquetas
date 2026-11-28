@@ -1,9 +1,15 @@
 # Requerimiento: asistente de IA para Fast-Price V2
 
-**Estado:** implementación experimental completa en código y habilitada en el
-runtime local respaldado por RDS; pendiente de validación y publicación pública
+**Estado al 28/11/2026:** chat experimental habilitado y probado en público en
+Admin y en Customer mediante soporte de administrador. Navegación sugerida y
+resaltado implementados y probados localmente, pendientes de despliegue y de
+validación con DeepSeek y un usuario con rol cliente.
 **Versión:** 1.0  
 **Fuente de la idea:** [`V2/smtp/req.txt`](../smtp/req.txt)
+
+Este documento conserva objetivos y contratos propuestos; no todos son garantía
+de implementación o certificación. Para el estado operativo y los pendientes
+priorizados, consultar [continuidad V2](./PENDIENTES_Y_CONTINUIDAD_2026-10-31.md).
 
 ### Decisiones comerciales confirmadas
 
@@ -63,9 +69,10 @@ La implementación inicial ya incluye migración 020, rutas administrativas y de
 chat, adaptador DeepSeek, cuotas, conversaciones y UI en ambos portales. Al
 25/11/2026, el runtime local contra RDS tiene el flag UI habilitado, la clave
 cifrada persistida, el proveedor y presupuesto global activos, y las dos empresas
-activas habilitadas. La empresa QA inactiva permanece bloqueada. Falta verificar
-el despliegue equivalente en los portales públicos. Los roles actuales tampoco
-incluyen un rol de administrador de empresa:
+activas habilitadas. La empresa QA inactiva permanecía bloqueada en esa revisión.
+El 28/11 se comprobó el chat público en Admin y en Customer mediante soporte
+auditado de administrador. La nueva guía visual no estaba desplegada. Los roles
+actuales tampoco incluyen un rol de administrador de empresa:
 la administración global corresponde a `platform_admin`; no debe suponerse un
 permiso de empresa que el modelo actual no ofrece.
 
@@ -170,6 +177,18 @@ concreta deben indicar el ámbito y usar las mismas verificaciones/auditorías d
 acceso de plataforma; el asistente no cambiará de empresa en segundo plano.
 
 ### 5.3 Contexto de pantalla y navegación asistida
+
+Estado implementado localmente: cada portal informa la vista y los identificadores
+de los controles aprobados visibles, junto con su disponibilidad; no se envían
+valores de esos controles ni capturas. Customer también conserva en su contexto
+la búsqueda e identificadores seleccionados. El backend limita las propuestas a
+la vista y portal declarados. La navegación requiere confirmación; al elegir
+**Mostrar control** se resalta durante diez segundos sin activarlo. El catálogo
+es parcial y las propuestas no se recuperan del historial ni de respuestas
+idempotentes repetidas.
+
+El siguiente listado describe el contexto objetivo, no una garantía de que todos
+sus campos estén implementados:
 
 El frontend enviará un objeto estructurado de contexto, no una captura indiscriminada
 del DOM:

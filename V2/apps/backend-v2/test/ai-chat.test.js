@@ -13,6 +13,7 @@ const { createAiChatService, validateContext } = require('../src/ai/ai-chat.serv
 test('screen context is restricted to the declared portal and customer mode', async () => {
   assert.deepEqual(validateContext({ portal: 'customer', view: 'products' }), { portal: 'customer', view: 'products' });
   assert.throws(() => validateContext({ portal: 'customer', view: 'users' }), { code: 'AI_INVALID_REQUEST' });
+  assert.throws(() => validateContext({ portal: ['admin'], view: 'users' }), { code: 'AI_INVALID_REQUEST' });
   assert.throws(() => validateContext({ portal: 'admin', view: 'overview', html: '<input>' }), { code: 'AI_INVALID_REQUEST' });
   assert.throws(() => validateContext({ portal: 'customer', view: 'products', controls: [{ id: 'adminUserCreate', enabled: true }] }), { code: 'AI_INVALID_REQUEST' });
   assert.throws(() => validateContext({ portal: 'customer', view: 'products', controls: [{ id: 'customerSearch', enabled: true, value: 'private' }] }), { code: 'AI_INVALID_REQUEST' });
@@ -57,6 +58,14 @@ test('navigation proposals are portal-limited and returned only after completion
   assert.deepEqual(audits, [{ tool: 'propose_navigation' }]);
   destination = 'users';
   await assert.rejects(service.generate({ ...prepared, messages: [] }, { onDelta() {} }), { code: 'AI_INVALID_TOOL_ARGUMENTS' });
+  assert.equal(audits.length, 1);
+  const invalidHighlight = createAiChatService({ database, environment, transport: { complete: async () => ({
+    content: '', toolCalls: [{ id: 'tool', function: { name: 'propose_highlight', arguments: '{"target":"adminUserCreate"}' } }],
+    usage: { promptTokens: 10, cachedPromptTokens: 0, completionTokens: 1 },
+  }) } });
+  await assert.rejects(invalidHighlight.generate({ ...prepared, messages: [],
+    allowedTools: [{ function: { name: 'propose_highlight' } }], controls: [{ id: 'customerSearch', enabled: true }] },
+  { onDelta() {} }), { code: 'AI_INVALID_TOOL_ARGUMENTS' });
   assert.equal(audits.length, 1);
 });
 

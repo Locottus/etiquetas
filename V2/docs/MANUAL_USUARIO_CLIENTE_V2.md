@@ -1,9 +1,10 @@
 # Manual de Usuario — Cliente V2
 
 > El asistente de IA está habilitado para las empresas activas autorizadas cuando
-> el backend y ambos presupuestos están activos. Al 25/11/2026 está disponible
-> en el runtime local, y el despliegue público debe verificarse por separado.
-> Actualmente RDS no tiene usuarios cliente activos para las empresas habilitadas.
+> el backend y ambos presupuestos están activos. El 28/11/2026 se probó una
+> conversación pública en modo soporte de administrador, no con rol cliente.
+> La navegación sugerida y el resaltado descritos abajo están probados localmente,
+> pero todavía no desplegados.
 
 ### Asistente de IA (experimental)
 

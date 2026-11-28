@@ -30,7 +30,7 @@ const isScope = (companyId) => companyId === null || validId(companyId);
 function validateContext(context) {
   if (!context || typeof context !== 'object' || Array.isArray(context) ||
     Object.keys(context).some((key) => !['portal', 'view', 'search', 'selectedProductId', 'selectedLabelIds', 'controls'].includes(key)) ||
-    (context.portal !== undefined && !Object.hasOwn(NAVIGATION, context.portal)) ||
+    (context.portal !== undefined && (typeof context.portal !== 'string' || !Object.hasOwn(NAVIGATION, context.portal))) ||
     (context.portal !== undefined && !NAVIGATION[context.portal].includes(context.view) && !(context.portal === 'admin' && context.view === 'assistant')) ||
     !VIEWS.has(context.view) ||
     (context.search !== undefined && (typeof context.search !== 'string' || context.search.length > 100)) ||

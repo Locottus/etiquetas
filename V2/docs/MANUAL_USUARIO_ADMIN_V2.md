@@ -1,9 +1,9 @@
 # Manual de Usuario — Administrador V2
 
-> El asistente de IA está implementado y marcado como experimental. En el
-> runtime local respaldado por RDS fue habilitado el 25/11/2026. Antes de
-> liberarlo públicamente deben aprobarse privacidad, precios y presupuestos, y
-> verificarse el despliegue de ambos portales.
+> El chat de IA es experimental. El 28/11/2026 se probó una conversación en el
+> portal público de administrador. La navegación sugerida y el resaltado descritos
+> abajo están implementados y probados localmente, pero todavía no desplegados.
+> Antes de ampliar su uso deben aprobarse privacidad, precios y presupuestos.
 
 ## 1) URL oficial
 
@@ -26,7 +26,7 @@
 ### Asistente IA
 
 La opción aparece para administradores de plataforma cuando el backend anuncia
-`aiAssistant`. En esta pantalla:
+`aiAssistant`.
 
 El botón **Asistente IA** de la barra superior abre además un chat de plataforma
 que permanece visible al cambiar de sección. Puede responder con una propuesta
@@ -48,11 +48,13 @@ precios y operaciones; no todas las pantallas tienen controles registrados.
 La configuración registrada en RDS establece un presupuesto provisional global
 de USD 20 mensuales y USD 5 mensuales para cada empresa existente. Desde el
 25/11/2026, el proveedor, el presupuesto global y las empresas activas Aldana
-Store y Damas están habilitados en el runtime local. La empresa QA inactiva
-sigue deshabilitada. La clave DeepSeek está guardada cifrada y la interfaz solo
-indica que está configurada; nunca muestra el valor. Estos importes son
-provisionales y deben revisarse antes de publicación pública. El contacto actual
-es «Contacte al administrador de Fast-Price» y puede reemplazarse por empresa.
+Store y Damas estaban habilitados en el runtime local. La empresa QA inactiva
+seguía deshabilitada según la verificación del 25/11. La clave DeepSeek está
+guardada cifrada y la interfaz solo indica que está configurada; nunca muestra
+el valor. Estos importes son
+provisionales y deben revisarse antes de ampliar el uso público. El contacto
+configurado entonces era «Contacte al administrador de Fast-Price» y puede
+reemplazarse por empresa.
 
 1. Use **Chat de diagnóstico** para consultar ayuda, colas, procesos y alertas
    agregadas de la plataforma. Si el soporte IA está habilitado, seleccione explícitamente una

@@ -1,5 +1,46 @@
 # Pendientes y continuidad V2
 
+## Estado y prioridades vigentes (28/11/2026)
+
+Esta sección prevalece sobre las notas históricas inferiores. Una respuesta 200,
+una compilación o una aceptación del fabricante no certifican el funcionamiento
+integral ni la actualización física de una etiqueta.
+
+**Confirmado:** migraciones 011–022 aplicadas en RDS y auditoría de esquema
+satisfactoria tras respaldo. La API y los proxies públicos respondieron readiness;
+se probó una conversación real en Admin y otra en Customer mediante soporte
+auditado de administrador. No se probó una cuenta con rol cliente. El backend
+público se recreó para activar el chat experimental. El despliegue de las
+funciones nuevas de listas no quedó verificado por un flujo autenticado.
+
+**Pendiente prioritario:**
+
+1. **Piloto ZKONG y salida operativa:** acordar alcance y responsables; probar
+   con cuenta cliente autorizada y hardware real login, mapeos, precio,
+   vinculación/desvinculación, refresco, fallos y conciliación. Verificar el
+   resultado en la pantalla física; probar plantilla/AP solo donde la capacidad
+   implementada lo permita. Registrar evidencia y aprobación.
+2. **Operación segura:** validar en el entorno público configuración real de
+   CORS, modo soporte, secretos, métricas y workers; configurar receptor de
+   alertas y probar su entrega. Verificar acceso necesario antes de restringir
+   los permisos `644` observados en el `.env` remoto. Probar restauración del
+   respaldo, definir rollback compatible con el esquema y responsables de guardia.
+3. **Asistente:** desplegar primero backend y catálogo compartido compatibles,
+   luego ambos frontends; comprobar versión y rutas autenticadas. Validar
+   navegación y resaltado con DeepSeek real, cuenta cliente y administrador,
+   aislamiento entre empresas, permisos, móvil, teclado y lector de pantalla.
+   Aprobar tratamiento de datos, tarifas, presupuestos y procedimientos de
+   conciliación antes de ampliar el piloto. No hay capturas ni acciones mutantes.
+4. **Precios:** comprobar en staging y después mediante smoke autorizado las
+   listas por tienda/canal, auditoría y publicación; al activar una lista no se
+   publican automáticamente todos sus precios. Falta publicación masiva,
+   importación/paginación de listas grandes, semántica de `price_rules`,
+   `multibuy` y publicadores para canales distintos de `esl`.
+5. **Evolución del asistente:** ampliar gradualmente el catálogo de controles y
+   sus pruebas; evaluar guías de varios pasos y persistencia de propuestas con
+   confirmación y límites de privacidad. Son mejoras futuras, no condiciones
+   para certificar el alcance inicial.
+
 ## Asistencia contextual y navegación (código local)
 
 Se incorporó contexto estructurado de la sección y una propuesta de navegación
@@ -18,17 +59,22 @@ La siguiente etapa local agrega resaltado optativo durante diez segundos para
 un conjunto limitado de controles aprobados, con panel minimizable y sin
 ejecutar acciones. Solo se envían identificadores y disponibilidad, no sus
 valores; la búsqueda de Customer se mantiene en el contexto existente. El
-catálogo aún no cubre todas las pantallas ni sustituye pruebas de accesibilidad
-y visualización en escritorio y móvil. También falta validar con DeepSeek y
-desplegar el catálogo compartido, el backend y ambos frontends.
+catálogo aún no cubre todas las pantallas ni sustituye pruebas de accesibilidad.
+Las pruebas locales incluyen 20/20 Admin, 27/27
+Customer, 10/10 backend con PostgreSQL desechable y builds correctos. En ambos
+portales se verificó en navegador el resaltado, su disposición en escritorio y
+al redimensionar a móvil, y el retorno al chat usando respuestas sintéticas; no
+se llamó a DeepSeek. Falta validar con
+el proveedor real y desplegar el catálogo compartido, el backend y ambos
+frontends.
 
 Última actualización operativa: 28/11/2026. RDS se consultó por TLS y se
 aplicaron 021/022 tras respaldo. El backend local se reconstruyó y quedó
 `ready`. Después de la actualización del usuario, la raíz, `/ready` y `/health`
 de la API pública respondieron 200; `/ready` confirmó `database: ok`. Ambos
 portales mostraron su pantalla de acceso V2 y sus proxies devolvieron readiness
-200. No se probaron rutas autenticadas ni el hardware ZKONG. No contiene
-credenciales.
+200. La comprobación posterior del chat sí usó rutas autenticadas; no se probó
+hardware ZKONG. Este documento no contiene credenciales.
 
 ## Actualización 09/11/2026 (precios/promociones)
 
@@ -56,7 +102,7 @@ credenciales.
     persistentes
   - publicación ESL conectada a la cola real y confirmación física separada
 
-## 1. Estado Actual
+## 1. Estado observado antes de las pruebas de chat (histórico)
 
 | Elemento | Estado observado el 28/11/2026 (las filas marcadas como históricas no se revalidaron) |
 | --- | --- |
@@ -305,13 +351,12 @@ V2_TEST_DATABASE_URL; el contenedor esta ahora detenido.
 - [Scripts de revision y actualizacion de manuales](../scripts/README.md).
 - [Migracion pendiente 015](../infrastructure/db/migrations/015_workspace_import_observability.sql).
 
-## 9. Primera Accion De La Proxima Sesion
+## 9. Primera acción histórica de la próxima sesión
 
-Leer este documento y verificar el estado real de servicios y sesiones. RDS esta
-en 015 y produccion (52.2.76.232 + frontends publicos) corre el codigo de 015.
-El codigo local nuevo requiere 016 antes de desplegarse (seccion 10). Al cerrar
-la siguiente intervencion, actualizar los checkboxes, resultados y fecha de este
-documento, sin secretos, y distinguir siempre implementado, probado y desplegado.
+La nota anterior sobre RDS en 015 y la necesidad de aplicar 016 quedó superada.
+Ver las prioridades y el estado vigente al principio de este documento. Al cerrar
+cada intervención, registrar resultados y fecha sin secretos y distinguir siempre
+implementado, probado y desplegado.
 
 ## 10. Cambios Del 31/10 Noche (Implementado Y Probado, No Desplegado)
 
@@ -373,8 +418,9 @@ La imagen anterior tambien funciona sobre 016 si hiciera falta volver atras.
   200. Esto no equivale a desplegar el backend ni los frontends en los servidores
   públicos.
 - La API pública respondió 200 en raíz, readiness y health después de la
-  actualización del usuario. Aún falta validar rutas autenticadas, los portales
-  públicos y un ciclo ESL físico con ZKONG; no se cambió la instancia remota.
+  actualización del usuario. Posteriormente se probaron conversaciones de IA
+  autenticadas y se recreó el backend remoto para habilitar el chat. Aún faltan
+  pruebas autenticadas de listas y un ciclo ESL físico con ZKONG.
 - Activar o desactivar una lista no publica automáticamente todos sus precios
   a las etiquetas. Publicar los precios afectados con el flujo disponible y
   revisar eventos; una aceptación del proveedor no sustituye la confirmación
