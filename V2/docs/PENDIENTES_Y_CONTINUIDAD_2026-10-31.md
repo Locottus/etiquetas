@@ -1,8 +1,10 @@
 # Pendientes y continuidad V2
 
-Ultima verificacion: 31/10/2026, aproximadamente 23:30 UTC.
-Leer este documento al retomar. El estado descrito es el ultimo observado;
-comprobarlo de nuevo antes de actuar. No contiene credenciales.
+Última actualización de código/documentación: 28/11/2026. No equivale a una
+verificación del entorno productivo: RDS, instancias y portales no se
+consultaron ni modificaron en esta intervención. Leer la actualización de la
+sección 11 y volver a comprobar el estado real antes de actuar. No contiene
+credenciales.
 
 ## Actualización 09/11/2026 (precios/promociones)
 
@@ -32,11 +34,11 @@ comprobarlo de nuevo antes de actuar. No contiene credenciales.
 
 ## 1. Estado Actual
 
-| Elemento | Ultimo estado verificado |
+| Elemento | Último estado reportado (histórico; no revalidado el 28/11/2026) |
 | --- | --- |
 | AWS RDS | PostgreSQL 18.3, base postgres, esquema esl_v2 |
-| Migraciones | **011 a 016 aplicadas** en RDS (016 el 31/10 ~23:13 UTC, tras reiniciar RDS sin sesiones API; respaldo `esl_v2-2026-10-31T23-12-02-648Z.dump`, SHA256 1abd63a2902276d82df243d57f4aab2f35d15dfa55be922ed222807aba229a64). Esquema 10/10 controles OK; conteos sin cambios (3 empresas, 3 tiendas, 2 conexiones, 17260 productos, 8 etiquetas, 25 vinculos, 4 usuarios) |
-| Codigo local nuevo (sin desplegar) | Desactivacion auditada, mejoras UX/resiliencia en ambos portales, daemon en bandeja, SQL delta SAP probado. Ver seccion 10 |
+| Migraciones | Evidencia previa: 017–019 aplicadas en RDS (019 el 21/11). El estado de 020–022 no se revalidó aquí; las migraciones 021 y 022 requeridas por el ciclo de promociones/listas no se aplicaron en esta intervención. Verificar con el migrador antes de desplegar. |
+| Código nuevo (no confirmado desplegado) | La gestión de listas por tienda/canal, resolución por sucursal, auditoría y UI del administrador se implementaron y probaron localmente. Requiere validar/aplicar migraciones y despliegue coordinado. Ver sección 11. |
 | Instancia externa | 52.2.76.232 (`api.fast-price.com`) actualizada por el usuario; ready 200 con codigo 015 (~21:53 UTC) |
 | Acceso AWS disponible | Perfil predeterminado falla con InvalidClientTokenId |
 | SSH local | Solo known_hosts; sin clave/configuracion disponible en el perfil consultado |
@@ -44,7 +46,7 @@ comprobarlo de nuevo antes de actuar. No contiene credenciales.
 | Angular y APIs de revision | Locales **detenidos** en 4204-4207, 5004 y 5006 |
 | Frontends publicos | www (customer) y admin.fast-price.com actualizados; bundles identicos a los builds locales (main-4VI4KTHE / main-I5GIJGK3) |
 | PostgreSQL local del proyecto | fast-price-v2-db y esl-v2-multiprovider-test **detenidos**, sin borrar volumenes |
-| Codigo y builds | Desplegado en la instancia publica y en el API local; ambos contra RDS |
+| Código y builds previos | El estado de despliegue documentado en esta tabla es histórico; no incluye ni confirma el despliegue de cambios posteriores de precios/promociones/listas. |
 | Git | Commit final de la revision f107886 subido a origin/main; este documento se crea despues |
 | Email | Desactivado, sin integracion con eventos ni frontends |
 
@@ -320,3 +322,49 @@ La imagen anterior tambien funciona sobre 016 si hiciera falta volver atras.
   SDK/contratos 6/6, daemon 7/7, Administrator 92/92, Customer 46/46, ambos
   builds de produccion sin advertencias, imagen Docker construida, `npm audit`
   produccion 0 vulnerabilidades, `git diff --check` limpio. Sin commit.
+
+## 11. Precios, promociones y listas (28/11/2026)
+
+### Implementado y probado localmente
+
+- Ciclo de vida de promociones: consulta de estados, activación/desactivación
+  con motivo e historial auditable.
+- Listas de precios creadas inactivas, con artículos y asignaciones explícitas
+  por tienda/canal, prioridades, cambios de estado auditados e historial.
+- Resolución determinista: tienda+canal prevalece sobre una asignación de una
+  sola dimensión; después gana la prioridad numérica menor. En los artículos,
+  un precio específico de tienda prevalece sobre el general.
+- Publicación ESL resuelve el precio por sucursal antes de encolar cada destino,
+  incluso para un producto compartido entre tiendas.
+- Las pruebas completas terminaron con 196/196 backend y 105/105 administrador.
+  La integración PostgreSQL desechable verificó 35 escenarios; la validación
+  Prisma y el build de producción del administrador también terminaron bien.
+
+### Despliegue y límites
+
+- No se aplicaron migraciones en RDS, no se desplegó backend/frontend y no se
+  cambió configuración de producción durante esta intervención.
+- Antes del despliegue, confirmar el estado de migraciones 020–022; hacer
+  respaldo verificado, aplicar 021 y 022 según el resultado del migrador,
+  validar `db:audit`/readiness y desplegar backend y portal coordinadamente.
+- Activar o desactivar una lista no publica automáticamente todos sus precios
+  a las etiquetas. Publicar los precios afectados con el flujo disponible y
+  revisar eventos; una aceptación del proveedor no sustituye la confirmación
+  física. La publicación masiva al activar listas queda pendiente.
+- Solo el canal `esl` tiene integración de publicación. Otros canales pueden
+  participar en la resolución, pero no tienen un publicador implementado.
+- `price_rules` no tiene aún semántica comercial; `multibuy` sigue deshabilitado.
+- La UI administrativa está orientada a operación inicial/manual; importación
+  masiva y paginación para listas grandes siguen pendientes.
+
+### Siguiente paso seguro
+
+1. Verificar el estado real de RDS, contenedores y frontends; no inferirlo de
+   registros históricos.
+2. Confirmar con respaldo y ventana aprobada el despliegue de 021/022 y del
+   código compatible. No se debe ejecutar desde este documento sin confirmar el
+   entorno objetivo.
+3. En staging, validar resolución por tienda/canal, eventos de publicación,
+   auditoría y ausencia de cambios en productos/etiquetas de otras empresas.
+4. Después de desplegar, actualizar este estado con fecha, checksums y evidencia
+   operativa, sin incluir secretos.

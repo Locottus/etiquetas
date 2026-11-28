@@ -71,3 +71,18 @@ La descarga genera archivos `.xlsx` reales desde backend con datos del tenant au
 - `GET /api/v2/customer/exports/products.xlsx`
 - `GET /api/v2/customer/exports/labels.xlsx`
 
+## 8) Precios administrados mediante listas
+
+La administración de listas de precios corresponde al portal administrador.
+Cuando esta función esté desplegada, una lista activa asignada a la tienda y al
+canal ESL puede prevalecer sobre el precio base del producto al publicar la
+etiqueta. Por eso, un cambio de precio hecho desde el portal cliente no
+necesariamente cambiará el importe enviado a una etiqueta si hay una lista
+activa aplicable.
+
+Antes de cambiar un precio, confirma con el administrador de tu empresa si el
+producto está cubierto por una lista. La activación o desactivación de una lista
+no publica automáticamente todos sus precios: solicita la publicación y revisa
+el resultado del evento. La respuesta positiva del proveedor tampoco confirma
+por sí sola el cambio físico de la pantalla.
+

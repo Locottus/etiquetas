@@ -93,7 +93,6 @@
           <option value="percent">percent</option>
           <option value="amount">amount</option>
           <option value="fixed_price">fixed_price</option>
-          <option value="multibuy">multibuy</option>
         </select>
         <input formControlName="discountValue" placeholder="Valor descuento">
         <input formControlName="startsAt" placeholder="2026-12-01T00:00:00Z">
@@ -114,6 +113,249 @@
         <button type="submit" [disabled]="promoForm.invalid || loading()">Crear promoción</button>
       </form>
     </article>
+  </section>
+
+  <section class="grid">
+    <article class="card">
+      <h2>Crear lista de precios</h2>
+      <p>La lista se crea inactiva para permitir revisar ítems y alcance antes de aplicarla.</p>
+      <form [formGroup]="priceListForm" (ngSubmit)="createPriceList()">
+        <input formControlName="name" placeholder="Nombre de la lista">
+        <input formControlName="description" placeholder="Descripción">
+        <input formControlName="currency" placeholder="Moneda (USD)">
+        <button type="submit" [disabled]="loading() || priceListForm.invalid || !companyId()">Crear lista inactiva</button>
+      </form>
+    </article>
+
+    <article class="card">
+      <h2>Agregar precio a una lista</h2>
+      <form [formGroup]="priceListItemForm" (ngSubmit)="createPriceListItem()">
+        <select formControlName="priceListId">
+          <option value="">Lista inactiva...</option>
+          @for (priceList of priceLists(); track priceList.id) {
+            @if (priceList.status === 'inactive') {
+              <option [value]="priceList.id">{{ priceList.name }}</option>
+            }
+          }
+        </select>
+        <select formControlName="productId">
+          <option value="">Producto...</option>
+          @for (product of products(); track product.id) {
+            <option [value]="product.id">{{ product.title }} · {{ product.sku || product.gtin }}</option>
+          }
+        </select>
+        <select formControlName="storeId">
+          <option value="">Precio general del producto</option>
+          @for (store of stores(); track store.id) {
+            <option [value]="store.id">{{ store.name }}</option>
+          }
+        </select>
+        <input formControlName="amount" placeholder="Monto">
+        <select formControlName="priceType">
+          <option value="regular">regular</option>
+          <option value="promotional">promotional</option>
+          <option value="offer">offer</option>
+          <option value="wholesale">wholesale</option>
+          <option value="retail">retail</option>
+        </select>
+        <label>Vigente desde (opcional)<input type="datetime-local" formControlName="effectiveFrom"></label>
+        <label>Vigente hasta (opcional)<input type="datetime-local" formControlName="effectiveTo"></label>
+        <label>Prioridad (menor número gana)<input type="number" min="0" formControlName="priority"></label>
+        <button type="submit" [disabled]="loading() || priceListItemForm.invalid || !companyId()">Agregar ítem</button>
+      </form>
+    </article>
+
+    <article class="card">
+      <h2>Asignar lista a tienda/canal</h2>
+      <p>Indique una tienda, un canal o ambos. Ejemplo de canal: esl.</p>
+      <form [formGroup]="priceListAssignmentForm" (ngSubmit)="createPriceListAssignment()">
+        <select formControlName="priceListId">
+          <option value="">Lista inactiva...</option>
+          @for (priceList of priceLists(); track priceList.id) {
+            @if (priceList.status === 'inactive') {
+              <option [value]="priceList.id">{{ priceList.name }}</option>
+            }
+          }
+        </select>
+        <select formControlName="storeId">
+          <option value="">Cualquier tienda</option>
+          @for (store of stores(); track store.id) {
+            <option [value]="store.id">{{ store.name }}</option>
+          }
+        </select>
+        <input formControlName="channel" placeholder="Canal (ej. esl)">
+        <label>Prioridad de asignación (menor número gana)<input type="number" min="0" formControlName="priority"></label>
+        <button type="submit" [disabled]="loading() || priceListAssignmentForm.invalid || !companyId()">Agregar asignación</button>
+      </form>
+    </article>
+  </section>
+
+  <section class="card">
+    <h2>Listas de precios</h2>
+    @if (priceLists().length === 0) {
+      <p>No hay listas registradas. Crea una lista, agrega ítems y define su alcance antes de activarla.</p>
+    } @else {
+      <table>
+        <thead><tr><th>Lista</th><th>Moneda</th><th>Estado</th><th>Ítems</th><th>Asignaciones</th><th>Acciones</th></tr></thead>
+        <tbody>
+          @for (priceList of priceLists(); track priceList.id) {
+            <tr>
+              <td>{{ priceList.name }}<br><small>{{ priceList.description || 'Sin descripción' }}</small></td>
+              <td>{{ priceList.currency }}</td>
+              <td>{{ priceList.status }}</td>
+              <td>{{ priceList.items.length }}</td>
+              <td>{{ priceList.assignments.length }}</td>
+              <td>
+                @if (priceList.status === 'inactive') {
+                  <button type="button" [disabled]="loading() || !canActivatePriceList(priceList)"
+                    (click)="setPriceListStatus(priceList, 'active')">Activar</button>
+                } @else {
+                  <input #listReason type="text" aria-label="Motivo para desactivar la lista" placeholder="Motivo (obligatorio)">
+                  <button type="button" [disabled]="loading() || listReason.value.trim().length < 3"
+                    (click)="setPriceListStatus(priceList, 'inactive', listReason.value)">Desactivar</button>
+                }
+                <button type="button" [disabled]="loading()" (click)="togglePriceListHistory(priceList)">
+                  {{ expandedPriceListId() === priceList.id ? 'Ocultar historial' : 'Historial' }}
+                </button>
+              </td>
+            </tr>
+            <tr>
+              <td colspan="6">
+                <strong>Ítems</strong>
+                @if (priceList.items.length === 0) {
+                  <p>Sin ítems.</p>
+                } @else {
+                  <table>
+                    <thead><tr><th>Producto / tienda</th><th>Precio</th><th>Vigencia</th><th>Prioridad</th><th>Estado</th><th>Acción</th></tr></thead>
+                    <tbody>
+                      @for (item of priceList.items; track item.id) {
+                        <tr>
+                          <td>{{ item.productTitle }} / {{ item.storeName || 'General' }}</td>
+                          <td>{{ item.amount }} {{ priceList.currency }} · {{ item.priceType }}</td>
+                          <td>{{ item.effectiveFrom }} – {{ item.effectiveTo || 'sin fin' }}</td>
+                          <td>{{ item.priority }}</td>
+                          <td>{{ item.isActive ? 'active' : 'inactive' }}</td>
+                          <td>
+                            @if (priceList.status === 'inactive') {
+                              @if (item.isActive) {
+                                <input #itemReason type="text" aria-label="Motivo para desactivar el ítem" placeholder="Motivo (obligatorio)">
+                                <button type="button" [disabled]="loading() || itemReason.value.trim().length < 3"
+                                  (click)="setPriceListItemStatus(priceList, item.id, false, itemReason.value)">Desactivar</button>
+                              } @else {
+                                <button type="button" [disabled]="loading()" (click)="setPriceListItemStatus(priceList, item.id, true)">Activar ítem</button>
+                              }
+                            } @else {
+                              <small>Desactiva la lista para modificar sus ítems.</small>
+                            }
+                          </td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                }
+                <strong>Asignaciones</strong>
+                @if (priceList.assignments.length === 0) {
+                  <p>Sin asignaciones.</p>
+                } @else {
+                  <table>
+                    <thead><tr><th>Tienda</th><th>Canal</th><th>Prioridad</th><th>Estado</th><th>Acción</th></tr></thead>
+                    <tbody>
+                      @for (assignment of priceList.assignments; track assignment.id) {
+                        <tr>
+                          <td>{{ assignment.storeName || 'Cualquier tienda' }}</td>
+                          <td>{{ assignment.channel || 'Cualquier canal' }}</td>
+                          <td>{{ assignment.priority }}</td>
+                          <td>{{ assignment.status }}</td>
+                          <td>
+                            @if (priceList.status === 'inactive' && assignment.status === 'active') {
+                              <input #assignmentReason type="text" aria-label="Motivo para desactivar la asignación" placeholder="Motivo (obligatorio)">
+                              <button type="button" [disabled]="loading() || assignmentReason.value.trim().length < 3"
+                                (click)="setPriceListAssignmentStatus(priceList, assignment.id, 'inactive', assignmentReason.value)">Desactivar</button>
+                            } @else if (priceList.status === 'inactive') {
+                              <button type="button" [disabled]="loading()"
+                                (click)="setPriceListAssignmentStatus(priceList, assignment.id, 'active')">Activar asignación</button>
+                            } @else {
+                              <small>Desactiva la lista para modificar sus asignaciones.</small>
+                            }
+                          </td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                }
+                @if (expandedPriceListId() === priceList.id) {
+                  <strong>Historial de lista y cambios relacionados</strong>
+                  @if (priceListHistory().length === 0) {
+                    <p>Sin cambios registrados.</p>
+                  } @else {
+                    @for (entry of priceListHistory(); track $index) {
+                      <p>
+                        {{ entry.eventType }} · {{ entry.createdAt }} · {{ entry.actorEmail || entry.actorId }}
+                        @if (entry.reason) { <span> · {{ entry.reason }}</span> }
+                      </p>
+                    }
+                  }
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+  </section>
+
+  <section class="card">
+    <h2>Promociones</h2>
+    @if (promotions().length === 0) {
+      <p>No hay promociones registradas para esta empresa.</p>
+    } @else {
+      <table>
+        <thead>
+          <tr><th>Nombre</th><th>Descuento</th><th>Producto / sucursal</th><th>Vigencia</th><th>Prioridad</th><th>Estado</th><th>Acción</th></tr>
+        </thead>
+        <tbody>
+          @for (promotion of promotions(); track promotion.assignmentId ?? promotion.id) {
+            <tr>
+              <td>{{ promotion.name }}<br><small>{{ promotion.promotionType }}</small></td>
+              <td>{{ promotion.discountType }} · {{ promotion.discountValue ?? '-' }}</td>
+              <td>{{ promotion.productName || 'Todos los productos' }} / {{ promotion.storeName || 'Todas las sucursales' }}</td>
+              <td>{{ promotion.startsAt }}<br>{{ promotion.endsAt || 'Sin fecha de fin' }} ({{ promotion.timezone }})</td>
+              <td>{{ promotion.priority }}</td>
+              <td>{{ promotion.status }}</td>
+              <td>
+                @if (promotion.status === 'active') {
+                  <input #reason type="text" aria-label="Motivo para desactivar la promoción" placeholder="Motivo (obligatorio)">
+                  <button type="button" [disabled]="loading() || reason.value.trim().length < 3"
+                    (click)="setPromotionStatus(promotion, 'inactive', reason.value)">Desactivar</button>
+                } @else {
+                  <button type="button" [disabled]="loading()"
+                    (click)="setPromotionStatus(promotion, 'active')">Activar</button>
+                }
+                <button type="button" [disabled]="loading()" (click)="togglePromotionHistory(promotion)">
+                  {{ expandedPromotionId() === promotion.id ? 'Ocultar historial' : 'Historial' }}
+                </button>
+              </td>
+            </tr>
+            @if (expandedPromotionId() === promotion.id) {
+              <tr>
+                <td colspan="7">
+                  @if (promotionHistory().length === 0) {
+                    <p>Sin cambios de estado registrados.</p>
+                  } @else {
+                    @for (entry of promotionHistory(); track $index) {
+                      <p>
+                        {{ entry.eventType }} · {{ entry.createdAt }} · {{ entry.actorEmail || entry.actorId }}
+                        @if (entry.reason) { <span> · {{ entry.reason }}</span> }
+                      </p>
+                    }
+                  }
+                </td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+    }
   </section>
 
   <section class="card">
@@ -180,6 +422,9 @@
     @if (effective()) {
       <p><strong>Precio efectivo:</strong> {{ effective()!.amount }} {{ effective()!.currency }}</p>
       <p><small>Base {{ effective()!.baseAmount }} · Promociones {{ effective()!.appliedPromotions.length }}</small></p>
+      @if (effective()!.priceListName) {
+        <p><small>Lista aplicada: {{ effective()!.priceListName }}</small></p>
+      }
     }
   </section>
 

@@ -39,9 +39,14 @@ function parseOptionalTimestamp(value, field) {
 
 function createPriceService({ database, productSync = null, promotionService = null }) {
   let syncService = productSync;
+  let publicationService = null;
 
   function setProductSync(service) {
     syncService = service;
+  }
+
+  function setPricePublication(service) {
+    publicationService = service;
   }
 
   async function assertScope(client, companyId, productId, storeId) {
@@ -289,22 +294,81 @@ function createPriceService({ database, productSync = null, promotionService = n
         priceType: 'regular', source: 'legacy_product_price',
       },
     });
-    const queued = syncService
-      ? await syncService.enqueue({ companyId, productIds: [productId], storeId: created.storeId, boundOnly: true, correlationId })
-      : { status: 'not_configured', queued: 0 };
+    const assignedList = await database.query(`
+      SELECT EXISTS (
+        SELECT 1
+        FROM price_list_assignments AS assignment
+        JOIN price_lists AS list
+          ON list.id = assignment.price_list_id AND list.company_id = assignment.company_id
+        JOIN price_list_items AS item
+          ON item.price_list_id = list.id AND item.company_id = list.company_id
+        WHERE assignment.company_id = $1::uuid
+          AND assignment.status = 'active' AND list.status = 'active'
+          AND (assignment.store_id IS NULL OR $3::uuid IS NULL OR assignment.store_id = $3::uuid)
+          AND (assignment.channel IS NULL OR assignment.channel = 'esl')
+          AND item.product_id = $2::uuid AND item.price_type = 'regular' AND item.is_active = TRUE
+          AND (item.store_id IS NULL OR $3::uuid IS NULL OR item.store_id = $3::uuid)
+          AND item.effective_from <= NOW()
+          AND (item.effective_to IS NULL OR item.effective_to > NOW())
+      ) AS "hasAssignedList"
+    `, [companyId, productId, created.storeId]);
+    const queued = assignedList.rows[0]?.hasAssignedList && publicationService
+      ? await publicationService.publishPrice({
+        companyId, priceId: created.id, actorUserId, correlationId,
+      })
+      : syncService
+        ? await syncService.enqueue({ companyId, productIds: [productId], storeId: created.storeId, boundOnly: true, correlationId })
+        : { status: 'not_configured', queued: 0 };
     return {
       productId,
       previousPrice: product.previousPrice === null ? null : Number(product.previousPrice),
       price: Number(created.amount),
       priceId: created.id,
-      providerSync: queued.status,
+      providerSync: queued.providerSync ?? queued.status,
       queued: queued.queued,
       refreshedLabels: 0,
       errorCode: null,
     };
   }
 
-  async function resolveEffectivePrice({ companyId, productId, storeId = null, effectiveAt = new Date().toISOString(), priceType = 'regular' }) {
+  async function resolveEffectivePrice({ companyId, productId, storeId = null, channel = null, effectiveAt = new Date().toISOString(), priceType = 'regular' }) {
+    if (channel !== null && (typeof channel !== 'string' || !/^[a-z][a-z0-9_-]{0,39}$/.test(channel))) {
+      throw new DomainError(400, 'INVALID_REQUEST', 'Invalid request', 'channel must start with a letter and contain only lowercase letters, digits, underscores, or hyphens (max 40 chars).');
+    }
+    const listResult = await database.query(`
+      SELECT item.id::text AS "priceListItemId", item.amount::text AS amount,
+             list.currency, list.id::text AS "priceListId", list.name AS "priceListName",
+             assignment.id::text AS "priceListAssignmentId", product.title AS "productTitle"
+      FROM price_list_assignments AS assignment
+      JOIN price_lists AS list
+        ON list.id = assignment.price_list_id AND list.company_id = assignment.company_id
+      JOIN price_list_items AS item
+        ON item.price_list_id = list.id AND item.company_id = list.company_id
+      JOIN products AS product
+        ON product.id = item.product_id AND product.company_id = item.company_id
+      WHERE assignment.company_id = $1::uuid
+        AND assignment.status = 'active' AND list.status = 'active'
+        AND (assignment.store_id IS NULL OR assignment.store_id = $3::uuid)
+        AND (assignment.channel IS NULL OR assignment.channel = $6)
+        AND item.product_id = $2::uuid AND item.price_type = $5
+        AND item.is_active = TRUE AND product.status = 'active'
+        AND (item.store_id IS NULL OR item.store_id = $3::uuid)
+        AND item.effective_from <= $4::timestamptz
+        AND (item.effective_to IS NULL OR item.effective_to > $4::timestamptz)
+      ORDER BY
+        ((assignment.store_id IS NOT NULL)::int + (assignment.channel IS NOT NULL)::int) DESC,
+        assignment.priority ASC,
+        assignment.created_at ASC,
+        assignment.id ASC,
+        (item.store_id = $3::uuid) DESC NULLS LAST,
+        item.priority ASC,
+        item.effective_from DESC,
+        item.updated_at DESC,
+        item.id ASC
+      LIMIT 1
+    `, [companyId, productId, storeId, effectiveAt, priceType, channel]);
+    const listPrice = listResult.rows[0] ?? null;
+
     const result = await database.query(`
       SELECT price.id::text AS id, price.company_id::text AS "companyId",
              price.store_id::text AS "storeId", price.product_id::text AS "productId",
@@ -323,7 +387,7 @@ function createPriceService({ database, productSync = null, promotionService = n
       LIMIT 1
     `, [companyId, productId, storeId, effectiveAt, priceType]);
     let selected = result.rows[0] ?? null;
-    if (!selected) {
+    if (!selected && !listPrice) {
       const legacy = await database.query(`
         SELECT price::text AS amount, COALESCE(currency, 'USD') AS currency, title AS "productTitle"
         FROM products WHERE id = $1::uuid AND company_id = $2::uuid AND status = 'active'
@@ -331,7 +395,26 @@ function createPriceService({ database, productSync = null, promotionService = n
       if (!legacy.rows[0]?.amount) {
         throw new DomainError(409, 'PRICE_NOT_AVAILABLE', 'Price is not available', 'No active price exists for the product and store.');
       }
-      selected = { ...legacy.rows[0], id: null, productId, storeId, priceType };
+      selected = { ...legacy.rows[0], id: null, productId, storeId, priceType, source: 'legacy_product' };
+    } else if (!selected && listPrice) {
+      selected = {
+        id: null, companyId, storeId, productId, priceType, productTitle: listPrice.productTitle,
+        amount: listPrice.amount, currency: listPrice.currency, source: 'price_list',
+      };
+    }
+    if (listPrice) {
+      selected = {
+        ...selected,
+        amount: listPrice.amount,
+        currency: listPrice.currency,
+        source: 'price_list',
+        priceListId: listPrice.priceListId,
+        priceListName: listPrice.priceListName,
+        priceListItemId: listPrice.priceListItemId,
+        priceListAssignmentId: listPrice.priceListAssignmentId,
+      };
+    } else if (selected.source !== 'legacy_product') {
+      selected = { ...selected, source: 'product_price' };
     }
     const baseAmount = Number(selected.amount);
     const promotion = promotionService
@@ -373,7 +456,7 @@ function createPriceService({ database, productSync = null, promotionService = n
 
   return Object.freeze({
     listPrices, createPrice, updatePrice, setProductPrice, resolveEffectivePrice,
-    priceHistory, getPrice, setProductSync,
+    priceHistory, getPrice, setProductSync, setPricePublication,
   });
 }
 

@@ -52,6 +52,7 @@ model Companies {
   ScheduledPriceChanges           ScheduledPriceChanges[]
   PriceLists                      PriceLists[]
   PriceListItems                  PriceListItems[]
+  PriceListAssignments            PriceListAssignments[]
   PriceRules                      PriceRules[]
   Promotions                      Promotions[]
   PromotionAssignments            PromotionAssignments[]
@@ -319,6 +320,7 @@ model Stores {
   Labels                 Labels[]
   PriceHistory           PriceHistory[]
   PriceListItems         PriceListItems[]
+  PriceListAssignments   PriceListAssignments[]
   ProductPrices          ProductPrices[]
   PromotionAssignments   PromotionAssignments[]
   PromotionConflicts     PromotionConflicts[]
@@ -491,14 +493,16 @@ model PriceLists {
   name           String           @db.VarChar(180)
   description    String?
   currency       String           @db.VarChar(10)
-  status         String           @default("active") @db.VarChar(20)
+  status         String           @default("inactive") @db.VarChar(20)
   created_by     String?          @db.Uuid
   created_at     DateTime         @default(now()) @db.Timestamptz(6)
   updated_at     DateTime         @default(now()) @db.Timestamptz(6)
   Companies      Companies        @relation(fields: [company_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  PriceListItems PriceListItems[]
+  PriceListItems       PriceListItems[]
+  PriceListAssignments PriceListAssignments[]
 
   @@unique([company_id, name])
+  @@unique([id, company_id], map: "uq_price_lists_id_company")
   @@index([company_id, status, updated_at(sort: Desc)], map: "ix_price_lists_company_status")
   @@map("price_lists")
 }
@@ -518,12 +522,31 @@ model PriceListItems {
   created_at     DateTime   @default(now()) @db.Timestamptz(6)
   updated_at     DateTime   @default(now()) @db.Timestamptz(6)
   Companies      Companies  @relation(fields: [company_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  PriceLists     PriceLists @relation(fields: [price_list_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  PriceLists     PriceLists @relation(fields: [price_list_id, company_id], references: [id, company_id], onDelete: Cascade, onUpdate: NoAction)
   Products       Products   @relation(fields: [product_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction)
   Stores         Stores?    @relation(fields: [store_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction)
 
   @@index([company_id, price_list_id, product_id, store_id, is_active], map: "ix_price_list_items_scope")
   @@map("price_list_items")
+}
+
+model PriceListAssignments {
+  id            String     @id @db.Uuid
+  company_id    String     @db.Uuid
+  price_list_id String     @db.Uuid
+  store_id      String?    @db.Uuid
+  channel       String?    @db.VarChar(40)
+  priority      Int        @default(100)
+  status        String     @default("active") @db.VarChar(20)
+  created_by    String?    @db.Uuid
+  created_at    DateTime   @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime   @default(now()) @db.Timestamptz(6)
+  Companies     Companies  @relation(fields: [company_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  PriceLists    PriceLists @relation(fields: [price_list_id, company_id], references: [id, company_id], onDelete: Cascade, onUpdate: NoAction)
+  Stores        Stores?    @relation(fields: [store_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([company_id, status, store_id, channel, priority, price_list_id], map: "ix_price_list_assignments_lookup")
+  @@map("price_list_assignments")
 }
 
 model PriceRules {

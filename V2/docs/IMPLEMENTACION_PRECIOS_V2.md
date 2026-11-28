@@ -15,6 +15,7 @@ Se agregó el dominio de precios/promociones en backend V2 con:
   - `src/price-publication/price-publication.service.js`
 - rutas REST:
   - `src/prices/prices.routes.js`
+  - `src/prices/price-list.service.js`
 
 ## Endpoints habilitados
 
@@ -31,6 +32,14 @@ Se agregó el dominio de precios/promociones en backend V2 con:
 - `GET /api/v2/companies/:companyId/products/:productId/effective-price`
 - `POST /api/v2/companies/:companyId/price-publication-events/:eventId/confirm`
 - `POST /api/v2/companies/:companyId/prices/scheduled/:scheduleId/cancel`
+- `GET /api/v2/companies/:companyId/price-lists`
+- `POST /api/v2/companies/:companyId/price-lists`
+- `POST /api/v2/companies/:companyId/price-lists/:priceListId/items`
+- `POST /api/v2/companies/:companyId/price-lists/:priceListId/assignments`
+- `PATCH /api/v2/companies/:companyId/price-lists/:priceListId/status`
+- `PATCH /api/v2/companies/:companyId/price-lists/:priceListId/items/:itemId/status`
+- `PATCH /api/v2/companies/:companyId/price-lists/:priceListId/assignments/:assignmentId/status`
+- `GET /api/v2/companies/:companyId/price-lists/:priceListId/history`
 
 ## Exportación Excel (productos y etiquetas)
 
@@ -91,3 +100,29 @@ Los endpoints de cambio de precio usados por Customer continúan siendo compatib
 pero ahora crean registros en `product_prices`, actualizan su historial, proyectan el
 precio al producto y encolan los destinos vinculados. Las importaciones también
 crean historial de precio cuando cambia el importe.
+
+## Listas por tienda y canal (28/11/2026)
+
+Las listas se crean inactivas. Antes de activarlas deben tener al menos un
+artículo activo y una asignación activa. Artículos y asignaciones solo se pueden
+modificar con la lista inactiva; las desactivaciones requieren motivo y generan
+auditoría con actor y correlación.
+
+La selección es determinista: primero gana la asignación más específica
+(tienda+canal sobre una sola dimensión), luego la prioridad numérica menor y
+desempates estables. Dentro de la lista, un artículo específico de tienda
+prevalece sobre uno general; después se aplica prioridad y vigencia. La
+publicación ESL resuelve el importe por tienda antes de encolar cada destino,
+incluidos productos compartidos entre sucursales.
+
+La activación de una lista no desencadena una publicación masiva. La publicación
+de los precios vigentes debe iniciarse mediante el flujo disponible y
+supervisarse por sus eventos. `price_rules` todavía no tiene semántica comercial
+implementada; `multibuy` sigue deshabilitado. Aunque se aceptan canales
+normalizados, solo `esl` tiene integración de publicación.
+
+La migración 022 contiene asignaciones, prioridades e integridad referencial de
+listas. La migración 021 amplía los tipos de entidad admitidos por la auditoría
+de promociones/listas. Esta intervención no aplicó migraciones en RDS ni
+desplegó la nueva funcionalidad; confirmar el estado de 020–022 y aplicar 021 y
+022 con respaldo y ventana de despliegue antes de publicar el backend/portal.

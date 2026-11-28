@@ -86,6 +86,39 @@ En la vista **Precios**:
 - Publicar precio a ESL.
 - Revisar eventos de publicación.
 
+### Listas de precios por tienda y canal
+
+> **Disponibilidad:** esta función requiere desplegar la versión correspondiente
+> del backend y del portal administrador, además de aplicar las migraciones 021
+> y 022. No asumir que está disponible en producción hasta que el operador
+> confirme la actualización.
+
+1. Crea una lista desde **Precios**. Nace inactiva.
+2. Con la lista inactiva, agrega al menos un precio de producto y una asignación.
+   El precio puede aplicar a toda la lista o a una tienda concreta. La asignación
+   debe indicar una tienda, un canal o ambos; el canal se normaliza a minúsculas
+   (por ejemplo, `esl`).
+3. Revisa las prioridades. Un número menor tiene prioridad dentro del mismo
+   nivel de especificidad. Una asignación tienda+canal prevalece sobre una
+   asignación de una sola dimensión. Para el artículo, el precio de tienda
+   prevalece sobre el general.
+4. Activa la lista cuando esté completa. La activación se bloquea si no hay
+   artículos y asignaciones activos. Para editar una lista activa, desactívala
+   primero. Las desactivaciones requieren un motivo de al menos tres caracteres.
+5. Consulta el historial para verificar actor, cambio, motivo y correlación.
+   Las acciones de creación y cambio de estado quedan auditadas.
+
+La resolución se hace por empresa, tienda, canal y vigencia. Actualmente `esl`
+es el canal con publicación integrada. Los demás canales pueden resolver un
+precio, pero no tienen un publicador externo conectado.
+
+**Activar o desactivar una lista no publica automáticamente los precios vigentes
+a las etiquetas.** Después de un cambio, publica los productos afectados desde
+la operación de publicación disponible y revisa sus eventos. La aceptación del
+proveedor no confirma que la pantalla física haya cambiado; usa la confirmación
+manual cuando corresponda. La publicación masiva de una lista completa sigue
+pendiente.
+
 ## 5) Exportación Excel (Administrador)
 
 En la vista **Precios** se agregaron botones:
@@ -105,4 +138,10 @@ Estos descargan archivos `.xlsx` reales desde backend, respetando autenticación
 
 - `GET /api/v2/admin/exports/products.xlsx?companyId=<uuid>`
 - `GET /api/v2/admin/exports/labels.xlsx?companyId=<uuid>`
+- `GET /api/v2/companies/:companyId/price-lists`
+- `POST /api/v2/companies/:companyId/price-lists`
+- `POST /api/v2/companies/:companyId/price-lists/:priceListId/items`
+- `POST /api/v2/companies/:companyId/price-lists/:priceListId/assignments`
+- `PATCH /api/v2/companies/:companyId/price-lists/:priceListId/status`
+- `GET /api/v2/companies/:companyId/price-lists/:priceListId/history`
 

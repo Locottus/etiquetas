@@ -10,6 +10,11 @@ This folder contains the new V2 program for a multi-provider ESL CRM platform.
 - Publish/map a product in the same connection as the label selected for binding.
 - Keep provider-specific logic isolated in adapters.
 
+The proposed product direction beyond ESL is documented in
+[Retail operations platform requirements](./docs/REQUERIMIENTO_PRODUCTO_PLATAFORMA_OPERACIONES_RETAIL_V2.md).
+It is a target for discovery and phased planning, not a claim that every described capability is
+currently implemented or production-ready.
+
 ## Workspace layout
 - `apps/backend-v2`: API, provider dispatcher, tenant routing, operations.
 - `apps/frontend-administrator-v2`: Company admin CRM for provider lifecycle.

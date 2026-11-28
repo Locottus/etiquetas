@@ -65,6 +65,86 @@ export interface EffectivePrice {
   currency: string;
   appliedPromotions: string[];
   promotionConflicts: string[];
+  source?: string;
+  priceListId?: string;
+  priceListName?: string;
+}
+
+export interface PriceListItem {
+  id: string;
+  productId: string;
+  productTitle: string;
+  storeId: string | null;
+  storeName: string | null;
+  priceType: string;
+  amount: string;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+  isActive: boolean;
+  priority: number;
+}
+
+export interface PriceListAssignment {
+  id: string;
+  storeId: string | null;
+  storeName?: string | null;
+  channel: string | null;
+  priority: number;
+  status: 'active' | 'inactive';
+}
+
+export interface PriceList {
+  id: string;
+  companyId: string;
+  name: string;
+  description: string | null;
+  currency: string;
+  status: 'active' | 'inactive';
+  items: PriceListItem[];
+  assignments: PriceListAssignment[];
+}
+
+export interface PriceListHistoryEntry {
+  entityType: string;
+  entityId: string;
+  eventType: string;
+  reason: string | null;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
+  actorId: string;
+  actorEmail: string | null;
+  createdAt: string;
+}
+
+export interface Promotion {
+  id: string;
+  name: string;
+  promotionType: string;
+  discountType: string;
+  discountValue: string | null;
+  priority: number;
+  stackable: boolean;
+  status: 'active' | 'inactive';
+  startsAt: string;
+  endsAt: string | null;
+  timezone: string;
+  assignmentId: string | null;
+  storeId: string | null;
+  storeName: string | null;
+  productId: string | null;
+  productName: string | null;
+  category: string | null;
+  brand: string | null;
+}
+
+export interface PromotionHistoryEntry {
+  eventType: string;
+  reason: string | null;
+  before: { status?: string } | null;
+  after: { status?: string } | null;
+  actorId: string;
+  actorEmail: string | null;
+  createdAt: string;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -144,14 +224,125 @@ export class PricingService {
     ));
   }
 
-  promotions(companyId: string): Promise<{ promotions: unknown[] }> {
-    return firstValueFrom(this.http.get<{ promotions: unknown[] }>(`${this.base}/${encodeURIComponent(companyId)}/promotions`));
+  promotions(companyId: string): Promise<{ promotions: Promotion[] }> {
+    return firstValueFrom(this.http.get<{ promotions: Promotion[] }>(`${this.base}/${encodeURIComponent(companyId)}/promotions`));
+  }
+
+  priceLists(companyId: string): Promise<{ priceLists: PriceList[] }> {
+    return firstValueFrom(this.http.get<{ priceLists: PriceList[] }>(`${this.base}/${encodeURIComponent(companyId)}/price-lists`));
+  }
+
+  createPriceList(companyId: string, payload: { name: string; description?: string | null; currency: string }): Promise<{ priceList: PriceList }> {
+    return firstValueFrom(this.http.post<{ priceList: PriceList }>(
+      `${this.base}/${encodeURIComponent(companyId)}/price-lists`, payload,
+      { headers: { 'Idempotency-Key': this.keyFor('create-price-list', payload) } }
+    ));
+  }
+
+  createPriceListItem(companyId: string, priceListId: string, payload: {
+    productId: string;
+    storeId?: string | null;
+    amount: string | number;
+    priceType?: string;
+    effectiveFrom?: string;
+    effectiveTo?: string | null;
+    priority?: number;
+  }): Promise<{ item: {
+    id: string;
+    companyId: string;
+    priceListId: string;
+    productId: string;
+    storeId: string | null;
+    priceType: string;
+    amount: string;
+    effectiveFrom: string;
+    effectiveTo: string | null;
+    priority: number;
+    isActive: boolean;
+  } }> {
+    return firstValueFrom(this.http.post<{ item: {
+      id: string;
+      companyId: string;
+      priceListId: string;
+      productId: string;
+      storeId: string | null;
+      priceType: string;
+      amount: string;
+      effectiveFrom: string;
+      effectiveTo: string | null;
+      priority: number;
+      isActive: boolean;
+    } }>(
+      `${this.base}/${encodeURIComponent(companyId)}/price-lists/${encodeURIComponent(priceListId)}/items`,
+      payload,
+      { headers: { 'Idempotency-Key': this.keyFor(`create-price-list-item:${priceListId}`, payload) } }
+    ));
+  }
+
+  createPriceListAssignment(companyId: string, priceListId: string, payload: {
+    storeId?: string | null;
+    channel?: string | null;
+    priority?: number;
+  }): Promise<{ assignment: PriceListAssignment }> {
+    return firstValueFrom(this.http.post<{ assignment: PriceListAssignment }>(
+      `${this.base}/${encodeURIComponent(companyId)}/price-lists/${encodeURIComponent(priceListId)}/assignments`,
+      payload,
+      { headers: { 'Idempotency-Key': this.keyFor(`create-price-list-assignment:${priceListId}`, payload) } }
+    ));
+  }
+
+  setPriceListStatus(companyId: string, priceListId: string, status: PriceList['status'], reason?: string): Promise<{ priceList: Pick<PriceList, 'id' | 'name' | 'currency' | 'status'> & { changed: boolean } }> {
+    const payload = { status, ...(reason ? { reason } : {}) };
+    return firstValueFrom(this.http.patch<{ priceList: Pick<PriceList, 'id' | 'name' | 'currency' | 'status'> & { changed: boolean } }>(
+      `${this.base}/${encodeURIComponent(companyId)}/price-lists/${encodeURIComponent(priceListId)}/status`,
+      payload,
+      { headers: { 'Idempotency-Key': this.keyFor(`price-list-status:${priceListId}`, payload) } }
+    ));
+  }
+
+  setPriceListItemStatus(companyId: string, priceListId: string, itemId: string, status: 'active' | 'inactive', reason?: string): Promise<{ item: { id: string; isActive: boolean; status: 'active' | 'inactive'; changed: boolean } }> {
+    const payload = { status, ...(reason ? { reason } : {}) };
+    return firstValueFrom(this.http.patch<{ item: { id: string; isActive: boolean; status: 'active' | 'inactive'; changed: boolean } }>(
+      `${this.base}/${encodeURIComponent(companyId)}/price-lists/${encodeURIComponent(priceListId)}/items/${encodeURIComponent(itemId)}/status`,
+      payload,
+      { headers: { 'Idempotency-Key': this.keyFor(`price-list-item-status:${itemId}`, payload) } }
+    ));
+  }
+
+  setPriceListAssignmentStatus(companyId: string, priceListId: string, assignmentId: string, status: 'active' | 'inactive', reason?: string): Promise<{ assignment: Omit<PriceListAssignment, 'storeName'> & { changed: boolean } }> {
+    const payload = { status, ...(reason ? { reason } : {}) };
+    return firstValueFrom(this.http.patch<{ assignment: Omit<PriceListAssignment, 'storeName'> & { changed: boolean } }>(
+      `${this.base}/${encodeURIComponent(companyId)}/price-lists/${encodeURIComponent(priceListId)}/assignments/${encodeURIComponent(assignmentId)}/status`,
+      payload,
+      { headers: { 'Idempotency-Key': this.keyFor(`price-list-assignment-status:${assignmentId}`, payload) } }
+    ));
+  }
+
+  priceListHistory(companyId: string, priceListId: string): Promise<{ history: PriceListHistoryEntry[] }> {
+    return firstValueFrom(this.http.get<{ history: PriceListHistoryEntry[] }>(
+      `${this.base}/${encodeURIComponent(companyId)}/price-lists/${encodeURIComponent(priceListId)}/history`
+    ));
   }
 
   createPromotion(companyId: string, payload: Record<string, unknown>): Promise<{ promotion: unknown }> {
     return firstValueFrom(this.http.post<{ promotion: unknown }>(
       `${this.base}/${encodeURIComponent(companyId)}/promotions`, payload,
       { headers: { 'Idempotency-Key': this.keyFor('create-promotion', payload) } }
+    ));
+  }
+
+  setPromotionStatus(companyId: string, promotionId: string, status: Promotion['status'], reason?: string): Promise<{ promotion: Promotion & { changed: boolean } }> {
+    const payload = { status, ...(reason ? { reason } : {}) };
+    return firstValueFrom(this.http.patch<{ promotion: Promotion & { changed: boolean } }>(
+      `${this.base}/${encodeURIComponent(companyId)}/promotions/${encodeURIComponent(promotionId)}/status`,
+      payload,
+      { headers: { 'Idempotency-Key': this.keyFor(`promotion-status:${promotionId}`, payload) } }
+    ));
+  }
+
+  promotionHistory(companyId: string, promotionId: string): Promise<{ history: PromotionHistoryEntry[] }> {
+    return firstValueFrom(this.http.get<{ history: PromotionHistoryEntry[] }>(
+      `${this.base}/${encodeURIComponent(companyId)}/promotions/${encodeURIComponent(promotionId)}/history`
     ));
   }
 
@@ -167,9 +358,10 @@ export class PricingService {
     return firstValueFrom(this.http.get<{ events: PricePublicationEvent[] }>(`${this.base}/${encodeURIComponent(companyId)}/price-publication-events`));
   }
 
-  effective(companyId: string, productId: string, storeId?: string | null): Promise<{ effective: EffectivePrice }> {
+  effective(companyId: string, productId: string, storeId?: string | null, channel?: string | null): Promise<{ effective: EffectivePrice }> {
     const params: Record<string, string> = {};
     if (storeId) params['storeId'] = storeId;
+    if (channel) params['channel'] = channel;
     return firstValueFrom(this.http.get<{ effective: EffectivePrice }>(
       `${this.base}/${encodeURIComponent(companyId)}/products/${encodeURIComponent(productId)}/effective-price`,
       { params }

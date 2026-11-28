@@ -831,6 +831,7 @@ test('PostgreSQL integration', { skip: url ? false : 'V2_TEST_DATABASE_URL not s
   await t.test('pricing domain drives provider publication and scheduler leases prevent duplicate work', async () => {
     const { createPromotionService } = require('../src/promotions/promotion.service');
     const { createPriceService } = require('../src/prices/price.service');
+    const { createPriceListService } = require('../src/prices/price-list.service');
     const { createPricePublicationService } = require('../src/price-publication/price-publication.service');
     const { createPriceScheduleService } = require('../src/price-scheduler/price-schedule.service');
     const { createProductSyncService } = require('../src/production/product-sync.service');
@@ -892,11 +893,97 @@ test('PostgreSQL integration', { skip: url ? false : 'V2_TEST_DATABASE_URL not s
     assert.equal(Number(event.published_amount), 8);
     assert.equal(Number((await pool.query('SELECT price FROM products WHERE id = $1', [productId])).rows[0].price), 10);
 
+    const priceLists = createPriceListService({ database: pool });
+    const listActor = { id: actor, role: 'platform_admin' };
+    const context = { correlationId: 'price-list-integration' };
+    const list = await priceLists.createPriceList({
+      companyId, actor: listActor, context,
+      data: { name: 'Lista sucursal ESL', description: 'Precio de prueba', currency: 'USD' },
+    });
+    assert.equal(list.status, 'inactive');
+    await priceLists.createItem({
+      companyId, priceListId: list.id, actor: listActor, context,
+      data: { productId, amount: 9, priceType: 'regular', priority: 0 },
+    });
+    await priceLists.createItem({
+      companyId, priceListId: list.id, actor: listActor, context,
+      data: { productId, storeId, amount: 7, priceType: 'regular', priority: 500 },
+    });
+    await priceLists.createAssignment({
+      companyId, priceListId: list.id, actor: listActor, context,
+      data: { storeId, channel: 'esl', priority: 100 },
+    });
+    assert.equal((await prices.resolveEffectivePrice({ companyId, productId, storeId, channel: 'esl' })).baseAmount, '10.0000');
+    await priceLists.setListStatus({
+      companyId, priceListId: list.id, status: 'active', actor: listActor, context,
+    });
+    const listEffective = await prices.resolveEffectivePrice({ companyId, productId, storeId, channel: 'esl' });
+    assert.equal(listEffective.priceListId, list.id);
+    assert.equal(listEffective.baseAmount, '7.0000');
+    assert.equal(listEffective.amount, '5.6000');
+    assert.equal((await prices.resolveEffectivePrice({ companyId, productId, storeId })).baseAmount, '10.0000');
+
+    const listPublication = await publications.publishPrice({
+      companyId, priceId: set.priceId, actorUserId: actor, correlationId: 'price-list-publish',
+    });
+    assert.equal(listPublication.storeEffectivePrices[0].amount, '5.6000');
+    while (await sync.processBatch());
+    assert.equal(published.at(-1), 5.6);
+    const listEvent = (await pool.query(
+      "SELECT published_amount FROM price_publication_events WHERE id = $1",
+      [listPublication.events[0].id],
+    )).rows[0];
+    assert.equal(Number(listEvent.published_amount), 5.6);
+    prices.setPricePublication(publications);
+    const listUpdate = await prices.setProductPrice({
+      companyId, productId, price: 11, currency: 'USD', actorUserId: actor, correlationId: 'price-list-customer-update',
+    });
+    assert.equal(listUpdate.price, 11);
+    assert.equal(listUpdate.providerSync, 'queued');
+    while (await sync.processBatch());
+    assert.equal(published.at(-1), 5.6);
+
+    const sharedProductId = randomUUID();
+    const sharedLabelId = randomUUID();
+    await pool.query(
+      "INSERT INTO products (id, company_id, store_id, sku, gtin, title, price) VALUES ($1, $2, NULL, 'SHARED-LIST', 'SHARED-LIST', 'Shared list product', 4)",
+      [sharedProductId, companyId],
+    );
+    await pool.query(
+      "INSERT INTO labels (id, company_id, connection_id, store_id, display_code, status) VALUES ($1, $2, $3, $4, 'SHARED-LIST-LABEL', 'bound')",
+      [sharedLabelId, companyId, connectionId, storeId],
+    );
+    await pool.query(
+      "INSERT INTO product_label_bindings (id, company_id, connection_id, label_id, product_id, status) VALUES ($1, $2, $3, $4, $5, 'active')",
+      [randomUUID(), companyId, connectionId, sharedLabelId, sharedProductId],
+    );
+    const sharedList = await priceLists.createPriceList({
+      companyId, actor: listActor, context,
+      data: { name: 'Lista producto compartido', currency: 'USD' },
+    });
+    await priceLists.createItem({
+      companyId, priceListId: sharedList.id, actor: listActor, context,
+      data: { productId: sharedProductId, amount: 3, priceType: 'regular' },
+    });
+    await priceLists.createAssignment({
+      companyId, priceListId: sharedList.id, actor: listActor, context,
+      data: { storeId, channel: 'esl' },
+    });
+    await priceLists.setListStatus({
+      companyId, priceListId: sharedList.id, status: 'active', actor: listActor, context,
+    });
+    const sharedUpdate = await prices.setProductPrice({
+      companyId, productId: sharedProductId, price: 4, actorUserId: actor, correlationId: 'shared-list-customer-update',
+    });
+    assert.equal(sharedUpdate.providerSync, 'queued');
+    while (await sync.processBatch());
+    assert.equal(published.at(-1), 2.4);
+
     const scheduler = createPriceScheduleService({ database: pool, priceService: prices, leaseMs: 10000 });
     const scheduled = await scheduler.schedule({
       companyId, actorUserId: actor,
       payload: {
-        priceId: set.priceId, productId, patch: { amount: 12 },
+        priceId: listUpdate.priceId, productId, patch: { amount: 12 },
         scheduledFor: new Date(Date.now() - 1000).toISOString(), timezone: 'UTC',
       },
     });
@@ -927,6 +1014,7 @@ test('PostgreSQL integration', { skip: url ? false : 'V2_TEST_DATABASE_URL not s
       }),
       { code: 'IDEMPOTENCY_CONFLICT' },
     );
+    await pool.query('DELETE FROM admin_entity_audit_logs WHERE actor_user_id = $1', [actor]);
     await pool.query('DELETE FROM app_users WHERE id = $1', [actor]);
   });
 

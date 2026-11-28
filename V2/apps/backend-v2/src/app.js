@@ -36,6 +36,7 @@ const { createLifecycleService } = require('./production/lifecycle.service');
 const { createLifecycleRouter } = require('./production/lifecycle.routes');
 const { createOperationalHealth } = require('./observability/operational-health');
 const { createPriceService } = require('./prices/price.service');
+const { createPriceListService } = require('./prices/price-list.service');
 const { createPromotionService } = require('./promotions/promotion.service');
 const { createPriceScheduleService } = require('./price-scheduler/price-schedule.service');
 const { createPriceBulkUpdateService } = require('./price-import/price-bulk-update.service');
@@ -134,6 +135,7 @@ function createApp({
   let priceService = null;
   let promotionService = null;
   let priceScheduleService = null;
+  let priceListService = null;
   let priceBulkUpdateService = null;
   let pricePublicationService = null;
   let pricingIdempotency = null;
@@ -141,12 +143,13 @@ function createApp({
   if (authService && authenticate) {
     promotionService = createPromotionService({ database });
     priceService = createPriceService({ database, promotionService });
+    priceListService = createPriceListService({ database });
     priceScheduleService = createPriceScheduleService({ database, priceService });
     priceBulkUpdateService = createPriceBulkUpdateService({ database, priceService });
     pricePublicationService = createPricePublicationService({ database, priceService });
     pricingIdempotency = createPricingIdempotency({ database });
     app.locals.prices = {
-      priceService, promotionService, priceScheduleService,
+      priceService, priceListService, promotionService, priceScheduleService,
       priceBulkUpdateService, pricePublicationService,
       pricingIdempotency,
     };
@@ -195,6 +198,7 @@ function createApp({
 
     const productSync = createProductSyncService({ database, registry: productionRegistry });
     priceService?.setProductSync(productSync);
+    priceService?.setPricePublication(pricePublicationService);
     pricePublicationService?.setProductSync(productSync);
     const reconciliation = createReconciliationService({ database, registry: productionRegistry, productSync });
     app.locals.productSync = productSync;
@@ -259,6 +263,7 @@ function createApp({
     app.use('/api/v2', createPricesRouter({
       authenticate,
       priceService,
+      priceListService,
       promotionService,
       priceScheduleService,
       priceBulkUpdateService,
@@ -296,11 +301,23 @@ function createApp({
       code: error.code,
     });
 
-    const status = [400, 413, 415].includes(error.status) ? error.status : 500;
+    const status = [400, 401, 403, 404, 409, 413, 415, 422, 429].includes(error.status) ? error.status : 500;
+    const defaults = {
+      400: { code: 'INVALID_REQUEST', title: 'Invalid request' },
+      401: { code: 'AUTH_MISSING_TOKEN', title: 'Authentication required' },
+      403: { code: 'AUTH_FORBIDDEN', title: 'Insufficient role' },
+      404: { code: 'RESOURCE_NOT_FOUND', title: 'Resource not found' },
+      409: { code: 'REQUEST_CONFLICT', title: 'Request conflict' },
+      413: { code: 'REQUEST_TOO_LARGE', title: 'Request too large' },
+      415: { code: 'CONTENT_ENCODING_UNSUPPORTED', title: 'Unsupported content encoding' },
+      422: { code: 'INVALID_REQUEST', title: 'Request cannot be processed' },
+      429: { code: 'RATE_LIMITED', title: 'Too many requests' },
+    }[status];
     const problem = createProblemDetails({
       status,
-      code: status === 413 ? 'REQUEST_TOO_LARGE' : status === 415 ? 'CONTENT_ENCODING_UNSUPPORTED' : status === 400 ? 'INVALID_REQUEST' : 'INTERNAL_ERROR',
-      title: status === 413 ? 'Request too large' : status === 415 ? 'Unsupported content encoding' : status === 400 ? 'Invalid request' : 'Internal server error',
+      code: status === 500 ? 'INTERNAL_ERROR' : error.code ?? defaults.code,
+      title: status === 500 ? 'Internal server error' : error.title ?? defaults.title,
+      detail: status === 500 ? undefined : error.detail ?? error.message,
       correlationId: request.correlationId,
     });
 

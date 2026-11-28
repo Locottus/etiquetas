@@ -5,7 +5,7 @@ const { DomainError } = require('../prices/errors');
 const { parseAmount } = require('../prices/price.service');
 const { withTransaction } = require('../prices/transaction');
 
-const DISCOUNT_TYPES = new Set(['percent', 'amount', 'fixed_price', 'multibuy']);
+const DISCOUNT_TYPES = new Set(['percent', 'amount', 'fixed_price']);
 
 function validateTimestamp(value, field) {
   const date = new Date(value);
@@ -16,7 +16,7 @@ function validateTimestamp(value, field) {
 }
 
 function createPromotionService({ database }) {
-  async function listPromotions({ companyId, storeId = null, productId = null, activeAt = null }) {
+  async function listPromotions({ companyId, storeId = null, productId = null, activeAt = null, status = null }) {
     const parameters = [companyId];
     const filters = ['promotion.company_id = $1::uuid'];
     if (storeId) {
@@ -26,6 +26,13 @@ function createPromotionService({ database }) {
     if (productId) {
       parameters.push(productId);
       filters.push(`(assignment.product_id IS NULL OR assignment.product_id = $${parameters.length}::uuid)`);
+    }
+    if (status !== null) {
+      if (!['active', 'inactive'].includes(status)) {
+        throw new DomainError(400, 'INVALID_REQUEST', 'Invalid request', 'status must be active or inactive.');
+      }
+      parameters.push(status);
+      filters.push(`promotion.status = $${parameters.length}`);
     }
     if (activeAt) {
       parameters.push(activeAt);
@@ -47,9 +54,13 @@ function createPromotionService({ database }) {
              promotion.ends_at AS "endsAt",
              promotion.timezone,
              promotion.metadata,
+             promotion.created_at AS "createdAt",
+             promotion.updated_at AS "updatedAt",
              assignment.id::text AS "assignmentId",
              assignment.store_id::text AS "storeId",
+             store.name AS "storeName",
              assignment.product_id::text AS "productId",
+             product.title AS "productName",
              assignment.category,
              assignment.brand
       FROM promotions AS promotion
@@ -57,11 +68,85 @@ function createPromotionService({ database }) {
         ON assignment.promotion_id = promotion.id
        AND assignment.company_id = promotion.company_id
        AND assignment.status = 'active'
+      LEFT JOIN stores AS store
+        ON store.id = assignment.store_id AND store.company_id = assignment.company_id
+      LEFT JOIN products AS product
+        ON product.id = assignment.product_id AND product.company_id = assignment.company_id
       WHERE ${filters.join(' AND ')}
       ORDER BY promotion.priority ASC, promotion.created_at DESC
       LIMIT 2000
     `, parameters);
     return result.rows;
+  }
+
+  async function setPromotionStatus({ companyId, promotionId, status, reason = null, actor, context = {} }) {
+    if (!['active', 'inactive'].includes(status)) {
+      throw new DomainError(400, 'INVALID_REQUEST', 'Invalid request', 'status must be active or inactive.');
+    }
+    if (reason !== null && (typeof reason !== 'string' || reason.length > 500)) {
+      throw new DomainError(400, 'INVALID_REQUEST', 'Invalid request', 'reason must be text up to 500 characters.');
+    }
+    const normalizedReason = typeof reason === 'string' && reason.trim() ? reason.trim() : null;
+    if (status === 'inactive' && (!normalizedReason || normalizedReason.length < 3)) {
+      throw new DomainError(400, 'REASON_REQUIRED', 'A reason is required to deactivate the promotion.');
+    }
+
+    return withTransaction(database, async (client) => {
+      const current = (await client.query(`
+        SELECT id::text AS id, company_id::text AS "companyId", name, status
+        FROM promotions
+        WHERE id = $1::uuid AND company_id = $2::uuid
+        FOR UPDATE
+      `, [promotionId, companyId])).rows[0];
+      if (!current) {
+        throw new DomainError(404, 'RESOURCE_NOT_FOUND', 'Resource not found', 'Promotion was not found.');
+      }
+      if (current.status === status) return { ...current, changed: false };
+
+      const updated = (await client.query(`
+        UPDATE promotions
+        SET status = $3, updated_at = NOW()
+        WHERE id = $1::uuid AND company_id = $2::uuid
+        RETURNING id::text AS id, company_id::text AS "companyId", name, status
+      `, [promotionId, companyId, status])).rows[0];
+
+      await client.query(`
+        INSERT INTO admin_entity_audit_logs (
+          entity_type, entity_id, company_id, event_type, reason, actor_user_id, actor_role,
+          before_snapshot, after_snapshot, ip_address, user_agent, correlation_id
+        ) VALUES (
+          'promotion', $1::uuid, $2::uuid, $3, $4, $5::uuid, $6,
+          $7::jsonb, $8::jsonb, $9, $10, $11
+        )
+      `, [
+        promotionId, companyId, `promotion_${status === 'active' ? 'activated' : 'deactivated'}`,
+        normalizedReason, actor.id, actor.role,
+        JSON.stringify({ status: current.status }), JSON.stringify({ status: updated.status }),
+        context.ip?.slice(0, 80) ?? null, context.userAgent?.slice(0, 300) ?? null,
+        context.correlationId ?? 'promotion-lifecycle',
+      ]);
+
+      return { ...updated, changed: true };
+    });
+  }
+
+  async function promotionHistory({ companyId, promotionId }) {
+    return (await database.query(`
+      SELECT log.event_type AS "eventType",
+             log.reason,
+             log.before_snapshot AS "before",
+             log.after_snapshot AS "after",
+             log.actor_user_id::text AS "actorId",
+             actor.email AS "actorEmail",
+             log.created_at AS "createdAt"
+      FROM admin_entity_audit_logs AS log
+      LEFT JOIN app_users AS actor ON actor.id = log.actor_user_id
+      WHERE log.entity_type = 'promotion'
+        AND log.entity_id = $1::uuid
+        AND log.company_id = $2::uuid
+      ORDER BY log.created_at DESC
+      LIMIT 50
+    `, [promotionId, companyId])).rows;
   }
 
   async function createPromotion({ companyId, actorUserId = null, data }) {
@@ -181,6 +266,7 @@ function createPromotionService({ database }) {
         AND (assignment.brand IS NULL OR assignment.brand = product.attr_name)
       WHERE promotion.company_id = $1::uuid
         AND promotion.status = 'active'
+        AND promotion.discount_type <> 'multibuy'
         AND promotion.starts_at <= $2::timestamptz
         AND (promotion.ends_at IS NULL OR promotion.ends_at > $2::timestamptz)
         AND (
@@ -240,6 +326,8 @@ function createPromotionService({ database }) {
   return {
     listPromotions,
     createPromotion,
+    setPromotionStatus,
+    promotionHistory,
     resolvePromotion,
   };
 }

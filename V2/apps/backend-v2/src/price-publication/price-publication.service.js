@@ -21,13 +21,6 @@ function createPricePublicationService({ database, priceService, productSync = n
     if (!price.isActive) {
       throw new DomainError(409, 'PRICE_NOT_ACTIVE', 'Price is not active', 'Only active prices can be published to labels.');
     }
-    const effective = await priceService.resolveEffectivePrice({
-      companyId, productId: price.productId, storeId: price.storeId, effectiveAt: new Date().toISOString(),
-      priceType: price.priceType,
-    });
-    if (effective.id !== price.id) {
-      throw new DomainError(409, 'PRICE_NOT_CURRENT', 'Price is not currently effective', 'Only the current effective price can be published.');
-    }
     const bindings = await database.query(`
       SELECT binding.label_id::text AS "labelId",
              binding.connection_id::text AS "connectionId",
@@ -46,8 +39,27 @@ function createPricePublicationService({ database, priceService, productSync = n
       ORDER BY binding.connection_id, binding.label_id
     `, [companyId, price.productId, price.storeId]);
 
+    const effectiveByStore = new Map();
+    const effectiveAt = new Date().toISOString();
+    const resolveForStore = async (storeId) => {
+      const key = storeId ?? '';
+      if (effectiveByStore.has(key)) return effectiveByStore.get(key);
+      const effective = await priceService.resolveEffectivePrice({
+        companyId, productId: price.productId, storeId, channel: 'esl',
+        effectiveAt, priceType: price.priceType,
+      });
+      if (effective.id !== price.id) {
+        throw new DomainError(409, 'PRICE_NOT_CURRENT', 'Price is not currently effective', 'Only the current effective price can be published.');
+      }
+      effectiveByStore.set(key, effective);
+      return effective;
+    };
+
+    const defaultEffective = await resolveForStore(price.storeId);
     const createdEvents = [];
+    let providerSync = { status: 'not_configured', queued: 0 };
     if (!bindings.rows.length) {
+      const effective = defaultEffective;
       const eventId = randomUUID();
       await database.query(`
         INSERT INTO price_publication_events (
@@ -69,6 +81,7 @@ function createPricePublicationService({ database, priceService, productSync = n
       createdEvents.push({ id: eventId, status: 'price_pending', labelId: null, connectionId: null });
     } else {
       for (const binding of bindings.rows) {
+        const effective = await resolveForStore(price.storeId ?? binding.storeId);
         const eventId = randomUUID();
         await database.query(`
           INSERT INTO price_publication_events (
@@ -101,11 +114,11 @@ function createPricePublicationService({ database, priceService, productSync = n
 
       try {
         if (!syncService) throw Object.assign(new Error('Provider synchronization is not configured.'), { code: 'PROVIDER_SYNC_NOT_CONFIGURED' });
-        const queued = await syncService.enqueue({
+        providerSync = await syncService.enqueue({
           companyId, productIds: [price.productId], storeId: price.storeId,
           boundOnly: true, correlationId,
         });
-        if (!queued.queued) throw Object.assign(new Error('No active provider target accepted this publication.'), { code: 'PROVIDER_TARGET_NOT_CONFIGURED' });
+        if (!providerSync.queued) throw Object.assign(new Error('No active provider target accepted this publication.'), { code: 'PROVIDER_TARGET_NOT_CONFIGURED' });
       } catch (error) {
         await database.query(`
           UPDATE price_publication_events
@@ -118,6 +131,25 @@ function createPricePublicationService({ database, priceService, productSync = n
       }
     }
 
+    const scopedEffectivePrices = [...effectiveByStore.entries()].filter(([storeId]) => storeId !== '');
+    const storeEffectivePrices = (bindings.rows.length ? scopedEffectivePrices : [])
+      .map(([storeId, effective]) => ({
+      storeId: storeId || null,
+      baseAmount: effective.baseAmount,
+      amount: effective.amount,
+      currency: effective.currency,
+      priceListId: effective.priceListId ?? null,
+    }));
+    if (!storeEffectivePrices.length) {
+      storeEffectivePrices.push({
+        storeId: price.storeId,
+        baseAmount: defaultEffective.baseAmount,
+        amount: defaultEffective.amount,
+        currency: defaultEffective.currency,
+        priceListId: defaultEffective.priceListId ?? null,
+      });
+    }
+    const historyEffective = defaultEffective;
     const publicationStatus = createdEvents.some((event) => event.status === 'publication_processing')
       ? 'publication_processing' : 'price_pending';
     await database.query(`
@@ -130,13 +162,21 @@ function createPricePublicationService({ database, priceService, productSync = n
       )
     `, [
       randomUUID(), companyId, price.storeId, price.productId, price.id,
-      effective.baseAmount, effective.amount, effective.currency, actorUserId, publicationStatus,
+      historyEffective.baseAmount, historyEffective.amount, historyEffective.currency, actorUserId, publicationStatus,
       JSON.stringify({
         publicationEventIds: createdEvents.map((event) => event.id),
-        appliedPromotions: effective.appliedPromotions,
+        appliedPromotions: historyEffective.appliedPromotions,
+        storeEffectivePrices,
       }),
     ]);
-    return { priceId: price.id, effectiveAmount: effective.amount, events: createdEvents };
+    return {
+      priceId: price.id,
+      effectiveAmount: storeEffectivePrices.length === 1 ? storeEffectivePrices[0].amount : null,
+      storeEffectivePrices,
+      providerSync: providerSync.status,
+      queued: providerSync.queued,
+      events: createdEvents,
+    };
   }
 
   async function listEvents({ companyId, status = null, productId = null, storeId = null, limit = 100, offset = 0 }) {

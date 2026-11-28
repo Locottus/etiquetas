@@ -3,6 +3,8 @@
 ## Migración aplicada
 
 - `infrastructure/db/migrations/017_pricing_promotions_domain.sql`
+- `infrastructure/db/migrations/018_price_processing_leases.sql`
+- `infrastructure/db/migrations/019_pricing_idempotency.sql`
 
 ## Tablas nuevas
 
@@ -16,6 +18,21 @@
 - `promotion_assignments`
 - `promotion_conflicts`
 - `price_publication_events`
+
+## Migraciones posteriores y estado de despliegue (28/11/2026)
+
+- `020_ai_assistant.sql`: migración existente; confirmar su estado con el
+  migrador antes de desplegar.
+- `021_promotion_lifecycle_audit.sql`: habilita los tipos de entidad necesarios
+  para auditar cambios de promociones y listas.
+- `022_price_list_assignments.sql`: agrega asignaciones explícitas por tienda y
+  canal, prioridades e integridad referencial para listas e ítems.
+
+La evidencia previa del repositorio registra 017–019 aplicadas en RDS. Esta
+intervención no consultó ni modificó RDS: 021 y 022 no fueron aplicadas aquí y
+deben verificarse/aplicarse con respaldo antes de desplegar el backend que las
+requiere. No arrancar el backend nuevo contra un esquema que no haya pasado
+`db:audit`/readiness.
 
 ## Integración con scripts
 

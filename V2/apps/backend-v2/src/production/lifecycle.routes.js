@@ -63,7 +63,7 @@ function createLifecycleRouter({ service, authenticate, authorizeAdmin }) {
   }));
   router.get('/lifecycle/:entityType/:entityId/history', ...guarded, handle(async (request, response) => {
     const { entityType, entityId } = request.params;
-    if (!['company', 'store', 'user', 'product'].includes(entityType) || !UUID.test(entityId)) throw new LifecycleError(400, 'INVALID_REQUEST', 'Invalid entity');
+    if (!['company', 'store', 'user', 'product', 'promotion'].includes(entityType) || !UUID.test(entityId)) throw new LifecycleError(400, 'INVALID_REQUEST', 'Invalid entity');
     response.json({ history: await service.history({ entityType, entityId }) });
   }));
   return router;

@@ -27,7 +27,7 @@ async function main() {
     if (action === 'migrate') {
       const history = (await client.query("SELECT to_regclass('esl_schema_migrations') IS NOT NULL AS present")).rows[0].present;
       const migrations = [];
-      for (const name of ['011_multiprovider_product_sync.sql', '012_email_delivery.sql', '013_routing_integrity.sql', '014_label_resource_assignments.sql', '015_workspace_import_observability.sql', '016_admin_entity_lifecycle.sql', '017_pricing_promotions_domain.sql', '018_price_processing_leases.sql', '019_pricing_idempotency.sql', '020_ai_assistant.sql']) {
+      for (const name of ['011_multiprovider_product_sync.sql', '012_email_delivery.sql', '013_routing_integrity.sql', '014_label_resource_assignments.sql', '015_workspace_import_observability.sql', '016_admin_entity_lifecycle.sql', '017_pricing_promotions_domain.sql', '018_price_processing_leases.sql', '019_pricing_idempotency.sql', '020_ai_assistant.sql', '021_promotion_lifecycle_audit.sql', '022_price_list_assignments.sql']) {
         const sql = await readFile(path.join(dbDirectory, 'migrations', name), 'utf8');
         const checksum = createHash('sha256').update(sql.replace(/\r\n/g, '\n')).digest('hex');
         const previous = history ? (await client.query('SELECT checksum FROM esl_schema_migrations WHERE name = $1', [name])).rows[0] : null;
@@ -70,6 +70,8 @@ async function main() {
     const priceLeaseMigration = await readFile(path.join(dbDirectory, 'migrations/018_price_processing_leases.sql'), 'utf8');
     const pricingIdempotencyMigration = await readFile(path.join(dbDirectory, 'migrations/019_pricing_idempotency.sql'), 'utf8');
     const aiAssistantMigration = await readFile(path.join(dbDirectory, 'migrations/020_ai_assistant.sql'), 'utf8');
+    const promotionLifecycleMigration = await readFile(path.join(dbDirectory, 'migrations/021_promotion_lifecycle_audit.sql'), 'utf8');
+    const priceListAssignmentsMigration = await readFile(path.join(dbDirectory, 'migrations/022_price_list_assignments.sql'), 'utf8');
     await client.query('BEGIN');
     try {
       await client.query(`CREATE SCHEMA IF NOT EXISTS "${schema}"`);
@@ -95,6 +97,8 @@ async function main() {
       await client.query(priceLeaseMigration.replace(/^\s*(BEGIN|COMMIT);/gm, ''));
       await client.query(pricingIdempotencyMigration.replace(/^\s*(BEGIN|COMMIT);/gm, ''));
       await client.query(aiAssistantMigration.replace(/^\s*(BEGIN|COMMIT);/gm, ''));
+      await client.query(promotionLifecycleMigration.replace(/^\s*(BEGIN|COMMIT);/gm, ''));
+      await client.query(priceListAssignmentsMigration.replace(/^\s*(BEGIN|COMMIT);/gm, ''));
       await client.query('COMMIT');
       console.log('V2 schema initialized, including authentication and admin access audit. No demo data was inserted.');
     } catch (error) {
