@@ -11,6 +11,19 @@ Para un usuario activo de una empresa habilitada, el botón **Asistente IA** abr
 un panel donde se puede crear y seleccionar conversaciones, consultar el saldo
 del mes, enviar preguntas y leer la respuesta progresiva. También permite
 renombrar o eliminar conversaciones. El saldo mostrado es estimado.
+El asistente conoce la sección actual y sus opciones generales, pero no ve una
+captura de pantalla ni otros campos de formulario. La sección, búsqueda,
+identificadores seleccionados y resultados de herramientas autorizadas pueden
+enviarse a DeepSeek junto con la pregunta. Puede sugerir abrir una sección:
+pulse **Abrir sección sugerida** y confirme. Cambiar de sección puede descartar
+filtros y cambios sin guardar; el asistente no modifica datos mediante esta
+función. Las propuestas no se restauran al reabrir el historial.
+En Productos, Etiquetas, Vinculaciones y Resumen, algunos controles pueden
+proponerse para resaltado. Pulse **Mostrar control**: el panel se minimiza y el
+control se resalta durante diez segundos. Use **Volver al chat** para continuar.
+No se ejecuta la acción resaltada. Se comparten los identificadores de los
+controles visibles aprobados y si están habilitados, no los valores de esos
+controles; la búsqueda ya incluida en el contexto se sigue enviando.
 El presupuesto corresponde al mes UTC y se renueva al comenzar el siguiente;
 las recargas no utilizadas vencen al terminar el mes. La tarifa conservadora
 configurada puede sobrestimar el consumo fuera de las horas pico.
@@ -74,9 +87,12 @@ La descarga genera archivos `.xlsx` reales desde backend con datos del tenant au
 ## 8) Precios administrados mediante listas
 
 La administración de listas de precios corresponde al portal administrador.
-Cuando esta función esté desplegada, una lista activa asignada a la tienda y al
-canal ESL puede prevalecer sobre el precio base del producto al publicar la
-etiqueta. Por eso, un cambio de precio hecho desde el portal cliente no
+Las migraciones 021 y 022 ya están aplicadas a RDS, pero la API pública devolvió
+200 en raíz, readiness y health. Ambos portales muestran su pantalla de acceso
+V2, pero no se verificaron rutas autenticadas. Espera la confirmación del
+operador antes de usar esta función en producción. Una vez desplegada, una lista
+activa asignada a la tienda y al canal ESL puede prevalecer sobre el precio base
+del producto al publicar la etiqueta. Por eso, un cambio de precio hecho desde el portal cliente no
 necesariamente cambiará el importe enviado a una etiqueta si hay una lista
 activa aplicable.
 

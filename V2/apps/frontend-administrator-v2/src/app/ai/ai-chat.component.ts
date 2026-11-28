@@ -1,15 +1,19 @@
+import { DOCUMENT } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Component, Input, OnChanges, OnDestroy, SimpleChanges, inject, signal } from '@angular/core';
+import { Component, EventEmitter, Input, OnChanges, OnDestroy, Output, SimpleChanges, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { V2AuthService } from '../auth/v2-auth.service';
 import { LocalizationService } from '../core/localization.service';
 import { AssistantStreamError, streamAssistant } from '../../../../../packages/shared-ui/src/assistant-stream';
+import { AdminAssistantView, isAdminAssistantView } from '../../../../../packages/shared-ui/src/assistant-navigation';
+import { GuidanceControl, clearGuidance, guidanceControls, guidanceLabel, highlightGuidance } from '../../../../../packages/shared-ui/src/assistant-guidance';
 
 interface Conversation { id: string; title: string }
 interface Message { id: string; role: 'user' | 'assistant'; content: string; status?: string }
 interface Quota { enabled: boolean; monthlyLimitMicros: string | null; spentMicros: string; reservedMicros: string; topupMicros?: string }
-interface Pending { conversationId: string; message: string; key: string }
+interface Context { portal?: 'admin'; view: string; controls?: GuidanceControl[] }
+interface Pending { conversationId: string; message: string; key: string; context: Context }
 
 @Component({
   selector: 'app-ai-chat',
@@ -19,8 +23,12 @@ interface Pending { conversationId: string; message: string; key: string }
 })
 export class AiChatComponent implements OnChanges, OnDestroy {
   @Input({ required: true }) apiBase = '';
+  @Input() context: Context = { view: 'overview' };
+  @Output() readonly navigate = new EventEmitter<AdminAssistantView>();
+  @Output() readonly guidanceShown = new EventEmitter<void>();
   private readonly http = inject(HttpClient);
   private readonly auth = inject(V2AuthService);
+  private readonly document = inject(DOCUMENT);
   readonly locale = inject(LocalizationService);
   readonly quota = signal<Quota | null>(null);
   readonly conversations = signal<Conversation[]>([]);
@@ -30,6 +38,8 @@ export class AiChatComponent implements OnChanges, OnDestroy {
   readonly error = signal('');
   readonly notice = signal('');
   readonly retryAvailable = signal(false);
+  readonly proposedView = signal<AdminAssistantView | null>(null);
+  readonly proposedHighlight = signal<{ id: string; view: string; label: string } | null>(null);
   selected = '';
   title = '';
   draft = '';
@@ -38,11 +48,18 @@ export class AiChatComponent implements OnChanges, OnDestroy {
   private pending: Pending | null = null;
 
   ngOnChanges(changes: SimpleChanges): void {
+    if (changes['context'] && changes['context'].previousValue?.view !== this.context.view) {
+      clearGuidance();
+      this.proposedHighlight.set(null);
+    }
     if (!changes['apiBase']) return;
     this.version++;
     this.controller?.abort();
     this.controller = null;
     this.pending = null;
+    this.proposedView.set(null);
+    this.proposedHighlight.set(null);
+    clearGuidance();
     this.selected = '';
     this.title = '';
     this.draft = '';
@@ -60,6 +77,7 @@ export class AiChatComponent implements OnChanges, OnDestroy {
   ngOnDestroy(): void {
     this.version++;
     this.controller?.abort();
+    clearGuidance();
   }
 
   private showError(error: unknown): void {
@@ -94,6 +112,8 @@ export class AiChatComponent implements OnChanges, OnDestroy {
     const version = this.version;
     this.busy.set(true);
     this.error.set('');
+    this.proposedView.set(null);
+    this.proposedHighlight.set(null);
     try {
       const conversation = await firstValueFrom(this.http.post<Conversation>(`${this.apiBase}/conversations`, {}));
       if (version !== this.version) return;
@@ -112,6 +132,8 @@ export class AiChatComponent implements OnChanges, OnDestroy {
     const version = this.version;
     this.busy.set(true);
     this.error.set('');
+    this.proposedView.set(null);
+    this.proposedHighlight.set(null);
     try {
       const result = await firstValueFrom(this.http.get<{ conversation: Conversation; messages: Message[] }>(
         `${this.apiBase}/conversations/${encodeURIComponent(id)}`));
@@ -163,7 +185,12 @@ export class AiChatComponent implements OnChanges, OnDestroy {
   send(): void {
     const message = this.draft.trim();
     if (!message || message.length > 4000 || !this.selected || this.busy() || this.sending()) return;
-    this.pending = { conversationId: this.selected, message, key: crypto.randomUUID() };
+    this.proposedView.set(null);
+    this.proposedHighlight.set(null);
+    clearGuidance();
+    const context = structuredClone(this.context);
+    if (context.portal) context.controls = guidanceControls(this.document, context.portal, context.view);
+    this.pending = { conversationId: this.selected, message, key: crypto.randomUUID(), context };
     this.draft = '';
     this.messages.update((items) => [...items, { id: this.pending!.key, role: 'user', content: message }]);
     void this.stream(this.pending);
@@ -171,6 +198,26 @@ export class AiChatComponent implements OnChanges, OnDestroy {
 
   retry(): void { if (this.pending && !this.busy() && !this.sending()) void this.stream(this.pending); }
   cancel(): void { this.controller?.abort(); }
+  confirmNavigation(): void {
+    const view = this.proposedView();
+    if (!view || this.busy() || this.sending()) return;
+    if (!window.confirm(`${this.locale.t('aiNavigationConfirm')} ${this.locale.t(view)}?`)) return;
+    this.proposedView.set(null);
+    this.navigate.emit(view);
+  }
+  showHighlight(): void {
+    const proposed = this.proposedHighlight();
+    if (!proposed || this.busy() || this.sending()) return;
+    if (this.context.view !== proposed.view || !highlightGuidance(this.document, 'admin', proposed.view, proposed.id)) {
+      this.error.set('aiHighlightUnavailable');
+      this.proposedHighlight.set(null);
+      return;
+    }
+    this.notice.set('aiHighlightShown');
+    this.proposedHighlight.set(null);
+    this.guidanceShown.emit();
+  }
+  resumeChat(): void { clearGuidance(); }
 
   private async stream(pending: Pending): Promise<void> {
     const token = this.auth.getToken();
@@ -185,19 +232,30 @@ export class AiChatComponent implements OnChanges, OnDestroy {
     const responseId = `assistant-${pending.key}`;
     this.messages.update((items) => [...items.filter((item) => item.id !== responseId), { id: responseId, role: 'assistant', content: '' }]);
     let completed = false;
+    let proposed: AdminAssistantView | null = null;
+    let highlight: { id: string; view: string; label: string } | null = null;
     try {
-      await streamAssistant({
+      const result = await streamAssistant({
         url: `${this.apiBase}/conversations/${encodeURIComponent(pending.conversationId)}/messages`,
-        token, key: pending.key, signal: controller.signal, body: { message: pending.message, context: { view: 'overview' } },
+        token, key: pending.key, signal: controller.signal, body: { message: pending.message, context: pending.context },
         onUnauthorized: (code) => { if (version === this.version) this.auth.logout(code === 'AUTH_SESSION_REVOKED' ? 'revoked' : 'expired'); },
         onDelta: (text) => {
           if (version === this.version) this.messages.update((items) => items.map((item) => item.id === responseId ? { ...item, content: item.content + text } : item));
         }
       });
+      if (result.navigation !== undefined && !isAdminAssistantView(result.navigation)) throw new AssistantStreamError('AI_INVALID_RESPONSE');
+      if (result.highlight !== undefined) {
+        const target = result.highlight;
+        if (typeof target !== 'string') throw new AssistantStreamError('AI_INVALID_RESPONSE');
+        const label = guidanceLabel('admin', target);
+        if (!label || !pending.context.controls?.some((control) => control.id === target)) throw new AssistantStreamError('AI_INVALID_RESPONSE');
+        highlight = { id: target, view: pending.context.view, label };
+      }
       if (version !== this.version) return;
       completed = true;
       this.pending = null;
       this.notice.set('aiChatCompleted');
+      proposed = isAdminAssistantView(result.navigation) ? result.navigation : null;
     } catch (error) {
       if (version !== this.version) return;
       const cancelled = controller.signal.aborted;
@@ -212,6 +270,8 @@ export class AiChatComponent implements OnChanges, OnDestroy {
         if (completed) {
           await this.select(pending.conversationId);
           if (version === this.version) await this.refresh();
+          if (version === this.version) this.proposedView.set(proposed);
+          if (version === this.version) this.proposedHighlight.set(highlight);
         }
       }
     }

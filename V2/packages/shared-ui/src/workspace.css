@@ -1,5 +1,6 @@
 /* Shared interaction rules use specificity to remain consistent across portal components. */
 body { line-height: 1.5; }
+.ai-guidance-highlight { outline: 4px solid #d34b00 !important; outline-offset: 4px; box-shadow: 0 0 0 8px #fff3bd !important; scroll-margin-top: 6rem; }
 :is(.auth-screen, .customer-auth) :is(.auth-brand, .brand-lockup) { flex-wrap: wrap; }
 :is(.auth-screen, .customer-auth) :is(form label, form input, .auth-intro, .auth-heading > p:last-child) { font-size: 15px; }
 :is(.auth-screen, .customer-auth) :is(.security-note, .auth-footer, .login-language, .auth-brand small, .brand-lockup small) { font-size: 12px; }

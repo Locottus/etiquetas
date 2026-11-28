@@ -28,6 +28,7 @@ import { ProviderImportComponent } from '../provider-resources/provider-import.c
 import { OperationsComponent } from '../operations/operations.component';
 import { PricesComponent } from '../prices/prices.component';
 import { AiAdminComponent } from '../ai/ai-admin.component';
+import { AiChatComponent } from '../ai/ai-chat.component';
 
 const adminRoutes = {
   operations: '#/admin/operations',
@@ -67,7 +68,8 @@ type AdminView = 'aiTitle' | 'providerImport' | 'accessPoints' | 'providerTempla
     ProviderImportComponent,
     OperationsComponent,
     PricesComponent,
-    AiAdminComponent
+    AiAdminComponent,
+    AiChatComponent
   ],
   templateUrl: './app-shell.component.html',
   styleUrl: './app-shell.component.css'
@@ -79,6 +81,8 @@ export class AppShellComponent {
   readonly locale = inject(LocalizationService);
   readonly activeView = signal<AdminView>(routedView());
   readonly mobileMenuOpen = signal(false);
+  readonly assistantOpen = signal(false);
+  readonly assistantMinimized = signal(false);
   readonly searchQuery = signal('');
   readonly providerFilter = signal('');
   readonly displayLimit = signal(50);
@@ -120,6 +124,7 @@ export class AppShellComponent {
   }
 
   setView(view: AdminView): void {
+    this.assistantMinimized.set(false);
     this.focusContent = true;
     this.activeView.set(view);
     window.history.replaceState(null, '', adminRoutes[view as keyof typeof adminRoutes] ?? window.location.pathname + window.location.search);
@@ -202,6 +207,8 @@ export class AppShellComponent {
     this.auth.logout();
     this.demo.clear();
     this.mobileMenuOpen.set(false);
+    this.assistantOpen.set(false);
+    this.assistantMinimized.set(false);
     this.clearFilters();
     this.routeTargets.set({});
     this.routeIdentities.set({});

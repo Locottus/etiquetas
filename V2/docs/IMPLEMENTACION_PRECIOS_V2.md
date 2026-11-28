@@ -123,6 +123,11 @@ normalizados, solo `esl` tiene integración de publicación.
 
 La migración 022 contiene asignaciones, prioridades e integridad referencial de
 listas. La migración 021 amplía los tipos de entidad admitidos por la auditoría
-de promociones/listas. Esta intervención no aplicó migraciones en RDS ni
-desplegó la nueva funcionalidad; confirmar el estado de 020–022 y aplicar 021 y
-022 con respaldo y ventana de despliegue antes de publicar el backend/portal.
+de promociones/listas. Ambas se aplicaron a `postgres.esl_v2` el 28/11/2026
+después de crear un respaldo TLS verificado; `db:migrate` confirmó 011–022 y
+`db:audit` pasó todos los controles. El backend local compatible se reconstruyó
+y quedó listo. La API pública respondió 200 en raíz, `/ready` y `/health`
+después de la actualización del usuario. Admin y Customer cargan su pantalla
+login y los proxies same-origin indican `database: ok`; no se probaron las rutas
+autenticadas ni hardware ESL, por lo que el flujo comercial aún no está
+confirmado integralmente en producción.

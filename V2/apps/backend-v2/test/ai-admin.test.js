@@ -247,6 +247,30 @@ test('AI provider and company settings use encrypted secrets and audited transac
   assert.equal(decryptSecret(rotatedSecret, 'ai-provider:deepseek', { V2_SECRET_ENCRYPTION_KEY: nextEnvironment.V2_SECRET_ENCRYPTION_KEY }), 'synthetic-test-secret');
   const rotatedChat = createAiChatService({ database, environment: { V2_SECRET_ENCRYPTION_KEY: nextEnvironment.V2_SECRET_ENCRYPTION_KEY } });
   assert.deepEqual((await rotatedChat.conversation(chatInput)).messages.map((message) => message.content), ['Ayuda', 'Respuesta']);
+  let navigationCalls = 0;
+  const navigationChat = createAiChatService({ database, environment: { V2_SECRET_ENCRYPTION_KEY: nextEnvironment.V2_SECRET_ENCRYPTION_KEY },
+    transport: { complete: async ({ messages, tools }) => {
+      navigationCalls++;
+      const usage = { promptTokens: 10, cachedPromptTokens: 0, completionTokens: 1 };
+      if (navigationCalls === 1) {
+        assert.match(messages.find((message) => message.content?.includes('Pantalla actual:')).content, /Catálogo de productos/);
+        const nav = tools.find((tool) => tool.function.name === 'propose_navigation');
+        assert.deepEqual(nav.function.parameters.properties.view.enum, ['overview', 'products', 'labels', 'bindings']);
+        const highlight = tools.find((tool) => tool.function.name === 'propose_highlight');
+        assert.deepEqual(highlight.function.parameters.properties.target.enum, ['customerSearch']);
+        return { content: '', toolCalls: [{ id: 'highlight', type: 'function',
+          function: { name: 'propose_highlight', arguments: '{"target":"customerSearch"}' } }], usage };
+      }
+      assert.equal(JSON.parse(messages.find((message) => message.role === 'tool').content).status, 'pending_user_confirmation');
+      return { content: 'Puedes abrir Etiquetas.', toolCalls: [], usage };
+    } } });
+  const navigationConversation = await navigationChat.createConversation({ companyId, userId: customerId });
+  const navigationPrepared = await navigationChat.prepare({ companyId, userId: customerId, conversationId: navigationConversation.id,
+    idempotencyKey: 'navigation-test-key', correlationId: 'test',
+    input: { message: 'Mostrar búsqueda', context: { portal: 'customer', view: 'products',
+      controls: [{ id: 'customerSearch', enabled: true }] } } });
+  assert.equal((await navigationChat.generate(navigationPrepared, { onDelta() {} })).highlight, 'customerSearch');
+  assert.equal((await navigationChat.conversation({ companyId, userId: customerId, conversationId: navigationConversation.id })).messages.at(-1).content, 'Puedes abrir Etiquetas.');
   const inFlight = await rotatedChat.prepare({ ...chatInput, idempotencyKey: 'chat-second-key' });
   await assert.rejects(rotatedChat.deleteConversation(chatInput), { code: 'AI_REQUEST_IN_PROGRESS' });
   await quota.markUnknown({ requestId: inFlight.reservation.id, companyId, code: 'AI_OUTCOME_UNKNOWN' });

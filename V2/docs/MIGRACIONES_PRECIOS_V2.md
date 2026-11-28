@@ -21,18 +21,28 @@
 
 ## Migraciones posteriores y estado de despliegue (28/11/2026)
 
-- `020_ai_assistant.sql`: migración existente; confirmar su estado con el
-  migrador antes de desplegar.
+- `020_ai_assistant.sql`: aplicada en RDS, según verificación del migrador del
+  28/11/2026.
 - `021_promotion_lifecycle_audit.sql`: habilita los tipos de entidad necesarios
   para auditar cambios de promociones y listas.
 - `022_price_list_assignments.sql`: agrega asignaciones explícitas por tienda y
   canal, prioridades e integridad referencial para listas e ítems.
 
-La evidencia previa del repositorio registra 017–019 aplicadas en RDS. Esta
-intervención no consultó ni modificó RDS: 021 y 022 no fueron aplicadas aquí y
-deben verificarse/aplicarse con respaldo antes de desplegar el backend que las
-requiere. No arrancar el backend nuevo contra un esquema que no haya pasado
-`db:audit`/readiness.
+En la intervención del 28/11/2026 se verificó RDS por TLS: las migraciones
+011–020 ya estaban aplicadas y 021–022 pendientes. Se creó un respaldo previo
+verificado y después se aplicaron 021 y 022 en `postgres.esl_v2` mediante el
+migrador, que registró los checksums. Respaldo:
+
+- Archivo: `C:\Users\herli\AppData\Local\Temp\esl-v2-backups\esl_v2-2026-11-28T21-37-44-245Z.dump`
+- Tamaño: 1,480,006 bytes
+- SHA256: `a9305454c3d86514fa438ff61c553095cd0c3c171e28f4e596036d289becc426`
+
+La verificación posterior confirmó 011–022 aplicadas y todos los controles de
+`db:audit` en `true`. El backend local actualizado está listo; el endpoint
+público respondió 200 en raíz, `/ready` y `/health` el 28/11/2026 a las
+21:44 UTC. Los frontends públicos Admin y Customer responden 200 y muestran el
+login V2; los proxies same-origin `/api/v2/ready` indican `database: ok`. No se
+verificaron rutas autenticadas ni flujos ESL físicos.
 
 ## Integración con scripts
 

@@ -4,7 +4,7 @@
   @if (message()) { <p class="success" role="status">{{ message() }}</p> }
   @if (loading()) { <p role="status">{{ locale.t('usersLoading') }}</p> }
   <div class="forms">
-    <form [formGroup]="createForm" (ngSubmit)="createUser()">
+    <form data-ai-target="adminUserCreate" [formGroup]="createForm" (ngSubmit)="createUser()">
       <h2>{{ locale.t('createUser') }}</h2>
       <label>{{ locale.t('email') }}<input type="email" formControlName="email" autocomplete="off" maxlength="254"></label>
       <label>{{ locale.t('userDisplayName') }}<input formControlName="displayName" maxlength="180"></label>

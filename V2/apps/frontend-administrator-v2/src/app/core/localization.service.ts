@@ -4,8 +4,11 @@ export type V2Language = 'en' | 'es' | 'fr' | 'pt';
 
 const strings: Record<V2Language, Record<string, string>> = {
   en: {
+    aiResumeChat: 'Return to chat',
+    aiShowControl: 'Show control', aiHighlightShown: 'Control highlighted for 10 seconds.', aiHighlightUnavailable: 'The control is no longer visible in this section.', aiControlsDisclosure: 'Approved visible control identifiers and their enabled state are also sent.', aiTargetPriceCreate: 'Create price', aiTargetPromotion: 'Create promotion',
+    aiOpenSection: 'Open suggested section', aiNavigationConfirm: 'Unsaved changes and filters may be lost. Open', aiClose: 'Close assistant', prices: 'Prices',
     aiChatTitle: 'Diagnostic chat', aiChatScope: 'Chat scope', aiChatCompanyScope: 'Company support',
-    aiChatChooseCompany: 'Select a company below to use support mode.', aiChatDisclaimer: 'Questions and necessary context are sent to DeepSeek. Answers may be incorrect.',
+    aiChatChooseCompany: 'Select a company below to use support mode.', aiChatDisclaimer: 'Questions, the current section and authorized tool results are sent to DeepSeek. No screenshots or form values are captured. Answers may be incorrect.',
     aiChatBalance: 'Available this month', aiChatDisabled: 'AI is not enabled for this scope.', aiChatQuota: 'The company budget is exhausted.',
     aiChatNew: 'New conversation', aiChatConversation: 'Conversation', aiChatSelect: 'Select a conversation', aiChatTitleLabel: 'Title',
     aiChatRename: 'Save title', aiChatDelete: 'Delete', aiChatDeleteConfirm: 'Delete this conversation and its messages?', aiChatYou: 'You',
@@ -254,8 +257,11 @@ const strings: Record<V2Language, Record<string, string>> = {
     loginRateLimited: 'Too many sign-in attempts. Wait a few minutes and try again.'
   },
   es: {
+    aiResumeChat: 'Volver al chat',
+    aiShowControl: 'Mostrar control', aiHighlightShown: 'Control resaltado durante 10 segundos.', aiHighlightUnavailable: 'El control ya no está visible en esta sección.', aiControlsDisclosure: 'También se envían los identificadores y el estado de los controles visibles aprobados.', aiTargetPriceCreate: 'Crear precio', aiTargetPromotion: 'Crear promoción',
+    aiOpenSection: 'Abrir sección sugerida', aiNavigationConfirm: 'Los cambios sin guardar y filtros pueden perderse. ¿Abrir', aiClose: 'Cerrar asistente', prices: 'Precios',
     aiChatTitle: 'Chat de diagnóstico', aiChatScope: 'Ámbito del chat', aiChatCompanyScope: 'Soporte de empresa',
-    aiChatChooseCompany: 'Selecciona una empresa abajo para usar el modo soporte.', aiChatDisclaimer: 'Las preguntas y el contexto necesario se envían a DeepSeek. Las respuestas pueden contener errores.',
+    aiChatChooseCompany: 'Selecciona una empresa abajo para usar el modo soporte.', aiChatDisclaimer: 'Las preguntas, la sección actual y los resultados de herramientas autorizadas se envían a DeepSeek. No se capturan imágenes ni valores de formularios. Las respuestas pueden contener errores.',
     aiChatBalance: 'Disponible este mes', aiChatDisabled: 'La IA no está habilitada para este ámbito.', aiChatQuota: 'Se agotó el presupuesto de la empresa.',
     aiChatNew: 'Nueva conversación', aiChatConversation: 'Conversación', aiChatSelect: 'Selecciona una conversación', aiChatTitleLabel: 'Título',
     aiChatRename: 'Guardar título', aiChatDelete: 'Eliminar', aiChatDeleteConfirm: '¿Eliminar esta conversación y sus mensajes?', aiChatYou: 'Tú',
@@ -504,8 +510,11 @@ const strings: Record<V2Language, Record<string, string>> = {
     loginRateLimited: 'Demasiados intentos de ingreso. Espera unos minutos e inténtalo de nuevo.'
   },
   fr: {
+    aiResumeChat: 'Retour au chat',
+    aiShowControl: 'Afficher le contrôle', aiHighlightShown: 'Contrôle mis en évidence pendant 10 secondes.', aiHighlightUnavailable: 'Le contrôle n’est plus visible dans cette section.', aiControlsDisclosure: 'Les identifiants et l’état des contrôles visibles approuvés sont également envoyés.', aiTargetPriceCreate: 'Créer un prix', aiTargetPromotion: 'Créer une promotion',
+    aiOpenSection: 'Ouvrir la section suggérée', aiNavigationConfirm: 'Les modifications non enregistrées et les filtres peuvent être perdus. Ouvrir', aiClose: 'Fermer l’assistant', prices: 'Prix',
     aiChatTitle: 'Chat de diagnostic', aiChatScope: 'Périmètre du chat', aiChatCompanyScope: 'Assistance entreprise',
-    aiChatChooseCompany: 'Sélectionnez une entreprise ci-dessous pour l’assistance.', aiChatDisclaimer: 'Les questions et le contexte nécessaire sont envoyés à DeepSeek. Les réponses peuvent être erronées.',
+    aiChatChooseCompany: 'Sélectionnez une entreprise ci-dessous pour l’assistance.', aiChatDisclaimer: 'Les questions, la section actuelle et les résultats des outils autorisés sont envoyés à DeepSeek. Aucune capture ni valeur de formulaire n’est collectée. Les réponses peuvent être erronées.',
     aiChatBalance: 'Disponible ce mois', aiChatDisabled: 'L’IA n’est pas activée pour ce périmètre.', aiChatQuota: 'Le budget de l’entreprise est épuisé.',
     aiChatNew: 'Nouvelle conversation', aiChatConversation: 'Conversation', aiChatSelect: 'Choisir une conversation', aiChatTitleLabel: 'Titre',
     aiChatRename: 'Enregistrer le titre', aiChatDelete: 'Supprimer', aiChatDeleteConfirm: 'Supprimer cette conversation et ses messages ?', aiChatYou: 'Vous',
@@ -718,8 +727,11 @@ const strings: Record<V2Language, Record<string, string>> = {
     loginRateLimited: 'Trop de tentatives de connexion. Patientez quelques minutes.'
   },
   pt: {
+    aiResumeChat: 'Voltar ao chat',
+    aiShowControl: 'Mostrar controle', aiHighlightShown: 'Controle destacado por 10 segundos.', aiHighlightUnavailable: 'O controle não está mais visível nesta seção.', aiControlsDisclosure: 'Os identificadores e o estado dos controles visíveis aprovados também são enviados.', aiTargetPriceCreate: 'Criar preço', aiTargetPromotion: 'Criar promoção',
+    aiOpenSection: 'Abrir seção sugerida', aiNavigationConfirm: 'Alterações não salvas e filtros podem ser perdidos. Abrir', aiClose: 'Fechar assistente', prices: 'Preços',
     aiChatTitle: 'Chat de diagnóstico', aiChatScope: 'Escopo do chat', aiChatCompanyScope: 'Suporte da empresa',
-    aiChatChooseCompany: 'Selecione uma empresa abaixo para usar o suporte.', aiChatDisclaimer: 'Perguntas e contexto necessário são enviados ao DeepSeek. As respostas podem conter erros.',
+    aiChatChooseCompany: 'Selecione uma empresa abaixo para usar o suporte.', aiChatDisclaimer: 'Perguntas, seção atual e resultados de ferramentas autorizadas são enviados ao DeepSeek. Imagens e valores de formulários não são capturados. As respostas podem conter erros.',
     aiChatBalance: 'Disponível neste mês', aiChatDisabled: 'A IA não está habilitada para este escopo.', aiChatQuota: 'O orçamento da empresa acabou.',
     aiChatNew: 'Nova conversa', aiChatConversation: 'Conversa', aiChatSelect: 'Selecione uma conversa', aiChatTitleLabel: 'Título',
     aiChatRename: 'Salvar título', aiChatDelete: 'Excluir', aiChatDeleteConfirm: 'Excluir esta conversa e suas mensagens?', aiChatYou: 'Você',

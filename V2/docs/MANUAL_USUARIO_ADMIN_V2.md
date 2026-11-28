@@ -28,6 +28,23 @@
 La opción aparece para administradores de plataforma cuando el backend anuncia
 `aiAssistant`. En esta pantalla:
 
+El botón **Asistente IA** de la barra superior abre además un chat de plataforma
+que permanece visible al cambiar de sección. Puede responder con una propuesta
+de navegación: pulse **Abrir sección sugerida** y confirme el destino. El cambio
+de sección puede descartar filtros y cambios sin guardar; no ejecuta acciones de
+modificación. El asistente recibe la sección actual y descripciones aprobadas de
+la interfaz, no capturas ni valores de formularios. Sus herramientas autorizadas
+pueden consultar datos y enviarlos a DeepSeek. Las propuestas no se restauran
+al reabrir el historial; vuelva a solicitarlas si hace falta.
+
+En las secciones con controles aprobados, el asistente puede proponer
+**Mostrar control**. Al pulsarlo, el elemento se resalta durante diez segundos
+y el panel se minimiza para dejarlo visible; use **Volver al chat** para
+continuar. El resaltado no pulsa botones ni modifica formularios. Solo se
+comparte el identificador de los controles visibles aprobados y si están
+habilitados, no sus valores. La cobertura inicial incluye búsqueda, usuarios,
+precios y operaciones; no todas las pantallas tienen controles registrados.
+
 La configuración registrada en RDS establece un presupuesto provisional global
 de USD 20 mensuales y USD 5 mensuales para cada empresa existente. Desde el
 25/11/2026, el proveedor, el presupuesto global y las empresas activas Aldana
@@ -88,10 +105,11 @@ En la vista **Precios**:
 
 ### Listas de precios por tienda y canal
 
-> **Disponibilidad:** esta función requiere desplegar la versión correspondiente
-> del backend y del portal administrador, además de aplicar las migraciones 021
-> y 022. No asumir que está disponible en producción hasta que el operador
-> confirme la actualización.
+> **Disponibilidad:** las migraciones 021 y 022 ya se aplicaron a RDS y el
+> backend local fue actualizado. La API pública responde 200 en raíz, readiness
+> y health. El portal público muestra la pantalla de acceso V2, pero no se
+> probaron las vistas autenticadas ni el flujo de listas. Confirma con el
+> operador y prueba el flujo antes de usar listas en producción.
 
 1. Crea una lista desde **Precios**. Nace inactiva.
 2. Con la lista inactiva, agrega al menos un precio de producto y una asignación.

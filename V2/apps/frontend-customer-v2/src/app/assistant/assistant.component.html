@@ -1,9 +1,11 @@
-<section class="assistant" role="dialog" aria-modal="false" [attr.aria-label]="locale.t('aiTitle')">
+<section class="assistant" [class.guidance-minimized]="guidanceMinimized()" role="dialog" aria-modal="false" [attr.aria-label]="locale.t('aiTitle')">
   <header>
     <h2>{{ locale.t('aiTitle') }}</h2>
+    @if (guidanceMinimized()) { <button type="button" (click)="resumeChat()">{{ locale.t('aiResumeChat') }}</button> }
     <button type="button" [disabled]="sending()" (click)="closed.emit()" [attr.aria-label]="locale.t('aiClose')">×</button>
   </header>
   <p class="disclaimer">{{ locale.t('aiDisclaimer') }}</p>
+  <p class="disclaimer">{{ locale.t('aiControlsDisclosure') }}</p>
   @if (quota(); as currentQuota) {
     <p class="quota">{{ locale.t('aiBalance') }}: <strong>{{ balance() }}</strong></p>
     <p class="quota">{{ locale.t('aiTokens') }}: {{ currentQuota.totalTokens }}</p>
@@ -39,6 +41,12 @@
         </article>
       } @empty { <p>{{ locale.t('aiEmpty') }}</p> }
     </div>
+    @if (proposedView(); as view) {
+      <button type="button" [disabled]="busy() || sending()" (click)="confirmNavigation()">{{ locale.t('aiOpenSection') }}: {{ locale.t(view) }}</button>
+    }
+    @if (proposedHighlight(); as target) {
+      <button type="button" [disabled]="busy() || sending()" (click)="showHighlight()">{{ locale.t('aiShowControl') }}: {{ locale.t(target.label) }}</button>
+    }
     <label>{{ locale.t('aiQuestion') }}
       <textarea maxlength="4000" rows="3" [disabled]="busy() || sending()" [value]="draft()"
         (input)="draft.set($any($event.target).value)" (keydown.control.enter)="send(); $event.preventDefault()"></textarea>

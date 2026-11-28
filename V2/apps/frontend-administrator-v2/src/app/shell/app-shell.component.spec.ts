@@ -7,12 +7,17 @@ import { ProviderResourcesService } from '../core/provider-resources.service';
 import { ProviderConnectionsService } from '../core/provider-connections.service';
 import { V2AuthService } from '../auth/v2-auth.service';
 import { OperationsService } from '../core/operations.service';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { By } from '@angular/platform-browser';
+import { AiChatComponent } from '../ai/ai-chat.component';
 
 describe('AppShellComponent', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [AppShellComponent],
       providers: [
+        provideHttpClient(), provideHttpClientTesting(),
         { provide: ProviderResourcesService, useValue: {} },
         { provide: ProviderConnectionsService, useValue: { companies: vi.fn().mockResolvedValue({ companies: [] }) } },
         { provide: OperationsService, useValue: {
@@ -84,6 +89,26 @@ describe('AppShellComponent', () => {
     fixture.componentInstance.setView('aiTitle');
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).querySelector('app-ai-admin')).toBeNull();
+  });
+
+  it('keeps the assistant open and updates its context when navigating', async () => {
+    const fixture = TestBed.createComponent(AppShellComponent);
+    TestBed.inject(BackendStatusService).aiAssistantAvailable.set(true);
+    fixture.componentInstance.assistantOpen.set(true);
+    fixture.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne('/api/v2/admin/assistant/quota').flush({ enabled: true, monthlyLimitMicros: '1000000', spentMicros: '0', reservedMicros: '0' });
+    http.expectOne('/api/v2/admin/assistant/conversations').flush({ conversations: [] });
+    await fixture.whenStable();
+    const chat = fixture.debugElement.query(By.directive(AiChatComponent)).componentInstance as AiChatComponent;
+    expect(chat.context).toEqual({ portal: 'admin', view: 'overview' });
+    chat.navigate.emit('routing');
+    fixture.detectChanges();
+    expect(fixture.componentInstance.activeView()).toBe('routing');
+    expect(fixture.debugElement.query(By.directive(AiChatComponent)).componentInstance).toBe(chat);
+    expect(chat.context).toEqual({ portal: 'admin', view: 'routing' });
+    http.verify();
+    fixture.destroy();
   });
 
   it('opens the provider connection hash route inside the authenticated layout', async () => {

@@ -15,10 +15,10 @@
       </select>
     </label>
     @if (chatScope === 'platform') {
-      <app-ai-chat apiBase="/api/v2/admin/assistant" />
+      <app-ai-chat apiBase="/api/v2/admin/assistant" [context]="{view: 'assistant'}" />
     } @else if (supportAvailable && selectedCompanyId && entitlement()) {
       <p>{{ locale.t('aiChatCompanyScope') }}: {{ entitlement()?.name }}</p>
-      <app-ai-chat [apiBase]="'/api/v2/admin/ai/companies/' + selectedCompanyId + '/assistant'" />
+      <app-ai-chat [apiBase]="'/api/v2/admin/ai/companies/' + selectedCompanyId + '/assistant'" [context]="{view: 'assistant'}" />
     } @else {
       <p role="status">{{ locale.t('aiChatChooseCompany') }}</p>
     }

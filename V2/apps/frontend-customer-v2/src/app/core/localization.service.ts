@@ -4,7 +4,10 @@ export type V2Language = 'en' | 'es' | 'fr' | 'pt';
 
 const strings: Record<V2Language, Record<string, string>> = {
   en: {
-    aiTitle: 'AI assistant', aiClose: 'Close assistant', aiDisclaimer: 'Questions and necessary context are sent to DeepSeek. AI answers can be mistaken.',
+    aiResumeChat: 'Return to chat',
+    aiShowControl: 'Show control', aiHighlightShown: 'Control highlighted for 10 seconds.', aiHighlightUnavailable: 'The control is no longer visible in this section.', aiControlsDisclosure: 'Approved visible control identifiers and their enabled state are also sent.',
+    aiOpenSection: 'Open suggested section', aiNavigationConfirm: 'Unsaved changes and filters may be lost. Open',
+    aiTitle: 'AI assistant', aiClose: 'Close assistant', aiDisclaimer: 'Questions, the current section, search, selected IDs and authorized tool results are sent to DeepSeek; no screenshots or other form fields are captured. AI answers can be mistaken.',
     aiBalance: 'Available this month', aiTokens: 'Tokens confirmed this month', aiSupport: 'Support', aiNew: 'New conversation', aiConversation: 'Conversation', aiChooseConversation: 'Select a conversation',
     aiConversationTitle: 'Title', aiRename: 'Save title', aiDelete: 'Delete', aiDeleteConfirm: 'Delete this conversation and its messages?', aiMessages: 'Messages',
     aiYou: 'You', aiPendingStatus: 'Request status', aiEmpty: 'Ask a question to get started.', aiQuestion: 'Question', aiSend: 'Send', aiCancel: 'Cancel',
@@ -77,7 +80,10 @@ const strings: Record<V2Language, Record<string, string>> = {
     priceChangedMeanwhile: 'Saved. Note: someone else had changed this price to {price} after you loaded it; your value replaced it.'
   },
   es: {
-    aiTitle: 'Asistente IA', aiClose: 'Cerrar asistente', aiDisclaimer: 'Las preguntas y el contexto necesario se envían a DeepSeek. Las respuestas pueden contener errores.',
+    aiResumeChat: 'Volver al chat',
+    aiShowControl: 'Mostrar control', aiHighlightShown: 'Control resaltado durante 10 segundos.', aiHighlightUnavailable: 'El control ya no está visible en esta sección.', aiControlsDisclosure: 'También se envían los identificadores y el estado de los controles visibles aprobados.',
+    aiOpenSection: 'Abrir sección sugerida', aiNavigationConfirm: 'Los cambios sin guardar y filtros pueden perderse. ¿Abrir',
+    aiTitle: 'Asistente IA', aiClose: 'Cerrar asistente', aiDisclaimer: 'Las preguntas, la sección actual, la búsqueda, los identificadores seleccionados y los resultados de herramientas autorizadas se envían a DeepSeek; no se capturan imágenes ni otros campos de formularios. Las respuestas pueden contener errores.',
     aiBalance: 'Disponible este mes', aiTokens: 'Tokens confirmados este mes', aiSupport: 'Soporte', aiNew: 'Nueva conversación', aiConversation: 'Conversación', aiChooseConversation: 'Selecciona una conversación',
     aiConversationTitle: 'Título', aiRename: 'Guardar título', aiDelete: 'Eliminar', aiDeleteConfirm: '¿Eliminar esta conversación y sus mensajes?', aiMessages: 'Mensajes',
     aiYou: 'Tú', aiPendingStatus: 'Estado de solicitud', aiEmpty: 'Haz una pregunta para comenzar.', aiQuestion: 'Pregunta', aiSend: 'Enviar', aiCancel: 'Cancelar',
@@ -150,7 +156,10 @@ const strings: Record<V2Language, Record<string, string>> = {
     priceChangedMeanwhile: 'Guardado. Atención: otra persona había cambiado este precio a {price} después de que lo cargaste; tu valor lo reemplazó.'
   },
   fr: {
-    aiTitle: 'Assistant IA', aiClose: 'Fermer l’assistant', aiDisclaimer: 'Les questions et le contexte nécessaire sont envoyés à DeepSeek. Les réponses peuvent être erronées.',
+    aiResumeChat: 'Retour au chat',
+    aiShowControl: 'Afficher le contrôle', aiHighlightShown: 'Contrôle mis en évidence pendant 10 secondes.', aiHighlightUnavailable: 'Le contrôle n’est plus visible dans cette section.', aiControlsDisclosure: 'Les identifiants et l’état des contrôles visibles approuvés sont également envoyés.',
+    aiOpenSection: 'Ouvrir la section suggérée', aiNavigationConfirm: 'Les modifications non enregistrées et les filtres peuvent être perdus. Ouvrir',
+    aiTitle: 'Assistant IA', aiClose: 'Fermer l’assistant', aiDisclaimer: 'Les questions, la section actuelle, la recherche, les identifiants sélectionnés et les résultats des outils autorisés sont envoyés à DeepSeek ; aucune capture ni autre champ de formulaire n’est collecté. Les réponses peuvent être erronées.',
     aiBalance: 'Disponible ce mois', aiTokens: 'Tokens confirmés ce mois', aiSupport: 'Assistance', aiNew: 'Nouvelle conversation', aiConversation: 'Conversation', aiChooseConversation: 'Choisir une conversation',
     aiConversationTitle: 'Titre', aiRename: 'Enregistrer le titre', aiDelete: 'Supprimer', aiDeleteConfirm: 'Supprimer cette conversation et ses messages ?', aiMessages: 'Messages',
     aiYou: 'Vous', aiPendingStatus: 'État de la demande', aiEmpty: 'Posez une question pour commencer.', aiQuestion: 'Question', aiSend: 'Envoyer', aiCancel: 'Annuler',
@@ -223,7 +232,10 @@ const strings: Record<V2Language, Record<string, string>> = {
     priceChangedMeanwhile: 'Enregistré. Attention : quelqu’un avait changé ce prix en {price} entre-temps ; votre valeur l’a remplacé.'
   },
   pt: {
-    aiTitle: 'Assistente de IA', aiClose: 'Fechar assistente', aiDisclaimer: 'Perguntas e contexto necessário são enviados ao DeepSeek. As respostas podem conter erros.',
+    aiResumeChat: 'Voltar ao chat',
+    aiShowControl: 'Mostrar controle', aiHighlightShown: 'Controle destacado por 10 segundos.', aiHighlightUnavailable: 'O controle não está mais visível nesta seção.', aiControlsDisclosure: 'Os identificadores e o estado dos controles visíveis aprovados também são enviados.',
+    aiOpenSection: 'Abrir seção sugerida', aiNavigationConfirm: 'Alterações não salvas e filtros podem ser perdidos. Abrir',
+    aiTitle: 'Assistente de IA', aiClose: 'Fechar assistente', aiDisclaimer: 'Perguntas, seção atual, busca, identificadores selecionados e resultados de ferramentas autorizadas são enviados ao DeepSeek; imagens e outros campos de formulários não são capturados. As respostas podem conter erros.',
     aiBalance: 'Disponível neste mês', aiTokens: 'Tokens confirmados neste mês', aiSupport: 'Suporte', aiNew: 'Nova conversa', aiConversation: 'Conversa', aiChooseConversation: 'Selecione uma conversa',
     aiConversationTitle: 'Título', aiRename: 'Salvar título', aiDelete: 'Excluir', aiDeleteConfirm: 'Excluir esta conversa e suas mensagens?', aiMessages: 'Mensagens',
     aiYou: 'Você', aiPendingStatus: 'Estado da solicitação', aiEmpty: 'Faça uma pergunta para começar.', aiQuestion: 'Pergunta', aiSend: 'Enviar', aiCancel: 'Cancelar',

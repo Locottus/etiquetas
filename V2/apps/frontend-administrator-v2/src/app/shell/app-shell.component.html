@@ -66,6 +66,9 @@
       <div class="crumbs"><span>{{ locale.t('platform') }}</span><span class="crumb-slash">/</span><strong>{{ locale.t(activeView()) }}</strong></div>
       <div class="topbar-right">
         <span class="instance-label"><span class="live-dot"></span>{{ locale.t(demo.simulatorMode() ? 'localInstance' : 'productionInstance') }}</span>
+        @if (status.aiAssistantAvailable() && auth.isAdministrator()) {
+          <button type="button" class="secondary-action" [disabled]="assistantOpen()" (click)="assistantOpen.set(true)">{{ locale.t('aiTitle') }}</button>
+        }
         <span class="admin-email">{{ auth.user()?.email }}</span>
         <button class="logout-button" type="button" (click)="logout()" [attr.title]="locale.t('signOut')" [attr.aria-label]="locale.t('signOut')"><svg lucideLogOut [size]="16" aria-hidden="true"></svg></button>
         <label class="language-picker"><span>{{ locale.t('language') }}</span><select [value]="locale.currentLanguage()" (change)="changeLanguage($any($event.target).value)">@for (language of locale.availableLanguages; track language.code) {<option [value]="language.code" [selected]="locale.currentLanguage() === language.code">{{ language.label }}</option>}</select></label>
@@ -82,7 +85,7 @@
     }
     @if (activeView() === 'providers' || activeView() === 'connections' || activeView() === 'routing') {
       <section class="list-toolbar admin-filters" [attr.aria-label]="locale.t('search')">
-        <label>{{ locale.t('search') }}<input type="search" [value]="searchQuery()" [placeholder]="locale.t('searchHint')" (input)="searchQuery.set($any($event.target).value); displayLimit.set(50)"></label>
+        <label>{{ locale.t('search') }}<input data-ai-target="adminSearch" type="search" [value]="searchQuery()" [placeholder]="locale.t('searchHint')" (input)="searchQuery.set($any($event.target).value); displayLimit.set(50)"></label>
         @if (activeView() !== 'providers') {
           <label>{{ locale.t('providers') }}<select [value]="providerFilter()" (change)="providerFilter.set($any($event.target).value); displayLimit.set(50)"><option value="">{{ locale.t('allProviders') }}</option>@for (provider of demo.providers(); track provider.id) { <option [value]="provider.code">{{ provider.displayName }}</option> }</select></label>
         }
@@ -119,7 +122,7 @@
             <h1>{{ locale.t('overview') }}</h1>
             <p class="intro">{{ demo.summary()?.companyName ?? locale.t('platform') }} · {{ locale.t('multiProviderPlatform') }}</p>
           </div>
-          <button class="refresh-button" type="button" [disabled]="demo.loading() || demo.saving()" (click)="refresh()">
+          <button data-ai-target="adminRefresh" class="refresh-button" type="button" [disabled]="demo.loading() || demo.saving()" (click)="refresh()">
             <svg lucideRefreshCw [size]="16" aria-hidden="true"></svg><span>{{ locale.t('refresh') }}</span>
           </button>
         </div>
@@ -259,6 +262,16 @@
       <button class="secondary-action load-more" type="button" (click)="showMore()">{{ locale.t('showMore') }}</button>
     }
   </main>
+  @if (assistantOpen() && status.aiAssistantAvailable() && auth.isAdministrator()) {
+    <section class="assistant-panel" [class.guidance-minimized]="assistantMinimized()" role="dialog" [attr.aria-label]="locale.t('aiTitle')">
+      <header><strong>{{ locale.t('aiTitle') }}</strong>
+        @if (assistantMinimized()) { <button type="button" (click)="assistantChat.resumeChat(); assistantMinimized.set(false)">{{ locale.t('aiResumeChat') }}</button> }
+        <button type="button" [disabled]="assistantChat.sending()" (click)="assistantOpen.set(false); assistantMinimized.set(false)" [attr.aria-label]="locale.t('aiClose')">×</button></header>
+      <app-ai-chat #assistantChat apiBase="/api/v2/admin/assistant"
+        [context]="{portal: 'admin', view: activeView() === 'aiTitle' ? 'assistant' : activeView()}"
+        (navigate)="setView($event)" (guidanceShown)="assistantMinimized.set(true)" />
+    </section>
+  }
 </div>
 } @else {
   <app-admin-login (authenticated)="onAuthenticated()" />

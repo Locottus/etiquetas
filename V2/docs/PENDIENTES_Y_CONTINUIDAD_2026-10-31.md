@@ -1,9 +1,33 @@
 # Pendientes y continuidad V2
 
-Última actualización de código/documentación: 28/11/2026. No equivale a una
-verificación del entorno productivo: RDS, instancias y portales no se
-consultaron ni modificaron en esta intervención. Leer la actualización de la
-sección 11 y volver a comprobar el estado real antes de actuar. No contiene
+## Asistencia contextual y navegación (código local)
+
+Se incorporó contexto estructurado de la sección y una propuesta de navegación
+limitada a las secciones de cada portal. El usuario debe confirmar y se advierte
+que puede perder cambios sin guardar; no se capturan imágenes ni se ejecutan
+modificaciones. El chat flotante de Admin usa el ámbito de plataforma; el chat
+de soporte por empresa permanece en la configuración. Las propuestas son
+efímeras y no se recuperan desde el historial o en una respuesta reintentada.
+Verificación local: pruebas de asistente y shell Admin 19/19, Customer 26/26,
+backend con PostgreSQL desechable 10/10 y builds de ambos frontends correctos.
+Esta funcionalidad sigue siendo experimental: desplegar primero el backend
+compatible y después ambos frontends, y validar el flujo real con el proveedor
+y usuarios autorizados antes de producción. No se ha desplegado esta versión.
+
+La siguiente etapa local agrega resaltado optativo durante diez segundos para
+un conjunto limitado de controles aprobados, con panel minimizable y sin
+ejecutar acciones. Solo se envían identificadores y disponibilidad, no sus
+valores; la búsqueda de Customer se mantiene en el contexto existente. El
+catálogo aún no cubre todas las pantallas ni sustituye pruebas de accesibilidad
+y visualización en escritorio y móvil. También falta validar con DeepSeek y
+desplegar el catálogo compartido, el backend y ambos frontends.
+
+Última actualización operativa: 28/11/2026. RDS se consultó por TLS y se
+aplicaron 021/022 tras respaldo. El backend local se reconstruyó y quedó
+`ready`. Después de la actualización del usuario, la raíz, `/ready` y `/health`
+de la API pública respondieron 200; `/ready` confirmó `database: ok`. Ambos
+portales mostraron su pantalla de acceso V2 y sus proxies devolvieron readiness
+200. No se probaron rutas autenticadas ni el hardware ZKONG. No contiene
 credenciales.
 
 ## Actualización 09/11/2026 (precios/promociones)
@@ -34,28 +58,28 @@ credenciales.
 
 ## 1. Estado Actual
 
-| Elemento | Último estado reportado (histórico; no revalidado el 28/11/2026) |
+| Elemento | Estado observado el 28/11/2026 (las filas marcadas como históricas no se revalidaron) |
 | --- | --- |
-| AWS RDS | PostgreSQL 18.3, base postgres, esquema esl_v2 |
-| Migraciones | Evidencia previa: 017–019 aplicadas en RDS (019 el 21/11). El estado de 020–022 no se revalidó aquí; las migraciones 021 y 022 requeridas por el ciclo de promociones/listas no se aplicaron en esta intervención. Verificar con el migrador antes de desplegar. |
-| Código nuevo (no confirmado desplegado) | La gestión de listas por tienda/canal, resolución por sucursal, auditoría y UI del administrador se implementaron y probaron localmente. Requiere validar/aplicar migraciones y despliegue coordinado. Ver sección 11. |
-| Instancia externa | 52.2.76.232 (`api.fast-price.com`) actualizada por el usuario; ready 200 con codigo 015 (~21:53 UTC) |
-| Acceso AWS disponible | Perfil predeterminado falla con InvalidClientTokenId |
-| SSH local | Solo known_hosts; sin clave/configuracion disponible en el perfil consultado |
-| API local esl-v2-backend | **Detenida** por instruccion del usuario (~22:00 UTC); produccion solo en la instancia publica |
-| Angular y APIs de revision | Locales **detenidos** en 4204-4207, 5004 y 5006 |
-| Frontends publicos | www (customer) y admin.fast-price.com actualizados; bundles identicos a los builds locales (main-4VI4KTHE / main-I5GIJGK3) |
-| PostgreSQL local del proyecto | fast-price-v2-db y esl-v2-multiprovider-test **detenidos**, sin borrar volumenes |
+| AWS RDS | PostgreSQL 18.3, base postgres, esquema esl_v2; TLS verificado |
+| Migraciones | 011–022 aplicadas y verificadas; 021/022 aplicadas el 28/11/2026. `db:audit`: todos los controles de esquema en true. |
+| Respaldo pre-migración | `C:\Users\herli\AppData\Local\Temp\esl-v2-backups\esl_v2-2026-11-28T21-37-44-245Z.dump`, 1,480,006 bytes, SHA256 `a9305454c3d86514fa438ff61c553095cd0c3c171e28f4e596036d289becc426`; TLS verificado. Trasladar a almacenamiento duradero autorizado si se requiere retención. |
+| Backend local | Reconstruido desde el código actual; `http://127.0.0.1:5002/api/v2/ready` devuelve `ready`, `database: ok`; contenedor `esl-v2-backend` saludable. |
+| API pública | El 28/11/2026 a las 21:44 UTC, `/api/v2/`, `/api/v2/ready` y `/api/v2/health` devolvieron HTTP 200; readiness indicó `database: ok`. No se probaron endpoints autenticados ni hardware ZKONG. |
+| Código nuevo (función autenticada no confirmada) | El backend local incluye listas por tienda/canal y auditoría. Admin y Customer muestran sus login screens públicos V2; sin credenciales no se verificó la vista autenticada de listas. |
+| AWS/SSH remoto | No se usaron AWS APIs ni SSH en esta intervención; el acceso remoto a la instancia pública no se verificó. El RDS se accedió directamente por TLS. |
+| API local `esl-v2-backend` | Se detuvo para aplicar migraciones y después se reconstruyó desde el código actual; ahora está saludable y `/api/v2/ready` responde 200. |
+| Angular y APIs de revisión | Estado de procesos locales no revalidado; el registro previo indicaba detenidos en 4204–4207, 5004 y 5006. |
+| Frontends públicos | Admin, `www` y apex responden HTTP 200; los portales muestran login V2. Los proxies `/api/v2/ready` responden `ready`, `database: ok`. No se probaron vistas autenticadas. |
+| PostgreSQL local del proyecto | Estado no revalidado; el registro previo indicaba `fast-price-v2-db` y `esl-v2-multiprovider-test` detenidos, sin borrar volúmenes. |
 | Código y builds previos | El estado de despliegue documentado en esta tabla es histórico; no incluye ni confirma el despliegue de cambios posteriores de precios/promociones/listas. |
-| Git | Commit final de la revision f107886 subido a origin/main; este documento se crea despues |
-| Email | Desactivado, sin integracion con eventos ni frontends |
+| Git (histórico) | El documento anterior registró el commit f107886 en `origin/main`; no se revisaron referencias remotas en esta intervención. |
+| Email (histórico) | El último estado documentado lo indicaba desactivado y sin integración con eventos ni frontends; no se revalidó hoy. |
 
-La instruccion mas reciente del usuario fue detener todo ESL V2 local y
-reintentar la migracion. No volver a afirmar que los portales estan activos
-basandose en notas anteriores. Los contenedores v2-backend y v2-frontend que
-permanecieron activos pertenecen a otro repositorio (proyecto-fullstack), no a
-etiquetas. Tampoco se detuvieron los servicios mapa360. No tocarlos por similitud
-de nombre.
+La instrucción anterior de detener ESL V2 local corresponde a una intervención
+histórica. En esta actualización se detuvo únicamente `esl-v2-backend` durante
+la migración y luego se reconstruyó/reinició. Los contenedores `v2-backend` y
+`v2-frontend` pertenecen a otro repositorio (proyecto-fullstack); los servicios
+`mapa360` y `erp360` también son ajenos. No tocarlos por similitud de nombre.
 
 ## 2. P0: Desbloquear La Migracion RDS
 
@@ -342,11 +366,15 @@ La imagen anterior tambien funciona sobre 016 si hiciera falta volver atras.
 
 ### Despliegue y límites
 
-- No se aplicaron migraciones en RDS, no se desplegó backend/frontend y no se
-  cambió configuración de producción durante esta intervención.
-- Antes del despliegue, confirmar el estado de migraciones 020–022; hacer
-  respaldo verificado, aplicar 021 y 022 según el resultado del migrador,
-  validar `db:audit`/readiness y desplegar backend y portal coordinadamente.
+- Las migraciones 021 y 022 ya se aplicaron a RDS después de un respaldo TLS
+  verificado. `db:migrate` confirma 011–022 aplicadas y `db:audit` confirma
+  todos los controles en true.
+- Se reconstruyó y levantó el backend local compatible; readiness local devuelve
+  200. Esto no equivale a desplegar el backend ni los frontends en los servidores
+  públicos.
+- La API pública respondió 200 en raíz, readiness y health después de la
+  actualización del usuario. Aún falta validar rutas autenticadas, los portales
+  públicos y un ciclo ESL físico con ZKONG; no se cambió la instancia remota.
 - Activar o desactivar una lista no publica automáticamente todos sus precios
   a las etiquetas. Publicar los precios afectados con el flujo disponible y
   revisar eventos; una aceptación del proveedor no sustituye la confirmación
@@ -359,11 +387,10 @@ La imagen anterior tambien funciona sobre 016 si hiciera falta volver atras.
 
 ### Siguiente paso seguro
 
-1. Verificar el estado real de RDS, contenedores y frontends; no inferirlo de
-   registros históricos.
-2. Confirmar con respaldo y ventana aprobada el despliegue de 021/022 y del
-   código compatible. No se debe ejecutar desde este documento sin confirmar el
-   entorno objetivo.
+1. Ejecutar un smoke test autenticado en admin y customer; la pantalla de login
+   y readiness no prueban las funciones internas ni las listas.
+2. Ejecutar un ciclo ESL supervisado con etiqueta física de prueba, incluida
+   confirmación en pantalla.
 3. En staging, validar resolución por tienda/canal, eventos de publicación,
    auditoría y ausencia de cambios en productos/etiquetas de otras empresas.
 4. Después de desplegar, actualizar este estado con fecha, checksums y evidencia

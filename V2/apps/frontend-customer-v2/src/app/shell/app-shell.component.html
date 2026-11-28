@@ -72,7 +72,7 @@
     </div>
     <ng-template #filters>
       <section class="list-toolbar" [attr.aria-label]="locale.t('search')">
-        <label>{{ locale.t('search') }}<input type="search" maxlength="100" [value]="searchQuery()" [placeholder]="locale.t('searchHint')" (input)="searchQuery.set($any($event.target).value); displayLimit.set(50); catalogChanged()"></label>
+        <label>{{ locale.t('search') }}<input data-ai-target="customerSearch" type="search" maxlength="100" [value]="searchQuery()" [placeholder]="locale.t('searchHint')" (input)="searchQuery.set($any($event.target).value); displayLimit.set(50); catalogChanged()"></label>
         @if (activeView() !== 'products') {
           <label>{{ locale.t('allProviders') }}<select [value]="providerFilter()" (change)="providerFilter.set($any($event.target).value); connectionFilter.set(''); displayLimit.set(50); catalogChanged(false)"><option value="">{{ locale.t('allProviders') }}</option>@for (provider of providers(); track provider[0]) { <option [value]="provider[0]">{{ provider[1] }}</option> }</select></label>
           <label>{{ locale.t('connection') }}<select [value]="connectionFilter()" (change)="connectionFilter.set($any($event.target).value); displayLimit.set(50); catalogChanged(false)"><option value="">{{ locale.t('allConnections') }}</option>@for (connection of workspace.connections(); track connection.id) { @if (!providerFilter() || connection.providerCode === providerFilter()) { <option [value]="connection.id">{{ connection.name }}</option> } }</select></label>
@@ -111,7 +111,7 @@
       <section class="page-content">
         <div class="heading-row">
           <div><p class="eyebrow">{{ locale.t('homeEyebrow') }}</p><h1>{{ locale.t('homeTitle') }}</h1><p class="subheading">{{ locale.t('homeDescription') }}</p></div>
-          <button class="refresh-button" type="button" [disabled]="workspace.loading() || workspace.busy()" (click)="refresh()">
+          <button data-ai-target="customerRefresh" class="refresh-button" type="button" [disabled]="workspace.loading() || workspace.busy()" (click)="refresh()">
             <svg lucideRefreshCw [size]="16" aria-hidden="true"></svg><span>{{ locale.t('refresh') }}</span>
           </button>
         </div>
@@ -208,13 +208,13 @@
           <article class="scan-capture-card">
             <div class="capture-heading"><span>{{ locale.t('product') }}</span><strong>{{ scannedProductCode() ? locale.t('productCaptured') : locale.t('captureProduct') }}</strong></div>
             <label for="capture-product-code">{{ locale.t('manualHint') }}</label>
-            <input #productCode id="capture-product-code" type="text" inputmode="text" autocomplete="off" [disabled]="workspace.busy() || workspace.loading()" [value]="scannedProductCode()" (change)="captureCode('product', productCode.value)" (keydown.enter)="captureCode('product', productCode.value)">
+            <input #productCode data-ai-target="customerProductCode" id="capture-product-code" type="text" inputmode="text" autocomplete="off" [disabled]="workspace.busy() || workspace.loading()" [value]="scannedProductCode()" (change)="captureCode('product', productCode.value)" (keydown.enter)="captureCode('product', productCode.value)">
             <button type="button" class="scan-button" [disabled]="workspace.busy() || workspace.loading()" (click)="openScanner('product')"><svg lucideScanLine [size]="16" aria-hidden="true"></svg>{{ locale.t('scanProduct') }}</button>
           </article>
           <article class="scan-capture-card">
             <div class="capture-heading"><span>{{ locale.t('labels') }}</span><strong>{{ scannedLabelCode() ? locale.t('labelCaptured') : locale.t('captureLabel') }}</strong></div>
             <label for="capture-label-code">{{ locale.t('manualHint') }}</label>
-            <input #labelCode id="capture-label-code" type="text" inputmode="text" autocomplete="off" [disabled]="workspace.busy() || workspace.loading()" [value]="scannedLabelCode()" (change)="captureCode('label', labelCode.value)" (keydown.enter)="captureCode('label', labelCode.value)">
+            <input #labelCode data-ai-target="customerLabelCode" id="capture-label-code" type="text" inputmode="text" autocomplete="off" [disabled]="workspace.busy() || workspace.loading()" [value]="scannedLabelCode()" (change)="captureCode('label', labelCode.value)" (keydown.enter)="captureCode('label', labelCode.value)">
             <button type="button" class="scan-button" [disabled]="workspace.busy() || workspace.loading()" (click)="openScanner('label')"><svg lucideScanLine [size]="16" aria-hidden="true"></svg>{{ locale.t('scanLabel') }}</button>
           </article>
         </section>
@@ -246,7 +246,7 @@
         <section class="binding-panel">
           <div class="binding-controls">
             <label for="binding-product">{{ locale.t('product') }}</label>
-            <select id="binding-product" [value]="selectedProductId()" [disabled]="workspace.busy() || workspace.loading()" (change)="selectProduct($any($event.target).value)">
+            <select data-ai-target="customerProductSelect" id="binding-product" [value]="selectedProductId()" [disabled]="workspace.busy() || workspace.loading()" (change)="selectProduct($any($event.target).value)">
               @if (pinnedProduct(); as pinned) { <option [value]="pinned.id">{{ pinned.title }} ({{ pinned.sku }})</option> }
               <option value="">{{ locale.t('selectProduct') }}</option>
               @for (product of workspace.products(); track product.id) {
@@ -288,7 +288,7 @@
             @if (scannedLabelIsBound()) {
               <button class="unbind-button unbind-scanned" type="button" [attr.title]="scannedLabelCanUnbind() ? locale.t('unbindScanned') : locale.t('unbindUnavailable')" [disabled]="workspace.busy() || workspace.loading() || !scannedLabelCanUnbind()" (click)="unbindScannedLabel()">{{ locale.t('unbindScanned') }}</button>
             }
-            <button class="bind-button" type="button" [disabled]="workspace.busy() || workspace.loading() || selectedLabelIds().length === 0 || !selectedProductId()" (click)="submitBinding()"><svg lucideLink2 [size]="16" aria-hidden="true"></svg>{{ workspace.busy() ? locale.t('working') : locale.t('bindSelected') }}</button>
+            <button data-ai-target="customerBind" class="bind-button" type="button" [disabled]="workspace.busy() || workspace.loading() || selectedLabelIds().length === 0 || !selectedProductId()" (click)="submitBinding()"><svg lucideLink2 [size]="16" aria-hidden="true"></svg>{{ workspace.busy() ? locale.t('working') : locale.t('bindSelected') }}</button>
           </div>
         </section>
 
@@ -323,8 +323,9 @@
        (isPlatformAdministrator() && status.aiAssistantSupportAvailable() && !needsSupportCompanySelection()))) {
     <app-assistant
       [apiBase]="isPlatformAdministrator() ? '/api/v2/admin/ai/companies/' + selectedSupportCompanyId() + '/assistant' : '/api/v2/customer/assistant'"
-      [context]="{view: activeView(), search: searchQuery(), selectedProductId: selectedProductId() || undefined, selectedLabelIds: selectedLabelIds()}"
+      [context]="{portal: 'customer', view: activeView(), search: searchQuery(), selectedProductId: selectedProductId() || undefined, selectedLabelIds: selectedLabelIds()}"
       (closed)="assistantOpen.set(false)"
+      (navigate)="setView($event)"
     />
   }
   @if (scanTarget(); as target) {

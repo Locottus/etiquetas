@@ -12,7 +12,7 @@ interface StreamOptions {
   onUnauthorized: (code: string | undefined) => void;
 }
 
-export async function streamAssistant(options: StreamOptions): Promise<void> {
+export async function streamAssistant(options: StreamOptions): Promise<{ navigation?: unknown; highlight?: unknown }> {
   const response = await fetch(options.url, {
     method: 'POST', signal: options.signal, redirect: 'error', cache: 'no-store',
     headers: { authorization: `Bearer ${options.token}`, 'content-type': 'application/json', 'idempotency-key': options.key },
@@ -30,11 +30,13 @@ export async function streamAssistant(options: StreamOptions): Promise<void> {
   const decoder = new TextDecoder();
   let buffer = '';
   let completed = false;
+  let navigation: unknown;
+  let highlight: unknown;
   const line = (value: string): void => {
     if (!value.startsWith('data:')) return;
-    const event: { type?: string; text?: string; code?: string; requiresReconciliation?: boolean } = JSON.parse(value.slice(5).trim());
+    const event: { type?: string; text?: string; code?: string; requiresReconciliation?: boolean; navigation?: unknown; highlight?: unknown } = JSON.parse(value.slice(5).trim());
     if (event.type === 'delta' && typeof event.text === 'string') options.onDelta(event.text);
-    else if (event.type === 'completed') completed = true;
+    else if (event.type === 'completed') { completed = true; navigation = event.navigation; highlight = event.highlight; }
     else if (event.type === 'error') throw new AssistantStreamError(event.requiresReconciliation ? 'AI_OUTCOME_UNKNOWN' : event.code ?? 'AI_PROVIDER_ERROR');
   };
   try {
@@ -51,4 +53,5 @@ export async function streamAssistant(options: StreamOptions): Promise<void> {
     if (buffer) line(buffer.trimEnd());
   } finally { reader.releaseLock(); }
   if (!completed) throw new AssistantStreamError('AI_OUTCOME_UNKNOWN');
+  return { navigation, highlight };
 }

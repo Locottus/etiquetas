@@ -1,9 +1,12 @@
+import { DOCUMENT } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, EventEmitter, Input, OnChanges, OnDestroy, Output, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { V2AuthService } from '../auth/v2-auth.service';
 import { LocalizationService } from '../core/localization.service';
 import { AssistantStreamError, streamAssistant } from '../../../../../packages/shared-ui/src/assistant-stream';
+import { CustomerAssistantView, isCustomerAssistantView } from '../../../../../packages/shared-ui/src/assistant-navigation';
+import { GuidanceControl, clearGuidance, guidanceControls, guidanceLabel, highlightGuidance } from '../../../../../packages/shared-ui/src/assistant-guidance';
 
 interface Quota {
   enabled: boolean;
@@ -16,7 +19,7 @@ interface Quota {
 }
 interface Conversation { id: string; title: string }
 interface Message { id: string; role: 'user' | 'assistant'; content: string; status?: string }
-interface Context { view: string; search?: string; selectedProductId?: string; selectedLabelIds?: string[] }
+interface Context { portal?: 'customer'; view: string; search?: string; selectedProductId?: string; selectedLabelIds?: string[]; controls?: GuidanceControl[] }
 interface Pending { conversationId: string; message: string; context: Context; key: string }
 
 @Component({
@@ -28,8 +31,10 @@ export class AssistantComponent implements OnChanges, OnDestroy {
   @Input({ required: true }) apiBase = '';
   @Input({ required: true }) context: Context = { view: 'overview' };
   @Output() readonly closed = new EventEmitter<void>();
+  @Output() readonly navigate = new EventEmitter<CustomerAssistantView>();
   private readonly http = inject(HttpClient);
   private readonly auth = inject(V2AuthService);
+  private readonly document = inject(DOCUMENT);
   readonly locale = inject(LocalizationService);
   readonly quota = signal<Quota | null>(null);
   readonly conversations = signal<Conversation[]>([]);
@@ -42,16 +47,28 @@ export class AssistantComponent implements OnChanges, OnDestroy {
   readonly error = signal('');
   readonly notice = signal('');
   readonly retryAvailable = signal(false);
+  readonly proposedView = signal<CustomerAssistantView | null>(null);
+  readonly proposedHighlight = signal<{ id: string; view: string; label: string } | null>(null);
+  readonly guidanceMinimized = signal(false);
   private scopeVersion = 0;
   private pending: Pending | null = null;
   private controller: AbortController | null = null;
 
   ngOnChanges(changes: import('@angular/core').SimpleChanges): void {
+    if (changes['context'] && changes['context'].previousValue?.view !== this.context.view) {
+      clearGuidance();
+      this.proposedHighlight.set(null);
+      this.guidanceMinimized.set(false);
+    }
     if (!changes['apiBase']) return;
     this.scopeVersion += 1;
     this.controller?.abort();
     this.controller = null;
     this.pending = null;
+    this.proposedView.set(null);
+    this.proposedHighlight.set(null);
+    this.guidanceMinimized.set(false);
+    clearGuidance();
     this.retryAvailable.set(false);
     this.quota.set(null);
     this.conversations.set([]);
@@ -69,6 +86,7 @@ export class AssistantComponent implements OnChanges, OnDestroy {
   ngOnDestroy(): void {
     this.scopeVersion += 1;
     this.controller?.abort();
+    clearGuidance();
   }
 
   private async load(version: number): Promise<void> {
@@ -99,6 +117,8 @@ export class AssistantComponent implements OnChanges, OnDestroy {
     const version = this.scopeVersion;
     this.busy.set(true);
     this.error.set('');
+    this.proposedView.set(null);
+    this.proposedHighlight.set(null);
     try {
       const conversation = await firstValueFrom(this.http.post<Conversation>(`${this.apiBase}/conversations`, {}));
       if (version !== this.scopeVersion) return;
@@ -117,6 +137,8 @@ export class AssistantComponent implements OnChanges, OnDestroy {
     const version = this.scopeVersion;
     this.busy.set(true);
     this.error.set('');
+    this.proposedView.set(null);
+    this.proposedHighlight.set(null);
     try {
       const result = await firstValueFrom(this.http.get<{ conversation: Conversation; messages: Message[] }>(
         `${this.apiBase}/conversations/${encodeURIComponent(conversation.id)}`));
@@ -173,7 +195,12 @@ export class AssistantComponent implements OnChanges, OnDestroy {
   send(): void {
     const message = this.draft().trim();
     if (!message || message.length > 4000 || !this.activeId() || this.busy() || this.sending()) return;
-    this.pending = { conversationId: this.activeId(), message, context: structuredClone(this.context), key: crypto.randomUUID() };
+    this.proposedView.set(null);
+    this.proposedHighlight.set(null);
+    clearGuidance();
+    const context = structuredClone(this.context);
+    if (context.portal) context.controls = guidanceControls(this.document, context.portal, context.view);
+    this.pending = { conversationId: this.activeId(), message, context, key: crypto.randomUUID() };
     this.draft.set('');
     this.messages.update((items) => [...items, { id: this.pending!.key, role: 'user', content: message }]);
     void this.stream(this.pending);
@@ -185,6 +212,32 @@ export class AssistantComponent implements OnChanges, OnDestroy {
 
   cancel(): void {
     this.controller?.abort();
+  }
+
+  confirmNavigation(): void {
+    const view = this.proposedView();
+    if (!view || this.busy() || this.sending()) return;
+    if (!window.confirm(`${this.locale.t('aiNavigationConfirm')} ${this.locale.t(view)}?`)) return;
+    this.proposedView.set(null);
+    this.navigate.emit(view);
+  }
+
+  showHighlight(): void {
+    const proposed = this.proposedHighlight();
+    if (!proposed || this.busy() || this.sending()) return;
+    if (this.context.view !== proposed.view || !highlightGuidance(this.document, 'customer', proposed.view, proposed.id)) {
+      this.error.set('aiHighlightUnavailable');
+      this.proposedHighlight.set(null);
+      return;
+    }
+    this.notice.set('aiHighlightShown');
+    this.proposedHighlight.set(null);
+    this.guidanceMinimized.set(true);
+  }
+
+  resumeChat(): void {
+    clearGuidance();
+    this.guidanceMinimized.set(false);
   }
 
   private async stream(pending: Pending): Promise<void> {
@@ -200,8 +253,10 @@ export class AssistantComponent implements OnChanges, OnDestroy {
     const responseId = `assistant-${pending.key}`;
     this.messages.update((items) => [...items.filter((item) => item.id !== responseId), { id: responseId, role: 'assistant', content: '' }]);
     let completed = false;
+    let proposed: CustomerAssistantView | null = null;
+    let highlight: { id: string; view: string; label: string } | null = null;
     try {
-      await streamAssistant({
+      const result = await streamAssistant({
         url: `${this.apiBase}/conversations/${encodeURIComponent(pending.conversationId)}/messages`,
         token, key: pending.key, body: { message: pending.message, context: pending.context }, signal: controller.signal,
         onUnauthorized: (code) => { if (version === this.scopeVersion) this.auth.logout(code === 'AUTH_SESSION_REVOKED' ? 'revoked' : 'expired'); },
@@ -209,10 +264,19 @@ export class AssistantComponent implements OnChanges, OnDestroy {
           if (version === this.scopeVersion) this.messages.update((items) => items.map((item) => item.id === responseId ? { ...item, content: item.content + text } : item));
         }
       });
+      if (result.navigation !== undefined && !isCustomerAssistantView(result.navigation)) throw new AssistantStreamError('AI_INVALID_RESPONSE');
+      if (result.highlight !== undefined) {
+        const target = result.highlight;
+        if (typeof target !== 'string') throw new AssistantStreamError('AI_INVALID_RESPONSE');
+        const label = guidanceLabel('customer', target);
+        if (!label || !pending.context.controls?.some((control) => control.id === target)) throw new AssistantStreamError('AI_INVALID_RESPONSE');
+        highlight = { id: target, view: pending.context.view, label };
+      }
       completed = true;
       if (version !== this.scopeVersion) return;
       this.pending = null;
       this.notice.set('aiCompleted');
+      proposed = isCustomerAssistantView(result.navigation) ? result.navigation : null;
     } catch (error) {
       if (version !== this.scopeVersion) return;
       const cancelled = controller.signal.aborted;
@@ -228,6 +292,8 @@ export class AssistantComponent implements OnChanges, OnDestroy {
           const selected = this.conversations().find((item) => item.id === pending.conversationId);
           if (selected) await this.select(selected);
           if (version === this.scopeVersion) await this.refresh();
+          if (version === this.scopeVersion) this.proposedView.set(proposed);
+          if (version === this.scopeVersion) this.proposedHighlight.set(highlight);
         }
       }
     }

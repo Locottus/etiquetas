@@ -6,7 +6,7 @@
       <p class="intro">{{ locale.t('operationsHelp') }}</p>
     </div>
     <div class="operation-header-actions">
-      <button class="refresh-button" type="button" [disabled]="loading()" (click)="refresh()">{{ locale.t('refresh') }}</button>
+      <button data-ai-target="adminOperationRefresh" class="refresh-button" type="button" [disabled]="loading()" (click)="refresh()">{{ locale.t('refresh') }}</button>
       <button class="refresh-button" type="button" [disabled]="queueError()" (click)="refreshQueue()">{{ locale.t('queueRefresh') }}</button>
     </div>
   </div>
@@ -70,7 +70,7 @@
   <section class="operation-toolbar" [attr.aria-label]="locale.t('operationFilters')">
     <label>
       {{ locale.t('search') }}
-      <input type="search" [value]="search()" [placeholder]="locale.t('operationSearchHint')" [disabled]="loading()" (change)="search.set($any($event.target).value); applyFilters()">
+      <input data-ai-target="adminOperationSearch" type="search" [value]="search()" [placeholder]="locale.t('operationSearchHint')" [disabled]="loading()" (change)="search.set($any($event.target).value); applyFilters()">
     </label>
     <label>
       {{ locale.t('operationStatus') }}

@@ -14,7 +14,7 @@
 
   <section class="card">
     <label>Empresa
-      <select [value]="companyId()" (change)="onCompanyChange($any($event.target).value)">
+      <select data-ai-target="adminPriceCompany" [value]="companyId()" (change)="onCompanyChange($any($event.target).value)">
         <option value="">Seleccione...</option>
         @for (company of companies(); track company.id) {
           <option [value]="company.id">{{ company.name }} ({{ company.code }})</option>
@@ -30,7 +30,7 @@
   <section class="grid">
     <article class="card">
       <h2>Crear precio</h2>
-      <form [formGroup]="createForm" (ngSubmit)="createPrice()">
+      <form data-ai-target="adminPriceCreate" [formGroup]="createForm" (ngSubmit)="createPrice()">
         <select formControlName="productId">
           <option value="">Producto...</option>
           @for (product of products(); track product.id) {
@@ -86,7 +86,7 @@
 
     <article class="card">
       <h2>Promoción</h2>
-      <form [formGroup]="promoForm" (ngSubmit)="createPromotion()">
+      <form data-ai-target="adminPricePromotion" [formGroup]="promoForm" (ngSubmit)="createPromotion()">
         <input formControlName="name" placeholder="Nombre">
         <input formControlName="promotionType" placeholder="promotionType">
         <select formControlName="discountType">

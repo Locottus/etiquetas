@@ -107,9 +107,13 @@ principal para un producto comercial maduro es completar:
 4. precio confirmado
 
 Las capacidades nuevas de promociones/listas requieren desplegar sus migraciones
-antes de activar el código. La activación de listas aún no publica todos los
-precios automáticamente; la publicación física sigue siendo un proceso explícito
-con confirmación diferenciada.
+antes de activar el código. Las migraciones 021 y 022 se aplicaron a RDS el
+28/11/2026 y `db:audit` pasó todos los controles. La API pública respondió 200
+en raíz, readiness y health; Admin y Customer muestran el login V2 y sus proxies
+same-origin indican `database: ok`. No se verificaron rutas autenticadas ni
+hardware. La activación de listas aún no publica todos los precios
+automáticamente; la publicación física sigue siendo un proceso explícito con
+confirmación diferenciada.
 
 ## 5. Actualización 28/11/2026
 
@@ -117,4 +121,6 @@ Estado basado en código local y pruebas, no en despliegue productivo. La
 resolución de listas usa asignación más específica (tienda+canal), prioridad
 numérica menor y desempate estable; dentro de una lista, el artículo específico
 de tienda prevalece sobre el general. Solo `esl` está conectado al flujo de
-publicación. Las migraciones 021 y 022 no se aplicaron en esta intervención.
+publicación. El backend local actualizado está listo y los checks básicos del
+servicio público responden 200; falta verificar flujos autenticados de listas y
+el ciclo ESL físico para habilitar la función allí.

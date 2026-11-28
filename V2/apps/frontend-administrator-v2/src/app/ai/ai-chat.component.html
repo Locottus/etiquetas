@@ -1,6 +1,7 @@
 <section class="chat" [attr.aria-label]="locale.t('aiChatTitle')">
   <h3>{{ locale.t('aiChatTitle') }}</h3>
   <p>{{ locale.t('aiChatDisclaimer') }}</p>
+  @if (context.portal) { <p>{{ locale.t('aiControlsDisclosure') }}</p> }
   @if (quota(); as current) {
     <p>{{ locale.t('aiChatBalance') }}: {{ balance() }}</p>
     @if (!current.enabled) { <p role="status">{{ locale.t('aiChatDisabled') }}</p> }
@@ -31,6 +32,12 @@
         </article>
       } @empty { <p>{{ locale.t('aiChatEmpty') }}</p> }
     </div>
+    @if (proposedView(); as view) {
+      <button type="button" [disabled]="busy() || sending()" (click)="confirmNavigation()">{{ locale.t('aiOpenSection') }}: {{ locale.t(view) }}</button>
+    }
+    @if (proposedHighlight(); as target) {
+      <button type="button" [disabled]="busy() || sending()" (click)="showHighlight()">{{ locale.t('aiShowControl') }}: {{ locale.t(target.label) }}</button>
+    }
     <label>{{ locale.t('aiChatQuestion') }}<textarea maxlength="4000" rows="3" [(ngModel)]="draft" [disabled]="busy() || sending()" (keydown.control.enter)="send(); $event.preventDefault()"></textarea></label>
     <div class="actions">
       <button type="button" [disabled]="busy() || sending() || !draft.trim() || !quota()?.enabled" (click)="send()">{{ locale.t('aiChatSend') }}</button>

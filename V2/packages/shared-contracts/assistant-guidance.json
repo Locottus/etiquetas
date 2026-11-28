@@ -1,0 +1,20 @@
+{
+  "customer": {
+    "customerSearch": { "views": ["products", "labels", "bindings"], "label": "search", "description": "Campo de búsqueda del catálogo o inventario" },
+    "customerProductCode": { "views": ["bindings"], "label": "captureProduct", "description": "Campo para capturar un código de producto" },
+    "customerLabelCode": { "views": ["bindings"], "label": "captureLabel", "description": "Campo para capturar un código de etiqueta" },
+    "customerProductSelect": { "views": ["bindings"], "label": "selectProduct", "description": "Selector del producto para la vinculación" },
+    "customerBind": { "views": ["bindings"], "label": "bindSelected", "description": "Botón para vincular las etiquetas seleccionadas; puede estar deshabilitado" },
+    "customerRefresh": { "views": ["overview"], "label": "refresh", "description": "Botón para actualizar el estado del espacio" }
+  },
+  "admin": {
+    "adminRefresh": { "views": ["overview"], "label": "refresh", "description": "Botón para actualizar el resumen de plataforma" },
+    "adminSearch": { "views": ["providers", "connections", "routing"], "label": "search", "description": "Campo para buscar en la sección actual" },
+    "adminUserCreate": { "views": ["users"], "label": "createUser", "description": "Formulario para crear un usuario; no se conocen sus valores" },
+    "adminPriceCompany": { "views": ["prices"], "label": "pcCompany", "description": "Selector de empresa para gestionar precios" },
+    "adminPriceCreate": { "views": ["prices"], "label": "aiTargetPriceCreate", "description": "Formulario para crear un precio" },
+    "adminPricePromotion": { "views": ["prices"], "label": "aiTargetPromotion", "description": "Formulario para crear una promoción" },
+    "adminOperationSearch": { "views": ["operations"], "label": "search", "description": "Campo de búsqueda del historial de operaciones" },
+    "adminOperationRefresh": { "views": ["operations"], "label": "refresh", "description": "Botón para actualizar el historial de operaciones" }
+  }
+}

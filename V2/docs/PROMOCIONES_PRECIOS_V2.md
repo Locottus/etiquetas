@@ -62,8 +62,13 @@ compartido pueda publicar importes distintos a cada sucursal.
 
 La migración 021 incorpora los tipos de auditoría del ciclo de promociones y
 listas; la 022 crea asignaciones por tienda/canal y refuerza integridad
-referencial. No se aplicaron en RDS en esta intervención. Activar una lista no
-publica automáticamente todos sus productos; se requiere el flujo de publicación
-existente. La publicación masiva al activar una lista y las reglas de precio
-siguen pendientes. `multibuy` continúa deshabilitado.
+referencial. Ambas se aplicaron a `postgres.esl_v2` el 28/11/2026, con respaldo
+TLS verificado y auditoría posterior satisfactoria. El backend local se
+reconstruyó y la API pública respondió 200 en raíz, readiness y health después
+de la actualización del usuario. Admin y Customer cargan sus pantallas login,
+pero no se probaron rutas autenticadas ni hardware; confirmar esos puntos antes
+de habilitar esta funcionalidad para clientes. Activar una lista no publica automáticamente todos sus productos; se
+requiere el flujo de publicación existente. La publicación masiva al activar
+una lista y las reglas de precio siguen pendientes. `multibuy` continúa
+deshabilitado.
 
