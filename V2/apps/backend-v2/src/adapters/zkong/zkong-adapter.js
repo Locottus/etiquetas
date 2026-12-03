@@ -20,10 +20,14 @@ const text = (value) => (value === null || value === undefined ? '' : String(val
 
 function numericStoreId(externalStoreId) {
   const value = text(externalStoreId);
-  if (!/^\d{1,18}$/.test(value)) {
+  if (!/^\d+$/.test(value)) {
     throw adapterError('ZKONG_STORE_ID_INVALID', 'ZKONG externalStoreId must be a numeric store id.');
   }
-  return Number(value);
+  const numeric = Number(value);
+  if (!Number.isSafeInteger(numeric) || numeric <= 0) {
+    throw adapterError('ZKONG_STORE_ID_INVALID', 'ZKONG externalStoreId must be a positive safe integer.');
+  }
+  return numeric;
 }
 
 // The same canonical key is used to publish an item and to bind it, so no provider id needs persisting.
@@ -69,6 +73,9 @@ function labelCode(label) {
 
 // Walks ZKONG's page-based listings until a short page, a reported last page, or maxPages.
 async function paginate(call, maxPages = 50, buildRequest, size = 200, requireComplete = false) {
+  if (!Number.isInteger(maxPages) || maxPages < 1) {
+    throw adapterError('PROVIDER_INVENTORY_PAGE_LIMIT_INVALID', 'Provider inventory page limit must be a positive integer.');
+  }
   const rows = [];
   for (let page = 1; page <= maxPages; page += 1) {
     const { method, path, query, body } = buildRequest(page, size);
@@ -243,6 +250,27 @@ function createZkongAdapter({ loadCredentials, fetcher = fetch, cache = createTo
       } });
       return { status: 'accepted', connectionId: connection.id, externalResourceId: String(templateId), externalLabelCode: labelCode(label) };
     },
+    async assignMultiProductTemplate({ connection, externalStoreId, label, products, template }) {
+      const storeId = numericStoreId(externalStoreId);
+      const priceTagCode = labelCode(label);
+      const templateId = Number(template?.externalId);
+      if (template?.sceneNumber !== 4) throw adapterError('TEMPLATE_SCENE_NOT_SUPPORTED', 'Only scene 4 supports multiproduct binding.');
+      if (!/^\d+$/.test(text(template?.externalId)) || !Number.isSafeInteger(templateId) || templateId <= 0) {
+        throw adapterError('ZKONG_TEMPLATE_INVALID', 'A numeric template ID is required.');
+      }
+      if (!Array.isArray(products) || products.length < 2 || products.length > 10) {
+        throw adapterError('ZKONG_MULTIPRODUCT_COUNT_INVALID', 'A multiproduct template requires between 2 and 10 products.');
+      }
+      if (template.itemCount != null && (!Number.isInteger(template.itemCount) || template.itemCount < products.length)) {
+        throw adapterError('ZKONG_TEMPLATE_CAPACITY_EXCEEDED', 'The selected template cannot hold these products.');
+      }
+      const codes = products.map(itemCode);
+      if (new Set(codes).size !== codes.length) throw adapterError('ZKONG_MULTIPRODUCT_DUPLICATE', 'Each product must have a distinct ZKONG item code.');
+      await api(connection)('POST', '/zk/bind/bindMulti', { body: {
+        storeId, priceTagCode, templateId, shelfNum: '', itemOrders: codes.map((code, index) => ({ itemCode: code, order: index + 1 })),
+      } });
+      return { status: 'accepted', connectionId: connection.id, externalResourceId: String(templateId), externalLabelCode: priceTagCode, productExternalIds: codes };
+    },
     // Read-only discovery used to onboard a connection: stores, catalogue items and installed labels.
     async listStores({ connection }) {
       const payload = await api(connection)('GET', '/zk/store/storeList');
@@ -291,6 +319,9 @@ function createZkongAdapter({ loadCredentials, fetcher = fetch, cache = createTo
             displayCode: text(bind.priceTagCode ?? bind.eslBarcode),
             productExternalId: text(item?.itemBarCode ?? bind.itemBarCode) || null,
             productTitle: text(item?.itemTitle ?? bind.itemTitle) || null,
+            ...(Array.isArray(bind.itemBindInfos) && bind.itemBindInfos.length > 1
+              ? { productExternalIds: bind.itemBindInfos.map((entry) => text(entry?.itemBarCode) || null) }
+              : {}),
           };
         })
         .filter((label) => label.displayCode);
@@ -311,7 +342,7 @@ function createZkongAdapter({ loadCredentials, fetcher = fetch, cache = createTo
       const storeId = numericStoreId(externalStoreId);
       const rows = await paginate(api(connection), maxPages, (page, size) => ({
         method: 'POST', path: '/zk/erp/ap/list', query: { storeId, page, size },
-      }), 100);
+      }), 100, true);
       const seen = new Set();
       return rows.flatMap((ap) => {
         const mac = text(ap.mac ?? ap.Mac).toUpperCase().replace(/[^A-F0-9]/g, '');
@@ -338,13 +369,19 @@ function createZkongAdapter({ loadCredentials, fetcher = fetch, cache = createTo
       const call = api(connection);
       const size = 100;
       const rows = [];
+      if (!Number.isInteger(maxPages) || maxPages < 1) {
+        throw adapterError('PROVIDER_INVENTORY_PAGE_LIMIT_INVALID', 'Provider inventory page limit must be a positive integer.');
+      }
+      let complete = false;
       for (let page = 0; page < maxPages; page += 1) {
         const payload = await call('POST', `/zk/template/list/${page}/${size}`, { body: { storeId } });
         const content = Array.isArray(payload.data?.content) ? payload.data.content : [];
         rows.push(...content);
         const totalPages = Number(payload.data?.totalPages ?? 0);
-        if (content.length === 0 || (totalPages > 0 ? page + 1 >= totalPages : content.length < size)) break;
+        complete = content.length === 0 || (totalPages > 0 ? page + 1 >= totalPages : content.length < size);
+        if (complete) break;
       }
+      if (!complete) throw adapterError('PROVIDER_INVENTORY_INCOMPLETE', 'Provider template inventory exceeded the page limit; absence cannot be inferred.');
       const seen = new Set();
       return rows.flatMap((template) => {
         const externalId = text(template.id ?? template.templateId);

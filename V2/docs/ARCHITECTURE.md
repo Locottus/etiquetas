@@ -209,7 +209,9 @@ and `unbinding` (the seed in `infrastructure/db/seeds/001_zkong_provider.sql` mu
 keys, otherwise the effective capability is denied). Read-only discovery methods `listStores`,
 `listProducts` (`erp/item/list`) and `listLabels` (`bind/findBinds`, bound tags only) feed
 onboarding. Additional operations have narrower support: template catalogue sync/read and read-only
-access-point discovery are implemented; template assignment and access-point assignment are not.
+access-point discovery are implemented. Assignment is fail-closed to the documented ZKONG contract:
+single-product templates in scene 4 and access-point binding by validated MAC. Both still require an
+authorized physical pilot before certification.
 Product-image upload is implemented but has not been exercised live; video/LCD media is not ported.
 Operations take `{ connection, externalStoreId, product, label, idempotencyKey }` where
 `externalStoreId` is the numeric ZKONG store id and `label.displayCode` is the price-tag code.
@@ -265,9 +267,12 @@ over a Prisma-backed secret store (`src/db/prisma.js` reuses the verified-TLS `p
   when unset), `V2_ALLOW_ADMIN_SUPPORT_MODE`.
 - Tests: `npm test` (unit, strict fakes) plus `test/postgres-integration.test.js`, which runs when
   `V2_TEST_DATABASE_URL` points to a disposable PostgreSQL (it creates and drops its own schema).
+  Read-only production preflight:
+  `npm run zkong:e2e -- <companyCode> --preflight-only`.
   Live check against real ZKONG and the configured DB:
-  `node --env-file=../../.env scripts/e2e-live-zkong.js <companyCode> <labelCode> <productSku>`
-  (bind, unbind, rebind; 19 steps; leaves the label in its original state).
+  `npm run zkong:e2e -- <companyCode> <labelCode> <productSku>`
+  (bind, unbind, duplicate-bind rejection and exact state restoration; the preflight does not
+  import or mutate provider/business data).
 - Excel/CSV import (V1 parity), admin only, raw binary body (`express.raw`, 10 MB, no multer):
   `GET /admin/import-template?kind=products|labels` downloads an `.xlsx` template and
   `POST /admin/companies/:id/connections/:id/import-file/{products|labels}?storeId=<uuid>&commit=true|false&sync=true|false`.
@@ -280,8 +285,8 @@ over a Prisma-backed secret store (`src/db/prisma.js` reuses the verified-TLS `p
   already exist in the ZKONG account. Audited as `products_file_imported` / `labels_file_imported`.
   Admin UI: "Importar Excel" (`/#/admin/import`): store, type, drag-and-drop, preview, confirm.
 - Known gaps: the outbox is opt-in and covers bind/unbind rather than general bulk jobs; ZKONG
-  template assignment and access-point assignment are not ported; media upload is implemented but
-  has not been exercised live. V1 data is imported per store through the import endpoint rather
+  assignment is limited to the documented contracts above; media upload is implemented but has
+  not been exercised live. V1 data is imported per store through the import endpoint rather
   than a bulk migration script.
 
 ### Bind latency: local-first reads (V1 pattern)
@@ -308,7 +313,13 @@ restore). Only admin access exists today; there is no customer-facing price edit
 ## Templates and media
 `esl_templates` (migration 008) mirrors the provider's template catalogue per mapped store:
 `POST …/connections/:cid/templates/sync` `{storeId}` upserts and disables vanished templates; `GET /admin/companies/:id/templates`.
-Live-validated (Aldana 6 templates, Damas 4). **Assigning a template to a label (bindMulti) is not ported.**
+Live-validated (Aldana 6 templates, Damas 4). Assignment uses `bindMulti` only for scene 4 and one
+canonical product; other scenes and multiproduct templates remain unsupported.
+The adapter has an unexposed multiproduct command for 2–10 ordered items, but V2 does not yet
+persist or operate combos end to end. Store import fails with `PROVIDER_MULTIPRODUCT_UNSUPPORTED`
+before making changes when a remote combo is detected; single-binding reconciliation leaves a
+remote combo unresolved. These safeguards do not make other single-label actions safe for a
+previously imported combo: do not unbind or reassign it through V2. No live combo test was run.
 `esl_media` (migration 009) records product-image uploads: `POST …/connections/:cid/media/product-image`
 `{storeId, barCode, picNum?, contentType, dataBase64}` accepts only PNG/JPEG (checked by magic bytes, ≤512 KB),
 forwards multipart to ZKONG `/zk/itemPic/uploadItemPic` and stores only the returned path, hash and size;
@@ -319,8 +330,8 @@ upload mutates a real product's picture at ZKONG and cannot be undone. Video/LCD
 `esl_access_points` (migration 007) mirrors the provider's gateways per mapped store. Admin API:
 `POST /admin/companies/:id/connections/:cid/access-points/sync` `{storeId}` upserts by MAC and marks vanished
 ones offline; `GET /admin/companies/:id/access-points?storeId=` lists them. Requires the `accessPoints`
-capability on both the provider row and the adapter. Validated live against ZKONG (Aldana `base1` online,
-Damas `Damas1` offline). Assigning labels to access points is not ported.
+capability on both the provider row and the adapter. Validated live against ZKONG (Aldana `base1` online, Damas `Damas1` offline). Assignment is limited
+to the documented `bindItemPriceTag/1` payload with a validated MAC and still requires a physical pilot.
 
 ## Durable outbox (opt-in)
 With `V2_ASYNC_OPERATIONS=true`, bind/unbind reserve the binding and insert an `esl_outbox` row in one
@@ -333,7 +344,8 @@ defers rows without consuming attempts. Events feed `esl_v2_outbox_events_total`
 
 ## ZKONG capability boundary
 The real ZKONG adapter and its supported production operations are described above and have been
-exercised live. This is not full V1 feature parity: template assignment, access-point assignment
-and other unported operations remain unavailable. V2 uses its own credentials and database; it
+implemented. This is not full V1 feature parity: assignment remains limited to the documented
+single-product/MAC contracts, while LCD/video and other unported operations remain unavailable.
+V2 uses its own credentials and database; it
 does not bridge V1 credentials or migrate V1 business records. Keep capabilities disabled until
 the corresponding adapter operation is implemented and tested.

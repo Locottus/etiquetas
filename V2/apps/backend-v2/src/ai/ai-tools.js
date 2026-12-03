@@ -67,7 +67,7 @@ function createAiTools({ database, priceService, getProductSync, getOperationalH
     if (!args || typeof args !== 'object' || Array.isArray(args)) throw new AiError(400, 'AI_INVALID_TOOL_ARGUMENTS');
     if (name === 'application_help') {
       if (Object.keys(args).length) throw new AiError(400, 'AI_INVALID_TOOL_ARGUMENTS');
-      return { source: 'Ayuda Fast-Price V2', text: 'Productos muestra el catálogo y su precio; Etiquetas muestra el inventario; Vinculaciones permite asociar etiquetas a productos. La aceptación del proveedor no confirma la pantalla física.' };
+      return { source: 'Ayuda Fast-Price V2', text: 'Productos muestra el catálogo y su precio; Etiquetas muestra el inventario; Vinculaciones permite asociar etiquetas a productos. Los combos multiproducto ZKONG todavía no están disponibles en V2. La importación de una tienda con combos detectados se rechaza; contacta a soporte. La aceptación del proveedor no confirma la pantalla física.' };
     }
     if (name === 'platform_health') {
       if (companyId !== null) throw new AiError(403, 'AI_TOOL_NOT_ALLOWED');

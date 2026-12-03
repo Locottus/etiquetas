@@ -525,6 +525,9 @@ function createProvisioningService({ prisma, secretStore, registry, productSync 
       const products = await adapter.listProducts(request);
       const labels = await adapter.listLabels(request);
       if (products.length > IMPORT_PRODUCT_CAP) throw new ProvisioningError(413, 'IMPORT_TOO_LARGE', 'Catalogue exceeds the import limit.');
+      if (labels.some((label) => Array.isArray(label.productExternalIds) && label.productExternalIds.length > 1)) {
+        throw new ProvisioningError(409, 'PROVIDER_MULTIPRODUCT_UNSUPPORTED', 'The store contains multiproduct bindings that cannot yet be imported safely.');
+      }
 
       const productIdByExternal = new Map();
       const stats = { products: { created: 0, updated: 0, skipped: 0 }, labels: { created: 0, existing: 0 }, bindings: 0 };

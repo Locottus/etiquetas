@@ -1,8 +1,11 @@
 'use strict';
 
 // Live end-to-end check of V2 production mode against the real ZKONG API and the configured database.
-// Usage (from apps/backend-v2): node --env-file=../../.env scripts/e2e-live-zkong.js <companyCode> <labelCode> <productSku>
-// It binds <labelCode> to <productSku>, unbinds, then rebinds so the label ends in its original state.
+// Usage (from apps/backend-v2):
+//   node --env-file=../../.env scripts/e2e-live-zkong.js <companyCode> <labelCode> <productSku>
+//   node --env-file=../../.env scripts/e2e-live-zkong.js <companyCode> --preflight-only
+// The full check binds <labelCode> to <productSku>, unbinds it, then restores the exact original
+// provider state. Preflight is read-only with respect to provider/business data and performs no import.
 // A temporary customer user is created and removed. Nothing secret is printed.
 const assert = require('node:assert/strict');
 const { randomBytes, randomUUID } = require('node:crypto');
@@ -24,8 +27,12 @@ async function step(name, fn) {
 }
 
 async function main() {
-  const [companyCode, labelCode, productSku] = process.argv.slice(2);
-  if (!companyCode || !labelCode || !productSku) throw new Error('Usage: <companyCode> <labelCode> <productSku>');
+  const arguments_ = process.argv.slice(2);
+  const preflightOnly = arguments_.includes('--preflight-only');
+  const [companyCode, labelCode, productSku] = arguments_.filter((value) => value !== '--preflight-only');
+  if (!companyCode || (!preflightOnly && (!labelCode || !productSku))) {
+    throw new Error('Usage: <companyCode> <labelCode> <productSku> | <companyCode> --preflight-only');
+  }
   assert.equal(process.env.V2_DEMO_MODE === 'true', false, 'Run with V2_DEMO_MODE=false');
 
   const app = createApp();
@@ -98,13 +105,15 @@ async function main() {
       return `${connection.name} (${connection.account})`;
     });
 
-    await step('credentials save keeps stored password and real ZKONG login succeeds', async () => {
-      const before = connection.secretVersion;
-      const r = await call('PUT', `/admin/companies/${company.id}/connections/${connection.id}/credentials`, admin, { account: connection.account });
-      assert.equal(r.status, 200);
-      assert.equal(r.body.test.status, 'ready');
-      assert.ok(r.body.secretVersion > before);
-    });
+    if (!preflightOnly) {
+      await step('credentials save keeps stored password and real ZKONG login succeeds', async () => {
+        const before = connection.secretVersion;
+        const r = await call('PUT', `/admin/companies/${company.id}/connections/${connection.id}/credentials`, admin, { account: connection.account });
+        assert.equal(r.status, 200);
+        assert.equal(r.body.test.status, 'ready');
+        assert.ok(r.body.secretVersion > before);
+      });
+    }
 
     await step('connection test against ZKONG', async () => {
       const r = await call('POST', `/admin/companies/${company.id}/connections/${connection.id}/test`, admin);
@@ -115,10 +124,15 @@ async function main() {
     await step('store discovery from ZKONG', async () => {
       const r = await call('GET', `/admin/companies/${company.id}/connections/${connection.id}/external-stores`, admin);
       assert.equal(r.status, 200);
-      externalStore = r.body.stores.find((s) => s.storeId);
-      assert.ok(externalStore, 'no mapped store');
+      externalStore = r.body.stores.find((s) => s.enabled && s.storeId);
+      assert.ok(externalStore, 'no enabled mapped store');
       return `${r.body.stores.length} stores, mapped: ${externalStore.name}`;
     });
+
+    if (preflightOnly) {
+      steps.push({ name: 'preflight mode leaves provider and business data unchanged', ok: true });
+      return;
+    }
 
     await step('idempotent re-import of products and labels', async () => {
       const r = await call('POST', `/admin/companies/${company.id}/connections/${connection.id}/import`, admin, { storeId: externalStore.storeId, maxPages: 2 });
@@ -143,21 +157,31 @@ async function main() {
       customer = r.body.accessToken;
     });
 
+    let workspace;
     let product;
     let label;
     await step('customer workspace shows product and label', async () => {
-      const r = await call('GET', '/customer/workspace', customer);
+      const query = new URLSearchParams({
+        productCode: productSku,
+        labelCode,
+        connectionId: connection.id,
+        pageSize: '100',
+      });
+      const r = await call('GET', `/customer/workspace?${query}`, customer);
       assert.equal(r.status, 200);
-      product = r.body.products.find((p) => p.sku === productSku || p.gtin === productSku);
-      label = r.body.labels.find((l) => l.displayCode === labelCode);
+      workspace = r.body;
+      product = workspace.products.find((p) => (p.sku === productSku || p.gtin === productSku)
+        && (!p.storeId || p.storeId === externalStore.storeId));
+      label = workspace.labels.find((l) => l.displayCode === labelCode
+        && l.connectionId === connection.id && l.storeId === externalStore.storeId);
       assert.ok(product, 'product not found');
-      assert.ok(label, 'label not found');
+      assert.ok(label, 'label not found in the selected ZKONG connection and mapped store');
     });
 
     // With V2_ASYNC_OPERATIONS=true the API answers OPERATION_QUEUED and the outbox worker applies the call.
     const drain = async () => { while (app.locals.outbox && await app.locals.outbox.processBatch() > 0); };
-    const bind = async () => {
-      const r = await call('POST', '/customer/bindings', customer, { productId: product.id, labelIds: [label.id], idempotencyKey: randomUUID() });
+    const bind = async (targetProduct = product) => {
+      const r = await call('POST', '/customer/bindings', customer, { productId: targetProduct.id, labelIds: [label.id], idempotencyKey: randomUUID() });
       assert.equal(r.status, 200, JSON.stringify(r.body));
       const first = r.body.results[0];
       if (first.code === 'OPERATION_QUEUED') {
@@ -170,16 +194,29 @@ async function main() {
       return first;
     };
     const providerLabels = async () => {
-      const row = (await pool.query(`
-        SELECT mapping.external_id FROM esl_store_mappings mapping WHERE mapping.connection_id = $1 AND mapping.status = 'active' LIMIT 1
-      `, [connection.id])).rows[0];
       const { createDefaultProductionRegistry } = require('../src/bootstrap/default-production-registry');
       const adapter = createDefaultProductionRegistry({ database: pool, demoMode: false }).list().find((a) => a.adapterKey === 'zkong');
       return adapter.listLabels({
         connection: { id: connection.id, companyId: company.id, secretVersion: (await pool.query('SELECT secret_version FROM esl_connections WHERE id = $1', [connection.id])).rows[0].secret_version, config: { account: connection.account, baseUrl: connection.baseUrl ?? undefined } },
-        externalStoreId: row.external_id, maxPages: 5,
+        externalStoreId: externalStore.externalId, maxPages: 5,
       });
     };
+
+    let originalProductCode = null;
+    let originalProduct = null;
+    await step('capture exact original provider state', async () => {
+      const remote = (await providerLabels()).find((entry) => entry.displayCode === labelCode);
+      originalProductCode = remote?.productExternalId ?? null;
+      if (originalProductCode) {
+        const query = new URLSearchParams({ productCode: originalProductCode, include: 'products', pageSize: '100' });
+        const lookup = await call('GET', `/customer/workspace?${query}`, customer);
+        assert.equal(lookup.status, 200);
+        originalProduct = lookup.body.products.find((candidate) => (candidate.gtin === originalProductCode || candidate.sku === originalProductCode)
+          && (!candidate.storeId || candidate.storeId === externalStore.storeId));
+        assert.ok(originalProduct, 'the provider-bound original product is missing from the selected local workspace');
+      }
+      return originalProductCode ? `bound to ${originalProductCode}` : 'available';
+    });
 
     await step('start from an available label (unbind leftover binding)', async () => {
       const leftover = (await pool.query(`SELECT id FROM product_label_bindings WHERE label_id = $1 AND status IN ('pending', 'active')`, [label.id])).rows[0];
@@ -217,10 +254,13 @@ async function main() {
       assert.ok(!remote?.productExternalId, 'label is still bound at provider');
     });
 
-    await step('rebind to restore the original state', async () => {
-      await bind();
+    await step('restore the exact original provider state', async () => {
+      if (originalProductCode) {
+        await bind(originalProduct);
+      }
       const remote = (await providerLabels()).find((l) => l.displayCode === labelCode);
-      assert.ok(remote?.productExternalId);
+      assert.equal(remote?.productExternalId ?? null, originalProductCode);
+      return originalProductCode ? `restored to ${originalProductCode}` : 'restored as available';
     });
 
     await step('reconciliation still clean after the cycle', async () => {

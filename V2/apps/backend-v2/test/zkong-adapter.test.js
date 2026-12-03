@@ -242,6 +242,7 @@ test('invalid input is rejected before any provider call', async () => {
   const { adapter, connection, product, label, operations } = createOperationHarness();
   await assert.rejects(adapter.publishProduct({ connection, externalStoreId: 'abc', product }), { code: 'ZKONG_STORE_ID_INVALID' });
   await assert.rejects(adapter.publishProduct({ connection, externalStoreId: '555', product: { ...product, price: -1 } }), { code: 'ZKONG_PRODUCT_PRICE_INVALID' });
+  await assert.rejects(adapter.publishProduct({ connection, externalStoreId: '9007199254740992', product }), { code: 'ZKONG_STORE_ID_INVALID' });
   await assert.rejects(adapter.publishProduct({ connection, externalStoreId: '555', product: { id: '', price: 1 } }), { code: 'ZKONG_PRODUCT_CODE_MISSING' });
   await assert.rejects(adapter.unbindLabel({ connection, externalStoreId: '555', label: {}, idempotencyKey: 'k' }), { code: 'ZKONG_LABEL_CODE_MISSING' });
   await assert.rejects(adapter.bindLabel({ externalStoreId: '555', product, label, idempotencyKey: 'k' }), { code: 'ZKONG_CONNECTION_MISSING' });

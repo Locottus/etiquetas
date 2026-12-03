@@ -100,7 +100,10 @@ function createReconciliationService({ database, registry, graceMs = GRACE_MS, l
           if (!inventories.has(key)) {
             const connection = { id: op.connectionId, companyId, secretVersion: op.secretVersion, config: op.connectionConfig ?? {} };
             const labels = await adapter.listLabels({ connection, externalStoreId: op.externalStoreId });
-            inventories.set(key, new Map(labels.map((entry) => [entry.displayCode, entry.productExternalId])));
+            inventories.set(key, new Map(labels.map((entry) => [
+              entry.displayCode,
+              Array.isArray(entry.productExternalIds) && entry.productExternalIds.length > 1 ? entry.productExternalIds : entry.productExternalId,
+            ])));
           }
           const inventory = inventories.get(key);
           const expected = adapter.externalProductId({ id: op.productId, sku: op.sku, gtin: op.gtin }, { companyId, connectionId: op.connectionId, externalStoreId: op.externalStoreId });

@@ -23,6 +23,15 @@
 - **Prices**: gestión comercial de precios y promociones.
 - **Asistente IA**: chat de diagnóstico y configuración del proveedor, tarifas y presupuestos.
 
+### Combos ZKONG
+
+Los combos multiproducto todavía no están disponibles en V2. En esta versión del
+código, la importación de una tienda que detecta un combo se rechaza con
+`PROVIDER_MULTIPRODUCT_UNSUPPORTED`, antes de importar datos. Una conciliación
+individual que encuentra un combo permanece sin resolver. No desvincule ni
+reasigne desde V2 etiquetas de combos existentes; contacte a soporte. Estos
+cambios locales no implican un despliegue ni una prueba física.
+
 ### Asistente IA
 
 La opción aparece para administradores de plataforma cuando el backend anuncia

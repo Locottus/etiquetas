@@ -42,6 +42,30 @@ test('resource assignment maps only documented ZKONG commands and validates befo
   assert.equal(requests.length, 2);
 });
 
+test('multiproduct assignment sends ordered codes and rejects unsafe input before provider calls', async () => {
+  const { adapter, requests } = adapterWith({});
+  const context = {
+    connection, externalStoreId: '555', label: { displayCode: 'TAG-1' },
+    template: { externalId: '1523', sceneNumber: 4, itemCount: 3 },
+    products: [{ gtin: 'B1', sku: 'S1' }, { sku: 'S2' }],
+  };
+  assert.deepEqual(await adapter.assignMultiProductTemplate(context), {
+    status: 'accepted', connectionId: 'c1', externalResourceId: '1523', externalLabelCode: 'TAG-1', productExternalIds: ['B1', 'S2'],
+  });
+  assert.deepEqual(requests[0], {
+    path: '/zk/bind/bindMulti', query: {}, body: {
+      storeId: 555, priceTagCode: 'TAG-1', templateId: 1523, shelfNum: '',
+      itemOrders: [{ itemCode: 'B1', order: 1 }, { itemCode: 'S2', order: 2 }],
+    },
+  });
+  await assert.rejects(adapter.assignMultiProductTemplate({ ...context, products: [context.products[0]] }), { code: 'ZKONG_MULTIPRODUCT_COUNT_INVALID' });
+  await assert.rejects(adapter.assignMultiProductTemplate({ ...context, products: Array.from({ length: 11 }, (_, i) => ({ sku: String(i) })) }), { code: 'ZKONG_MULTIPRODUCT_COUNT_INVALID' });
+  await assert.rejects(adapter.assignMultiProductTemplate({ ...context, products: [{ gtin: 'B1' }, { sku: 'B1' }] }), { code: 'ZKONG_MULTIPRODUCT_DUPLICATE' });
+  await assert.rejects(adapter.assignMultiProductTemplate({ ...context, template: { ...context.template, itemCount: 1 } }), { code: 'ZKONG_TEMPLATE_CAPACITY_EXCEEDED' });
+  await assert.rejects(adapter.assignMultiProductTemplate({ ...context, template: { ...context.template, sceneNumber: 1 } }), { code: 'TEMPLATE_SCENE_NOT_SUPPORTED' });
+  assert.equal(requests.length, 1);
+});
+
 test('listProducts pages until a short page and maps item fields', async () => {
   const page = (n) => Array.from({ length: n }, (_, i) => ({ barCode: `B${i}`, productSku: `S${i}`, itemTitle: `T${i}`, price: '2.5' }));
   const { adapter, requests } = adapterWith({ '/zk/erp/item/list': ({ query }) => (query.page === '1' ? page(200) : page(3)) });
@@ -78,6 +102,12 @@ test('listAccessPoints normalizes MACs, dedupes and sends paging in the query st
   assert.equal(adapter.capabilities.accessPoints, true);
 });
 
+test('access point discovery refuses truncated inventories', async () => {
+  const page = Array.from({ length: 100 }, (_, index) => ({ mac: `${index}`.padStart(12, '0') }));
+  const { adapter } = adapterWith({ '/zk/erp/ap/list': () => page });
+  await assert.rejects(adapter.listAccessPoints({ connection, externalStoreId: '555', maxPages: 1 }), { code: 'PROVIDER_INVENTORY_INCOMPLETE' });
+});
+
 test('listTemplates pages from 0, dedupes and normalizes template fields', async () => {
   const { adapter, requests } = adapterWith({
     '/zk/template/list/0/100': () => ({ totalPages: 1, content: [
@@ -91,6 +121,12 @@ test('listTemplates pages from 0, dedupes and normalizes template fields', async
   assert.equal(requests[0].body.storeId, 555);
   assert.deepEqual(templates.map((t) => [t.externalId, t.name, t.enabled, t.hardwareType]), [['9', 'T1', true, '3'], ['10', 'T2', false, null]]);
   assert.equal(adapter.capabilities.templates, true);
+});
+
+test('template discovery refuses truncated inventories', async () => {
+  const page = Array.from({ length: 100 }, (_, index) => ({ id: index + 1 }));
+  const { adapter } = adapterWith({ '/zk/template/list/0/100': () => ({ totalPages: 2, content: page }) });
+  await assert.rejects(adapter.listTemplates({ connection, externalStoreId: '555', maxPages: 1 }), { code: 'PROVIDER_INVENTORY_INCOMPLETE' });
 });
 
 test('uploadProductImage sends multipart with the merchant and returns the media path', async () => {
@@ -131,6 +167,17 @@ test('listLabels reads the bound item from itemBindInfos', async () => {
     { displayCode: 'TAG1', productExternalId: 'B1', productTitle: 'Uno' },
     { displayCode: 'TAG2', productExternalId: null, productTitle: null },
   ]);
+});
+
+test('listLabels preserves multiproduct state rather than treating it as a single binding', async () => {
+  const { adapter } = adapterWith({
+    '/zk/bind/findBinds/1/200': () => ({ list: [
+      { priceTagCode: 'TAG1', itemBindInfos: [{ itemBarCode: 'B1' }, { itemBarCode: 'B2' }] },
+      { priceTagCode: 'TAG2', itemBindInfos: [{ itemBarCode: 'B3' }, {}] },
+    ] }),
+  });
+  const labels = await adapter.listLabels({ connection, externalStoreId: '555' });
+  assert.deepEqual(labels.map((label) => label.productExternalIds), [['B1', 'B2'], ['B3', null]]);
 });
 
 function createMemoryPrisma() {
@@ -221,7 +268,7 @@ function createService() {
     ],
   };
   const registry = { list: () => [fake] };
-  return { prisma, secrets, service: createProvisioningService({ prisma, secretStore, registry }) };
+  return { prisma, secrets, fake, service: createProvisioningService({ prisma, secretStore, registry }) };
 }
 
 test('label inventory refuses incomplete paging instead of claiming absence', async () => {
@@ -290,6 +337,35 @@ test('mapStore is idempotent and importStore mirrors catalogue, labels and bindi
   const rerun = await service.importStore({ companyId: 'co1', connectionId: id, storeId: first.storeId });
   assert.deepEqual(rerun, { products: { created: 0, updated: 1, skipped: 1 }, labels: { created: 0, existing: 2 }, bindings: 0 });
   await assert.rejects(service.importStore({ companyId: 'co1', connectionId: id, storeId: 'unmapped' }), { code: 'STORE_MAPPING_MISSING' });
+});
+
+test('importStore rejects a remote combo before writing catalogue or label data', async () => {
+  const { prisma, fake, service } = createService();
+  const { id } = await service.createConnection({ companyId: 'co1', providerCode: 'zkong', name: 'Live', config: {}, password: 'pw' });
+  const { storeId } = await service.mapStore({ companyId: 'co1', connectionId: id, externalStoreId: '555' });
+  fake.listLabels = async () => [{ displayCode: 'TAG1', productExternalId: 'B1', productExternalIds: ['B1', 'B2'] }];
+  await assert.rejects(service.importStore({ companyId: 'co1', connectionId: id, storeId }), { code: 'PROVIDER_MULTIPRODUCT_UNSUPPORTED' });
+  assert.equal(prisma.tables.products.length, 0);
+  assert.equal(prisma.tables.labels.length, 0);
+  assert.equal(prisma.tables.productLabelBindings.length, 0);
+});
+
+test('reconciliation leaves a single binding unresolved when the provider reports a combo', async () => {
+  const { createReconciliationService } = require('../src/production/reconciliation.service');
+  for (const type of ['bind', 'unbind']) {
+    const operation = { operationId: 'op', bindingId: 'binding', labelId: 'label', type, productId: 'product',
+      sku: 'B1', connectionId: 'connection', connectionStatus: 'active', providerEnabled: true,
+      externalStoreId: '555', displayCode: 'TAG1', adapterKey: 'zkong' };
+    const database = { query: async () => ({ rows: [operation] }) };
+    const adapter = { adapterKey: 'zkong', simulated: false, externalProductId: () => 'B1',
+      listLabels: async () => [{ displayCode: 'TAG1', productExternalId: 'B1', productExternalIds: ['B1', 'B2'] }] };
+    const service = createReconciliationService({ database, registry: { list: () => [adapter] }, graceMs: 0 });
+    const result = await service.reconcile({ companyId: 'co1', operationId: 'op' });
+    assert.equal(result.unresolved, 1);
+    assert.equal(result.confirmed, 0);
+    assert.equal(result.released, 0);
+    assert.equal(result.details[0].reason, 'PROVIDER_STATE_CONFLICT');
+  }
 });
 
 test('external stores can share a canonical company store without creating duplicates', async () => {

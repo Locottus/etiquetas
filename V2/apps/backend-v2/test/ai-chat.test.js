@@ -9,6 +9,14 @@ const { createAiChatRouter } = require('../src/ai/ai-chat.routes');
 const { createDeepSeekTransport } = require('../src/ai/deepseek.transport');
 const { createApp } = require('../src/app');
 const { createAiChatService, validateContext } = require('../src/ai/ai-chat.service');
+const { createAiTools } = require('../src/ai/ai-tools');
+
+test('assistant help describes the current multiproduct limitation without querying tenant data', async () => {
+  const tools = createAiTools({ database: {} });
+  const help = await tools.execute({ companyId: null, name: 'application_help', args: {} });
+  assert.match(help.text, /combos multiproducto ZKONG todavía no están disponibles/);
+  assert.match(help.text, /importación de una tienda con combos detectados se rechaza/);
+});
 
 test('screen context is restricted to the declared portal and customer mode', async () => {
   assert.deepEqual(validateContext({ portal: 'customer', view: 'products' }), { portal: 'customer', view: 'products' });

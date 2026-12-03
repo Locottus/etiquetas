@@ -65,6 +65,11 @@ presupuesto de la empresa o el global, no se aceptan nuevas consultas.
 - Desvincular cuando la conexión y capacidades lo permitan.
 - Ejecutar sincronización de etiquetas cuando corresponda.
 
+Los combos multiproducto ZKONG todavía no están disponibles en V2. Si una
+etiqueta forma parte de un combo existente, no la desvincules ni reasignes
+desde V2; consulta a soporte. La aceptación del proveedor no confirma que la
+pantalla física se haya actualizado.
+
 ## 5) Exportación Excel (Cliente)
 
 Se agregaron botones en la barra superior para descargar:
