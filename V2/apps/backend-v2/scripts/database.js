@@ -4,6 +4,7 @@ const { readFile } = require('node:fs/promises');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { pool } = require('../src/db/pool');
+const { assertMigrationsCurrent } = require('./migration-status');
 
 const dbDirectory = path.resolve(__dirname, '../../../infrastructure/db');
 
@@ -25,6 +26,11 @@ async function main() {
       throw new Error('Schema changes require a dedicated V2_DB_SCHEMA other than public.');
     }
     if (action === 'migrate') {
+      if (process.argv.includes('--require-current')) {
+        if (process.argv.includes('--apply')) throw new Error('--require-current cannot be combined with --apply.');
+        await assertMigrationsCurrent(client, path.join(dbDirectory, 'migrations'));
+        return;
+      }
       const history = (await client.query("SELECT to_regclass('esl_schema_migrations') IS NOT NULL AS present")).rows[0].present;
       const migrations = [];
       for (const name of ['011_multiprovider_product_sync.sql', '012_email_delivery.sql', '013_routing_integrity.sql', '014_label_resource_assignments.sql', '015_workspace_import_observability.sql', '016_admin_entity_lifecycle.sql', '017_pricing_promotions_domain.sql', '018_price_processing_leases.sql', '019_pricing_idempotency.sql', '020_ai_assistant.sql', '021_promotion_lifecycle_audit.sql', '022_price_list_assignments.sql']) {

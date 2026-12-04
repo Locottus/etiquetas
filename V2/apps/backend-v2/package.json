@@ -14,6 +14,7 @@
     "admin:reset-password": "node --env-file-if-exists=../../.env scripts/reset-admin-password.js",
     "db:init": "node --env-file-if-exists=../../.env scripts/database.js init",
     "db:migrate": "node --env-file-if-exists=../../.env scripts/database.js migrate",
+    "db:assert-current": "node --env-file-if-exists=../../.env scripts/database.js migrate --require-current",
     "zkong:connect": "node --env-file-if-exists=../../.env scripts/zkong-connection.js",
     "zkong:e2e": "node --env-file-if-exists=../../.env scripts/e2e-live-zkong.js",
     "secrets:rotate": "node --env-file-if-exists=../../.env scripts/rotate-secret-key.js",

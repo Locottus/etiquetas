@@ -40,6 +40,10 @@ substitute for the launch gates below.
   queue health. Confirm the on-call owner and recovery steps.
 - [ ] Perform a database backup restoration exercise and document deployment rollback. Do not treat
   application rollback as permission to reverse or recreate database migrations.
+- [ ] Before replacing the backend, run `npm run db:assert-current` from the backend in the release
+  image with the production database configuration. It fails on pending or changed tracked migrations
+  (011 onward), missing history, or applied migrations absent from the release; it never applies them.
+  Future migrations must also be added to the manual migration procedure before they can be applied.
 - [ ] Verify secret handling in the deployment: strong JWT and encryption keys, restricted access,
   tested key rotation, no secrets in logs, and metrics protected by `V2_METRICS_TOKEN`.
 - [ ] Confirm the provider connection, store mappings, enabled capabilities and customer company
