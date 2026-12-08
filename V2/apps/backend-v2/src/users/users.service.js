@@ -25,7 +25,14 @@ function validatePassword(password) {
   }
 }
 
-function createUserService(database) {
+function createUserService(database, notifications = null, logger = console) {
+  async function notify(args) {
+    if (!notifications) return;
+    try { await notifications.notify(args); }
+    catch (error) {
+      logger.error('User notification could not be queued', { type: args.type, userId: args.recipientUserId, code: error.code ?? error.name });
+    }
+  }
   async function listUsers(offset) {
     const result = await database.query(`
       SELECT u.id::text, u.email, u.display_name AS "displayName", u.role,
@@ -72,6 +79,7 @@ function createUserService(database) {
       if (!result.rows.length) {
         throw new UserError(400, 'INVALID_COMPANY', 'Customers require an active company.');
       }
+      await notify({ type: 'user.invited', recipientUserId: result.rows[0].id, companyId: result.rows[0].companyId });
       return { user: result.rows[0] };
     } catch (error) {
       if (error.code === '23505') {
@@ -99,13 +107,14 @@ function createUserService(database) {
     const result = await database.query(`
       UPDATE app_users SET password_hash = $2, token_version = token_version + 1, updated_at = NOW()
       WHERE id = $1::uuid AND ($3::text IS NULL OR password_hash = $3)
-      RETURNING id
+      RETURNING id::text, company_id::text AS "companyId"
     `, [userId, hash, previousHash]);
     if (!result.rows.length) {
       throw new UserError(verifyCurrent ? 409 : 404,
         verifyCurrent ? 'PASSWORD_CHANGED_CONCURRENTLY' : 'USER_NOT_FOUND',
         verifyCurrent ? 'Password changed concurrently. Sign in again.' : 'User not found.');
     }
+    await notify({ type: 'password.changed', recipientUserId: result.rows[0].id ?? userId, companyId: result.rows[0].companyId ?? null });
   }
 
   return { listUsers, listCompanies, createUser, updatePassword };

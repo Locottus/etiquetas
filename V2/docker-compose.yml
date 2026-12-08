@@ -26,6 +26,11 @@ services:
       - ./infrastructure/db/migrations/017_pricing_promotions_domain.sql:/docker-entrypoint-initdb.d/017-pricing.sql:ro
       - ./infrastructure/db/migrations/018_price_processing_leases.sql:/docker-entrypoint-initdb.d/018-price-leases.sql:ro
       - ./infrastructure/db/migrations/019_pricing_idempotency.sql:/docker-entrypoint-initdb.d/019-price-idempotency.sql:ro
+      - ./infrastructure/db/migrations/020_ai_assistant.sql:/docker-entrypoint-initdb.d/020-ai-assistant.sql:ro
+      - ./infrastructure/db/migrations/021_promotion_lifecycle_audit.sql:/docker-entrypoint-initdb.d/021-promotion-audit.sql:ro
+      - ./infrastructure/db/migrations/022_price_list_assignments.sql:/docker-entrypoint-initdb.d/022-price-list-assignments.sql:ro
+      - ./infrastructure/db/migrations/023_notifications.sql:/docker-entrypoint-initdb.d/023-notifications.sql:ro
+      - ./infrastructure/db/migrations/024_password_recovery.sql:/docker-entrypoint-initdb.d/024-password-recovery.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -49,9 +54,14 @@ services:
       V2_DEMO_CUSTOMER_EMAIL: ${V2_DEMO_CUSTOMER_EMAIL:-}
       V2_DEMO_CUSTOMER_PASSWORD: ${V2_DEMO_CUSTOMER_PASSWORD:-}
       V2_EMAIL_ENABLED: ${V2_EMAIL_ENABLED:-false}
+      V2_EMAIL_PROVIDER: ${V2_EMAIL_PROVIDER:-sendgrid}
       V2_SENDGRID_API_KEY: ${V2_SENDGRID_API_KEY:-}
       V2_EMAIL_FROM: ${V2_EMAIL_FROM:-}
       V2_EMAIL_RETENTION_DAYS: ${V2_EMAIL_RETENTION_DAYS:-7}
+      AWS_NOTIFICATION_ENABLED: ${AWS_NOTIFICATION_ENABLED:-false}
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+      AWS_SNS_TOPIC_ARN: ${AWS_SNS_TOPIC_ARN:-}
+      V2_CUSTOMER_URL: ${V2_CUSTOMER_URL:-http://localhost:4203}
       V2_AI_ASSISTANT_EXPERIMENTAL: ${V2_AI_ASSISTANT_EXPERIMENTAL:-false}
       V2_METRICS_TOKEN: ${V2_METRICS_TOKEN:-}
       V2_ASYNC_IMPORT_MAX_ROWS: ${V2_ASYNC_IMPORT_MAX_ROWS:-50000}

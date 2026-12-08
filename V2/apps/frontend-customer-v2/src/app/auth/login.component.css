@@ -19,7 +19,9 @@ form input:focus { outline: 2px solid #efb9a8; border-color: var(--v2-coral); }
 .submit-button { display: flex; align-items: center; justify-content: space-between; min-height: 45px; margin-top: 14px; padding: 0 13px; color: white; background: var(--v2-coral); border: 0; border-radius: 4px; font-weight: 700; cursor: pointer; }
 .submit-button:hover:not(:disabled) { background: #a94f3b; }
 .submit-button:disabled { opacity: 0.55; cursor: not-allowed; }
+.recovery-link { justify-self: start; margin-top: 12px; padding: 4px 0; color: var(--v2-coral); background: transparent; border: 0; font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
 .auth-error { margin: 4px 0; color: #a23b31; font-size: 12px; }
+.auth-status { margin: 4px 0; color: var(--v2-green); font-size: 12px; }
 .security-note { display: flex; align-items: center; gap: 7px; margin: 19px 0 0; color: var(--v2-muted); font-size: 10px; }
 .security-note svg { color: var(--v2-green); flex: 0 0 auto; }
 .customer-photo { position: relative; min-height: 100dvh; overflow: hidden; isolation: isolate; background: #183c2f; }

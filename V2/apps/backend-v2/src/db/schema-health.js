@@ -4,6 +4,10 @@ async function assertRuntimeSchema(database) {
   const row = (await database.query(`SELECT
     to_regclass('esl_product_sync_jobs') IS NOT NULL AS "productQueue",
     to_regclass('esl_email_jobs') IS NOT NULL AS "emailQueue",
+    to_regclass('app_user_notification_preferences') IS NOT NULL AS "notificationPreferences",
+    to_regclass('esl_password_reset_tokens') IS NOT NULL AS "passwordRecovery",
+    EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema()
+      AND table_name = 'esl_email_jobs' AND column_name = 'notification_type') AS "notificationAudit",
     to_regclass('esl_outbox') IS NOT NULL AS "bindingQueue",
     to_regclass('esl_label_resource_operations') IS NOT NULL AS "resourceAssignments",
     to_regclass('esl_import_jobs') IS NOT NULL AS "asyncImports",

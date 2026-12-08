@@ -31,6 +31,9 @@
       <button type="button" [attr.aria-current]="activeView() === 'bindings' ? 'page' : null" [disabled]="isPlatformAdministrator() && !selectedSupportCompanyId()" [class.selected]="activeView() === 'bindings'" (click)="setView('bindings')">
         <svg lucideLink2 [size]="17" aria-hidden="true"></svg><span>{{ locale.t('bindings') }}</span>
       </button>
+      <button type="button" [attr.aria-current]="activeView() === 'notifications' ? 'page' : null" [class.selected]="activeView() === 'notifications'" (click)="setView('notifications')">
+        <span>{{ locale.t('notificationPreferences') }}</span>
+      </button>
     </nav>
 
     <div class="side-bottom"><span class="secure-mark"></span><span>{{ locale.t('providerServer') }}</span></div>
@@ -156,6 +159,8 @@
 
         <footer class="page-footer"><span>{{ locale.t('customerPortal') }}</span><span class="mono">EUROPE / V2</span></footer>
       </section>
+    } @else if (activeView() === 'notifications') {
+      <app-notification-preferences />
     } @else if (activeView() === 'products') {
       <section class="page-content list-page">
         <div class="heading-row"><div><p class="eyebrow">{{ workspace.company()?.name ?? locale.t('portal') }} / {{ locale.t('catalogEyebrow') }}</p><h1>{{ locale.t('products') }}</h1><p class="subheading">{{ locale.t('productDescription') }}</p></div><span class="empty-tag">{{ totalProducts() }} {{ locale.t('products') }}</span></div>

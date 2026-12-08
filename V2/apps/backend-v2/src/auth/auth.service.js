@@ -2,12 +2,16 @@
 
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const { randomUUID } = require('node:crypto');
+const { createHash, randomBytes, randomUUID } = require('node:crypto');
+const { transaction } = require('../demo/simulator-bindings');
 
 const DEMO_COMPANY_CODE = 'V2-DEMO-MULTIPROVIDER';
 const DUMMY_PASSWORD_HASH = bcrypt.hashSync('invalid-v2-login-password', 10);
 
-function createAuthService({ database, jwtSecret, expiresIn = '8h', demoMode = false }) {
+function createAuthService({
+  database, jwtSecret, expiresIn = '8h', demoMode = false,
+  notifications = null, environment = process.env, logger = console,
+}) {
   if (typeof jwtSecret !== 'string' || Buffer.byteLength(jwtSecret) < 32) {
     throw new Error('V2_JWT_SECRET must contain at least 32 bytes.');
   }
@@ -135,7 +139,76 @@ function createAuthService({ database, jwtSecret, expiresIn = '8h', demoMode = f
     return result.rows[0] ?? null;
   }
 
-  return { bootstrapUsers, login, getProfile };
+  async function requestPasswordReset(email, correlationId) {
+    const normalizedEmail = email.trim().toLowerCase();
+    const token = randomBytes(32).toString('base64url');
+    const tokenHash = createHash('sha256').update(token).digest('hex');
+    const eventId = randomUUID();
+    const reset = await transaction(database, async (client) => {
+      await client.query("DELETE FROM esl_password_reset_tokens WHERE expires_at < NOW() - INTERVAL '30 days'");
+      const user = (await client.query(`SELECT user_account.id::text, user_account.company_id::text AS "companyId",
+          user_account.active, user_account.valid_from AS "validFrom", user_account.valid_until AS "validUntil"
+        FROM app_users AS user_account LEFT JOIN companies AS company ON company.id = user_account.company_id
+        WHERE LOWER(user_account.email) = $1 AND user_account.active
+          AND user_account.valid_from <= NOW() AND (user_account.valid_until IS NULL OR user_account.valid_until >= NOW())
+          AND (user_account.role <> 'customer' OR company.status = 'active')
+        FOR UPDATE OF user_account`, [normalizedEmail])).rows[0];
+      if (!user) return null;
+      const requests = Number((await client.query(`SELECT COUNT(*)::int AS count FROM esl_password_reset_tokens
+        WHERE user_id = $1::uuid AND created_at > NOW() - INTERVAL '1 hour'`, [user.id])).rows[0].count);
+      if (requests >= 3) return null;
+      await client.query(`UPDATE esl_password_reset_tokens SET used_at = NOW()
+        WHERE user_id = $1::uuid AND used_at IS NULL`, [user.id]);
+      await client.query(`INSERT INTO esl_password_reset_tokens (user_id, token_hash, expires_at)
+        VALUES ($1::uuid, $2, NOW() + INTERVAL '30 minutes')`, [user.id, tokenHash]);
+      return user;
+    });
+
+    if (reset && notifications) {
+      try {
+        const baseUrl = new URL(environment.V2_CUSTOMER_URL ?? 'http://localhost:4203');
+        if (baseUrl.protocol !== 'https:' && baseUrl.hostname !== 'localhost' && baseUrl.hostname !== '127.0.0.1') {
+          throw Object.assign(new Error('Customer portal URL must use HTTPS.'), { code: 'CUSTOMER_URL_NOT_SECURE' });
+        }
+        const resetUrl = new URL('/', baseUrl);
+        resetUrl.searchParams.set('resetToken', token);
+        const result = await notifications.notify({
+          type: 'password.reset',
+          companyId: reset.companyId,
+          recipientUserId: reset.id,
+          eventId,
+          correlationId,
+          data: { resetUrl: resetUrl.toString(), expiresIn: '30 minutos' },
+        });
+        if (result.failed) logger.error('Password recovery email could not be queued', { userId: reset.id, code: 'NOTIFICATION_EMAIL_QUEUE_FAILED' });
+      } catch (error) {
+        logger.error('Password recovery email could not be queued', { userId: reset.id, code: error.code ?? error.name });
+      }
+    }
+    return { accepted: true };
+  }
+
+  async function resetPassword(token, password) {
+    if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)
+      || typeof password !== 'string' || password.length < 12 || Buffer.byteLength(password, 'utf8') > 72) return false;
+    const tokenHash = createHash('sha256').update(token).digest('hex');
+    const passwordHash = await bcrypt.hash(password, 12);
+    const user = await transaction(database, async (client) => {
+      const consumed = (await client.query(`UPDATE esl_password_reset_tokens SET used_at = NOW()
+        WHERE token_hash = $1 AND used_at IS NULL AND expires_at > NOW() RETURNING user_id::text AS id`, [tokenHash])).rows[0];
+      if (!consumed) return null;
+      return (await client.query(`UPDATE app_users SET password_hash = $2, token_version = token_version + 1, updated_at = NOW()
+        WHERE id = $1::uuid AND active AND valid_from <= NOW() AND (valid_until IS NULL OR valid_until >= NOW())
+        RETURNING id::text, company_id::text AS "companyId"`, [consumed.id, passwordHash])).rows[0] ?? null;
+    });
+    if (user && notifications) {
+      try { await notifications.notify({ type: 'password.changed', recipientUserId: user.id, companyId: user.companyId }); }
+      catch (error) { logger.error('Password change notification could not be queued', { userId: user.id, code: error.code ?? error.name }); }
+    }
+    return Boolean(user);
+  }
+
+  return { bootstrapUsers, login, getProfile, requestPasswordReset, resetPassword };
 }
 
 module.exports = { createAuthService };

@@ -1,0 +1,439 @@
+# REQUERIMIENTO TÉCNICO: IMPLEMENTACIÓN DEL SERVICIO DE NOTIFICACIONES POR CORREO ELECTRÓNICO CON AWS SNS – FAST PRICE V2
+
+## 1. Objetivo general
+
+Necesito implementar en el proyecto **Fast Price V2 (Fast Price Electronic Shelf Labels Middleware)** un servicio centralizado de notificaciones por correo electrónico utilizando los servicios de Amazon Web Services (AWS).
+
+El objetivo es que la plataforma pueda enviar automáticamente correos electrónicos a los usuarios registrados cuando ocurran determinados eventos dentro del sistema.
+
+Este servicio deberá ser reutilizable, escalable, seguro y estar desacoplado de los diferentes módulos funcionales de Fast Price V2.
+
+Actualmente no tenemos configurado AWS SNS para este proyecto, por lo que el trabajo comprende tanto la configuración inicial de AWS como las modificaciones necesarias en el backend y frontend.
+
+## 2. Entorno AWS
+
+Utilizar la siguiente consola de AWS:
+
+https://us-east-1.console.aws.amazon.com/console/home?nc2=h_uta_mc&region=us-east-1
+
+Configuración inicial:
+
+- Proveedor: Amazon Web Services.
+- Región: us-east-1 (N. Virginia).
+- Servicio solicitado: Amazon Simple Notification Service (SNS).
+- Proyecto: Fast Price V2.
+- Ambiente inicial: Desarrollo / Testing.
+
+Primero verifica si ya existen Topics SNS que puedan pertenecer al proyecto. No crees recursos duplicados.
+
+Si no existe una configuración apropiada, proceder con la creación de un Topic SNS dedicado a Fast Price V2.
+
+**IMPORTANTE:** Antes de crear recursos que puedan generar costos, modificar permisos IAM o afectar infraestructura existente, presenta las acciones previstas y solicita autorización.
+
+No modificar recursos de producción sin autorización expresa.
+
+## 3. Evaluación técnica de AWS SNS y AWS SES
+
+Antes de comenzar la implementación, analiza las capacidades de AWS SNS para determinar la mejor arquitectura de envío de correos.
+
+Considera lo siguiente:
+
+- SNS permite suscripciones de correo electrónico mediante el protocolo Email.
+- Las suscripciones requieren confirmación del destinatario.
+- SNS puede publicar mensajes a múltiples suscriptores de un Topic.
+- Los correos de notificaciones pueden requerir contenido personalizado para cada usuario.
+- Los procesos de recuperación de contraseña necesitan mensajes individuales y seguros.
+
+Determina si SNS por sí solo cubre todos los requerimientos.
+
+Si AWS SES resulta necesario para los correos transaccionales personalizados, presenta una propuesta de arquitectura que utilice ambos servicios cuando corresponda.
+
+No fuerces el uso de SNS para funcionalidades que técnicamente requieran otro servicio.
+
+El objetivo es mantener una arquitectura AWS eficiente, segura y económicamente razonable.
+
+## 4. Configuración de AWS SNS
+
+Realizar las siguientes actividades:
+
+1. Acceder a AWS SNS en la región us-east-1.
+2. Verificar los Topics existentes.
+3. Crear un Topic con el nombre:
+
+   `fast-price-v2-notifications`
+
+4. Configurar el Topic para permitir publicaciones únicamente desde los servicios y roles autorizados de Fast Price V2.
+5. Configurar las políticas IAM necesarias.
+6. Evitar el uso de credenciales AWS hardcodeadas.
+7. Documentar el ARN del Topic.
+8. Configurar las variables de entorno necesarias para que el backend pueda utilizar el servicio.
+
+Variables sugeridas:
+
+```env
+AWS_REGION=us-east-1
+AWS_SNS_TOPIC_ARN=
+AWS_ACCESS_KEY_ID=
+AWS_SECRET_ACCESS_KEY=
+AWS_NOTIFICATION_ENABLED=true
+```
+
+En ambientes AWS productivos, utilizar IAM Roles y credenciales temporales en lugar de almacenar claves de acceso permanentes.
+
+No incluir credenciales reales en archivos versionados ni en el repositorio Git.
+
+## 5. Arquitectura del servicio de notificaciones
+
+Implementar un servicio centralizado en el backend de Fast Price V2.
+
+El servicio deberá funcionar como un componente independiente que pueda ser utilizado desde cualquier módulo de la plataforma.
+
+Nombre sugerido:
+
+`NotificationService`
+
+Responsabilidades:
+
+- Recibir solicitudes de notificación.
+- Identificar el destinatario.
+- Determinar el tipo de notificación.
+- Construir el contenido del mensaje.
+- Seleccionar el proveedor AWS correspondiente.
+- Enviar el mensaje.
+- Registrar el resultado del envío.
+- Gestionar errores.
+- Permitir reintentos cuando corresponda.
+- Registrar eventos para auditoría.
+
+No implementar llamadas directas a AWS SNS desde cada módulo funcional.
+
+Todos los módulos deberán utilizar el servicio centralizado.
+
+## 6. Eventos que deberán generar notificaciones
+
+Preparar la arquitectura para soportar, como mínimo, los siguientes eventos:
+
+### A. Aprovisionamiento de etiquetas electrónicas
+
+Enviar notificaciones cuando:
+
+- Se inicie un proceso de aprovisionamiento.
+- Finalice correctamente un aprovisionamiento.
+- Ocurra un error durante el aprovisionamiento.
+- Se complete una actualización masiva de etiquetas.
+- Se detecten etiquetas que no pudieron ser actualizadas.
+
+Los mensajes deberán incluir información relevante:
+
+- Empresa.
+- Usuario responsable.
+- Fecha y hora.
+- Cantidad de etiquetas procesadas.
+- Cantidad de etiquetas exitosas.
+- Cantidad de etiquetas fallidas.
+- Estado final del proceso.
+
+### B. Administración de usuarios
+
+Enviar notificaciones cuando:
+
+- Se cree un usuario.
+- Se habilite o deshabilite una cuenta.
+- Se modifiquen determinados datos de la cuenta.
+- Se invite a un nuevo usuario a la plataforma.
+- Se complete el proceso de activación de una cuenta.
+
+### C. Seguridad y contraseñas
+
+Implementar notificaciones para:
+
+- Solicitud de recuperación de contraseña.
+- Envío de enlace para restablecer contraseña.
+- Confirmación de cambio de contraseña.
+- Notificación de cambios importantes de seguridad.
+- Notificación de modificación del correo electrónico de la cuenta.
+
+Los enlaces de recuperación deberán utilizar tokens seguros, de un solo uso y con vencimiento.
+
+Nunca enviar contraseñas en texto plano ni almacenar tokens de recuperación en logs.
+
+### D. Notificaciones administrativas
+
+Preparar soporte para:
+
+- Cambios de configuración de una empresa.
+- Modificaciones importantes de parámetros.
+- Errores críticos de integración con proveedores ESL.
+- Fallos de comunicación con dispositivos.
+- Notificaciones generales del sistema.
+
+## 7. Arquitectura multiempresa (Multi-Tenant)
+
+Fast Price V2 es una plataforma que permitirá administrar diferentes empresas.
+
+Por lo tanto, es indispensable que el sistema respete el aislamiento entre organizaciones.
+
+Consideraciones:
+
+- Cada empresa debe tener sus propios usuarios.
+- Las notificaciones deben dirigirse exclusivamente a los usuarios autorizados.
+- No enviar información de una empresa a usuarios de otra.
+- Permitir determinar qué usuarios reciben cada tipo de notificación.
+- Permitir configurar preferencias de notificaciones por usuario cuando corresponda.
+- Los administradores de cada empresa podrán recibir notificaciones relacionadas con sus operaciones.
+
+El sistema deberá permitir posteriormente configurar destinatarios por empresa, rol y tipo de evento.
+
+## 8. Plantillas de correo electrónico
+
+Crear un mecanismo centralizado de plantillas de correo.
+
+Las plantillas deberán ser profesionales, responsivas y compatibles con los principales clientes de correo.
+
+Identidad visual:
+
+- Producto: Fast Price V2.
+- Diseño corporativo.
+- Encabezado con identificación de Fast Price.
+- Contenido claro y organizado.
+- Pie de correo con información del sistema.
+
+Crear inicialmente las siguientes plantillas:
+
+1. Invitación a la plataforma.
+2. Activación de cuenta.
+3. Recuperación de contraseña.
+4. Confirmación de cambio de contraseña.
+5. Aprovisionamiento completado.
+6. Aprovisionamiento fallido.
+7. Resumen de actualización masiva.
+8. Notificación administrativa.
+
+Las plantillas deberán permitir incorporar variables dinámicas.
+
+Ejemplo:
+
+```text
+{{userName}}
+{{companyName}}
+{{eventDate}}
+{{operationId}}
+{{successfulItems}}
+{{failedItems}}
+{{operationStatus}}
+```
+
+Separar las plantillas de la lógica de negocio.
+
+## 9. Integración con el backend existente
+
+Antes de modificar código:
+
+1. Analiza la estructura actual del proyecto.
+2. Identifica el framework y arquitectura del backend.
+3. Identifica cómo se autentican los usuarios.
+4. Identifica el modelo de empresas y usuarios.
+5. Identifica los procesos actuales de aprovisionamiento.
+6. Identifica el sistema de configuración y variables de entorno.
+7. Identifica si ya existe algún mecanismo de envío de correos.
+
+No reconstruyas funcionalidades existentes ni dupliques servicios.
+
+Adapta la implementación a la arquitectura actual.
+
+El backend deberá utilizar el SDK oficial de AWS para Node.js, preferentemente AWS SDK v3, si resulta compatible con la versión actual del proyecto.
+
+Implementa una interfaz de proveedor de notificaciones para permitir cambiar o combinar SNS y SES sin modificar los módulos funcionales.
+
+## 10. Integración con el frontend
+
+Incorporar las funcionalidades necesarias en el frontend Angular para:
+
+- Mostrar las preferencias de notificaciones del usuario.
+- Permitir activar o desactivar notificaciones informativas.
+- Permitir consultar las notificaciones relevantes cuando exista un módulo de historial.
+- Mantener las notificaciones de seguridad como eventos obligatorios cuando corresponda.
+
+La configuración deberá respetar los permisos y roles de cada usuario.
+
+No permitir que un usuario modifique las preferencias de otros usuarios.
+
+## 11. Registro y auditoría
+
+Crear un mecanismo para registrar los envíos de notificaciones.
+
+Información sugerida:
+
+- ID del evento.
+- ID de empresa.
+- ID del usuario destinatario.
+- Correo destinatario.
+- Tipo de notificación.
+- Proveedor utilizado.
+- Fecha de solicitud.
+- Fecha de envío.
+- Estado.
+- Identificador del mensaje AWS.
+- Detalle del error, si existe.
+
+Estados sugeridos:
+
+- PENDING
+- SENT
+- FAILED
+- RETRYING
+
+No registrar contraseñas, tokens de recuperación ni información sensible del contenido del mensaje.
+
+Analizar si conviene implementar una tabla específica en PostgreSQL para mantener el historial de notificaciones.
+
+## 12. Pruebas locales y validación AWS
+
+Este punto es obligatorio.
+
+Necesito que compruebes que el sistema funciona realmente y no solamente que el código compila.
+
+Realizar las siguientes pruebas:
+
+**Prueba 1: Conectividad AWS**
+
+Desde el entorno local, comprobar que el backend puede autenticarse con AWS y acceder al Topic SNS autorizado.
+
+**Prueba 2: Publicación SNS**
+
+Enviar un mensaje de prueba al Topic:
+
+`fast-price-v2-notifications`
+
+Verificar que AWS devuelve un MessageId válido.
+
+**Prueba 3: Recepción de correo**
+
+Configurar una suscripción de correo de prueba, confirmar la suscripción desde el correo recibido y verificar que se recibe una notificación publicada desde Fast Price V2.
+
+**Prueba 4: Recuperación de contraseña**
+
+Simular una solicitud de recuperación de contraseña y comprobar que el usuario recibe el correo correspondiente.
+
+**Prueba 5: Aprovisionamiento**
+
+Simular un proceso de aprovisionamiento y comprobar que se genera la notificación correspondiente.
+
+**Prueba 6: Manejo de errores**
+
+Probar:
+
+- Credenciales inválidas.
+- Topic ARN incorrecto.
+- Error de conexión.
+- Destinatario no disponible.
+- Fallo de publicación.
+- Reintentos.
+
+Distinguir entre aceptación del mensaje por AWS, entrega al servicio de correo y recepción efectiva por el destinatario.
+
+Si se utiliza LocalStack, aclarar que sus resultados no sustituyen las pruebas reales contra AWS.
+
+No afirmar que el sistema funciona hasta haber completado las pruebas correspondientes.
+
+## 13. Seguridad
+
+Aplicar las siguientes medidas:
+
+- Principio de mínimo privilegio IAM.
+- No utilizar credenciales dentro del código.
+- No exponer el ARN ni información sensible innecesariamente en el frontend.
+- Validar destinatarios.
+- Evitar envíos masivos no autorizados.
+- Implementar controles contra abuso de recuperación de contraseñas.
+- No enviar información confidencial en notificaciones.
+- Evitar que los logs almacenen información sensible.
+- Implementar límites de frecuencia cuando corresponda.
+- Verificar el aislamiento multiempresa.
+
+## 14. Documentación
+
+Crear documentación técnica que incluya:
+
+- Arquitectura implementada.
+- Diagrama del flujo de notificaciones.
+- Configuración de AWS.
+- Nombre y ARN del Topic.
+- Configuración IAM.
+- Variables de entorno.
+- Instalación de dependencias.
+- Configuración local.
+- Configuración de producción.
+- Cómo agregar nuevas plantillas.
+- Cómo agregar nuevos eventos.
+- Cómo realizar pruebas.
+- Costos estimados y consideraciones de AWS.
+
+Actualizar el archivo README del proyecto.
+
+## 15. Entregables
+
+Al finalizar necesito:
+
+1. Topic SNS configurado en AWS.
+2. Políticas IAM necesarias.
+3. Servicio centralizado NotificationService.
+4. Integración con el backend.
+5. Integración con los eventos de aprovisionamiento.
+6. Sistema de plantillas de correo.
+7. Integración de recuperación de contraseña.
+8. Registro de notificaciones en PostgreSQL, si se justifica.
+9. Integración necesaria en Angular.
+10. Pruebas locales y pruebas reales con AWS.
+11. Documentación técnica.
+12. Listado de archivos nuevos y modificados.
+
+## 16. Forma de trabajo
+
+Trabaja de manera ordenada y por etapas.
+
+**ETAPA 1 – Auditoría**
+
+Analiza el proyecto existente y presenta un diagnóstico de su arquitectura.
+
+**ETAPA 2 – Diseño AWS**
+
+Verifica SNS, evalúa SES si es necesario y presenta la arquitectura propuesta.
+
+**ETAPA 3 – Configuración AWS**
+
+Solicita autorización para crear los recursos necesarios. Configura los Topics, permisos y suscripciones autorizadas.
+
+**ETAPA 4 – Desarrollo**
+
+Implementa el servicio centralizado e integra los eventos necesarios.
+
+**ETAPA 5 – Pruebas**
+
+Ejecuta pruebas locales y pruebas reales de envío mediante AWS.
+
+**ETAPA 6 – Documentación**
+
+Documenta todo lo implementado y entrega un informe final.
+
+### REGLAS IMPORTANTES
+
+- Trabajar exclusivamente sobre Fast Price V2.
+- No modificar proyectos de otras versiones.
+- No realizar una reingeniería general del sistema.
+- No eliminar funcionalidades existentes.
+- No duplicar servicios que ya existan.
+- Mantener compatibilidad con la arquitectura actual.
+- No hardcodear configuraciones.
+- No utilizar credenciales reales en el repositorio.
+- No realizar cambios destructivos en AWS.
+- Solicitar autorización antes de crear recursos o modificar infraestructura.
+- No dar por completada una funcionalidad sin probarla.
+
+**RESULTADO ESPERADO:**
+
+Fast Price V2 deberá disponer de un sistema centralizado de notificaciones por correo electrónico, integrado con AWS, capaz de informar automáticamente a los usuarios sobre los eventos importantes de la plataforma, especialmente aprovisionamientos, administración de cuentas, seguridad y recuperación de contraseñas.
+
+La arquitectura deberá permitir incorporar nuevos tipos de notificaciones en el futuro sin tener que modificar individualmente cada módulo del sistema.
+nota:
+al terminar, evalua si remover cualquier referencia a otros servicios de email que existan en el proyecto fast-price V2.

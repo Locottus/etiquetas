@@ -3,6 +3,7 @@
 const { randomUUID, createHash } = require('node:crypto');
 const isEmail = require('validator/lib/isEmail');
 const { createSendgridTransport } = require('./sendgrid-transport');
+const { createSesTransport } = require('./ses-transport');
 const { transaction } = require('../demo/simulator-bindings');
 const { encryptSecret, decryptSecret, loadKey, needsRotation } = require('../security/secret-box');
 
@@ -62,14 +63,21 @@ function normalizeEmail(input, sender) {
   return message;
 }
 
-function createEmailService({ database, environment = process.env, transport = null, logger = console }) {
+function createEmailService({ database, environment = process.env, transport = null, logger = console, onDeliveryFailure = null }) {
   const enabled = environment.V2_EMAIL_ENABLED === 'true';
-  const configured = Boolean(environment.V2_SENDGRID_API_KEY && address(environment.V2_EMAIL_FROM));
+  const provider = environment.V2_EMAIL_PROVIDER ?? 'sendgrid';
+  const configured = address(environment.V2_EMAIL_FROM) && (
+    (provider === 'sendgrid' && Boolean(environment.V2_SENDGRID_API_KEY))
+    || (provider === 'ses' && Boolean(environment.AWS_REGION ?? 'us-east-1'))
+  );
   let sender = transport;
-  if (enabled && configured && !sender) {
+  if (enabled && configured && !sender && provider === 'sendgrid') {
     sender = createSendgridTransport({ apiKey: environment.V2_SENDGRID_API_KEY });
   }
-  const health = () => ({ enabled, configured, provider: 'sendgrid' });
+  if (enabled && configured && !sender && provider === 'ses') {
+    sender = createSesTransport({ region: environment.AWS_REGION ?? 'us-east-1' });
+  }
+  const health = () => ({ enabled, configured: Boolean(configured && sender), provider });
   let nextPurgeAt = 0;
   const requireEnabled = () => {
     if (!enabled) throw new EmailError(503, 'EMAIL_DISABLED');
@@ -77,9 +85,17 @@ function createEmailService({ database, environment = process.env, transport = n
     loadKey(environment);
   };
 
-  async function enqueue({ input, requestedBy, idempotencyKey, correlationId }) {
+  async function enqueue({
+    input, requestedBy, idempotencyKey, correlationId,
+    notificationType = null, recipientUserId = null, notificationEventId = null,
+  }) {
     requireEnabled();
     if (typeof idempotencyKey !== 'string' || !/^[A-Za-z0-9._:-]{8,120}$/.test(idempotencyKey)) throw new EmailError(400, 'EMAIL_IDEMPOTENCY_REQUIRED');
+    if (notificationType !== null && (!/^[a-z][a-z0-9.]{1,79}$/.test(notificationType)
+      || typeof recipientUserId !== 'string'
+      || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(recipientUserId))) {
+      throw new EmailError(400, 'EMAIL_INVALID_NOTIFICATION');
+    }
     const message = normalizeEmail(input, environment.V2_EMAIL_FROM);
     const companyId = input.companyId ?? null;
     if (companyId !== null && (typeof companyId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(companyId))) throw new EmailError(400, 'EMAIL_INVALID_COMPANY');
@@ -88,9 +104,13 @@ function createEmailService({ database, environment = process.env, transport = n
     const encrypted = encryptSecret(message, `email:${id}`, environment);
     return transaction(database, async (client) => {
       if (companyId && !(await client.query("SELECT 1 FROM companies WHERE id = $1::uuid AND status = 'active'", [companyId])).rowCount) throw new EmailError(404, 'COMPANY_NOT_FOUND');
-      const result = await client.query(`INSERT INTO esl_email_jobs (id, requested_by, company_id, idempotency_key, request_hash, payload_ciphertext, correlation_id)
-        VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7) ON CONFLICT (requested_by,idempotency_key) DO NOTHING RETURNING id,status`,
-      [id, requestedBy, companyId, idempotencyKey, hash, encrypted, correlationId]);
+      const result = await client.query(`INSERT INTO esl_email_jobs
+        (id, requested_by, company_id, idempotency_key, request_hash, payload_ciphertext, correlation_id,
+          notification_type, recipient_user_id, notification_event_id, provider)
+        VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9::uuid,$10,$11)
+        ON CONFLICT (requested_by,idempotency_key) DO NOTHING RETURNING id,status`,
+      [id, requestedBy, companyId, idempotencyKey, hash, encrypted, correlationId, notificationType, recipientUserId,
+        notificationEventId, provider]);
       if (result.rows[0]) return { ...result.rows[0], replayed: false };
       const previous = (await client.query('SELECT id,status,request_hash FROM esl_email_jobs WHERE requested_by = $1::uuid AND idempotency_key = $2', [requestedBy, idempotencyKey])).rows[0];
       if (!previous || previous.request_hash !== hash) throw new EmailError(409, 'EMAIL_IDEMPOTENCY_CONFLICT');
@@ -100,7 +120,8 @@ function createEmailService({ database, environment = process.env, transport = n
 
   async function status(id) {
     const result = await database.query(`SELECT id, company_id AS "companyId", status, attempts, provider_message_id AS "providerMessageId",
-      error_code AS "errorCode", correlation_id AS "correlationId", created_at AS "createdAt", accepted_at AS "acceptedAt"
+      error_code AS "errorCode", correlation_id AS "correlationId", notification_type AS "notificationType",
+      provider, created_at AS "createdAt", accepted_at AS "acceptedAt"
       FROM esl_email_jobs WHERE id = $1::uuid`, [id]);
     if (!result.rows[0]) throw new EmailError(404, 'EMAIL_NOT_FOUND');
     return result.rows[0];
@@ -154,9 +175,14 @@ function createEmailService({ database, environment = process.env, transport = n
     if (!job) return 0;
     let submitted = false;
     try {
-      const permitted = await database.query(`SELECT 1 FROM app_users AS actor LEFT JOIN companies AS company ON company.id = $2::uuid
-        WHERE actor.id = $1::uuid AND actor.role = 'platform_admin' AND actor.active AND actor.valid_from <= NOW()
-          AND (actor.valid_until IS NULL OR actor.valid_until >= NOW()) AND ($2::uuid IS NULL OR company.status = 'active')`, [job.requested_by, job.company_id]);
+      const permitted = await database.query(`SELECT 1
+        WHERE ($1::text IS NOT NULL OR EXISTS (
+          SELECT 1 FROM app_users AS actor
+          WHERE actor.id = $2::uuid AND actor.role = 'platform_admin' AND actor.active AND actor.valid_from <= NOW()
+            AND (actor.valid_until IS NULL OR actor.valid_until >= NOW())
+        )) AND ($3::uuid IS NULL OR EXISTS (
+          SELECT 1 FROM companies AS company WHERE company.id = $3::uuid AND company.status = 'active'
+        ))`, [job.notification_type, job.requested_by, job.company_id]);
       if (!permitted.rowCount) throw new EmailError(403, 'EMAIL_REQUESTOR_INACTIVE');
       const message = decryptSecret(job.payload_ciphertext, `email:${job.id}`, environment);
       normalizeEmail(message, environment.V2_EMAIL_FROM);
@@ -177,11 +203,35 @@ function createEmailService({ database, environment = process.env, transport = n
         next_attempt_at = NOW() + ($5::int * INTERVAL '1 second') WHERE id = $1::uuid AND lease_token = $2::uuid AND status = 'sending'`,
       [job.id, token, state, normalized, Math.min(300, 2 ** job.attempts)]);
       logger.error('Email delivery requires attention', { jobId: job.id, correlationId: job.correlation_id, code: normalized });
+      if (state === 'failed' || state === 'unknown') {
+        try {
+          await onDeliveryFailure?.({
+            jobId: job.id,
+            correlationId: job.correlation_id,
+            errorCode: normalized,
+            state,
+          });
+        } catch (notificationError) {
+          logger.error('Email delivery failure notification could not be published', {
+            jobId: job.id,
+            code: notificationError.code ?? notificationError.name,
+          });
+        }
+      }
     }
     return 1;
   }
 
-  return Object.freeze({ health, enqueue, status, retry, rotatePayloads, purgeExpired, processBatch });
+  return Object.freeze({
+    health,
+    enqueue,
+    enqueueNotification: (args) => enqueue(args),
+    status,
+    retry,
+    rotatePayloads,
+    purgeExpired,
+    processBatch,
+  });
 }
 
 module.exports = { createEmailService, normalizeEmail, EmailError };

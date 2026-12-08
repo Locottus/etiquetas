@@ -2,7 +2,7 @@
 
 Node.js backend for ESL CRM V2.
 
-Current audit and RDS deployment evidence: [Multiprovider audit](../../docs/AUDITORIA_MULTIPROVEEDOR_2026-10-31.md). Optional backend-only email API: [Email API](../../docs/EMAIL_API.md). Email is disabled by default and is not connected to business events or frontends.
+Current audit and RDS deployment evidence: [Multiprovider audit](../../docs/AUDITORIA_MULTIPROVEEDOR_2026-10-31.md). The optional administrative email API is documented in [Email API](../../docs/EMAIL_API.md). Business notifications, AWS configuration, security boundaries and validation status are documented in [AWS notifications](../../docs/NOTIFICACIONES_AWS.md). Email and notifications remain disabled by default.
 
 ## AI assistant implementation status
 

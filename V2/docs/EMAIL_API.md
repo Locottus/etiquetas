@@ -4,19 +4,21 @@
 
 Referencia funcional: el proyecto local `twilio-email-api`, basado en Twilio SendGrid. V2 conserva HTML, texto y adjuntos base64, pero utiliza la API HTTPS oficial de SendGrid mediante `fetch` con timeout y sin redirecciones. No depende del SDK que presentaba un aviso de seguridad transitivo.
 
-Esta capacidad existe **solo en el backend**, deshabilitada por defecto. No hay pantallas, botones ni integraciones de correo con etiquetas, precios, usuarios, recuperacion de contrasenas, alertas o eventos de negocio. Agregar el modulo no envia ningun mensaje.
+La API administrativa de correo sigue siendo solo de backend y está deshabilitada por defecto. El mismo servicio de cola cifrada se reutiliza ahora para notificaciones de negocio generadas centralmente por `NotificationService`; la UI de recuperación de contraseña y preferencias informativas está en el portal de cliente. La arquitectura AWS y las limitaciones de eventos están descritas en [Notificaciones AWS](./NOTIFICACIONES_AWS.md).
 
 ## Configuracion futura
 
 | Variable | Uso |
 | --- | --- |
-| `V2_EMAIL_ENABLED` | `false` por defecto. Activar explicitamente solo cuando se autorice su uso |
+| `V2_EMAIL_ENABLED` | `false` por defecto. Habilita explícitamente la cola y el worker |
+| `V2_EMAIL_PROVIDER` | `sendgrid` (predeterminado compatible) o `ses` |
 | `V2_SENDGRID_API_KEY` | Secreto de SendGrid proporcionado al proceso, nunca en el navegador |
-| `V2_EMAIL_FROM` | Remitente verificado por SendGrid; el solicitante no puede sustituirlo |
+| `AWS_REGION` | Región del proveedor SES seleccionado; predeterminada `us-east-1` |
+| `V2_EMAIL_FROM` | Remitente verificado por SendGrid o SES; el solicitante no puede sustituirlo |
 | `V2_EMAIL_RETENTION_DAYS` | Retencion del cuerpo cifrado, 1 a 90 dias; predeterminado 7 |
 | `V2_SECRET_ENCRYPTION_KEY` | Clave AES-256-GCM existente para cifrar mensajes pendientes |
 
-No se copian secretos del proyecto de referencia. El despliegue revisado mantiene `V2_EMAIL_ENABLED=false`.
+No se copian secretos del proyecto de referencia. Mantenga el correo deshabilitado hasta verificar proveedor, remitente, cifrado, IAM y configuración de despliegue.
 
 ## Rutas
 

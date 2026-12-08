@@ -27,6 +27,9 @@ const { createOperationsRouter } = require('./operations/operations.routes');
 const { createProductSyncService } = require('./production/product-sync.service');
 const { createEmailService } = require('./email/email.service');
 const { createEmailRouter } = require('./email/email.routes');
+const { createSnsPublisher } = require('./notifications/sns-publisher');
+const { createNotificationService } = require('./notifications/notification.service');
+const { createNotificationsRouter } = require('./notifications/notifications.routes');
 const { assertRuntimeSchema } = require('./db/schema-health');
 const { createResourceAssignmentService } = require('./production/resource-assignment.service');
 const { createResourceAssignmentRouter } = require('./production/resource-assignment.routes');
@@ -55,14 +58,29 @@ function createApp({
   productionRegistry = createDefaultProductionRegistry({ database, demoMode }),
   jwtSecret = process.env.V2_JWT_SECRET,
   jwtExpiresIn = process.env.V2_JWT_EXPIRES_IN ?? '8h',
-  emailService = createEmailService({ database }),
+  emailService: providedEmailService = null,
+  snsPublisher: providedSnsPublisher = null,
+  notificationService: providedNotificationService = null,
 } = {}) {
+  const snsPublisher = providedSnsPublisher ?? createSnsPublisher();
+  let notificationService = providedNotificationService;
+  const emailService = providedEmailService ?? createEmailService({
+    database,
+    onDeliveryFailure: ({ jobId, correlationId, errorCode, state }) => notificationService?.publishOperational?.({
+      type: 'email.delivery_failed',
+      eventId: jobId,
+      correlationId,
+      data: { operationStatus: state === 'unknown' ? 'delivery_unknown' : 'delivery_failed', errorCode },
+    }),
+  });
+  notificationService ??= createNotificationService({ database, emailService, snsPublisher });
   const app = express();
   const aiAssistantExperimental = process.env.V2_AI_ASSISTANT_EXPERIMENTAL === 'true';
   const aiAssistantSupport = aiAssistantExperimental && process.env.V2_ALLOW_ADMIN_SUPPORT_MODE === 'true';
   const metrics = createMetrics();
   app.locals.metrics = metrics;
   app.locals.email = emailService;
+  app.locals.notifications = notificationService;
   app.get('/api/v2/metrics', metrics.handler(process.env.V2_METRICS_TOKEN, () => app.locals.operational?.snapshot()));
   app.disable('x-powered-by');
   // Behind Nginx set V2_TRUST_PROXY (e.g. "loopback" or "1") so rate limits use the real client IP.
@@ -128,7 +146,7 @@ function createApp({
   });
 
   const authService = database && jwtSecret
-    ? createAuthService({ database, jwtSecret, expiresIn: jwtExpiresIn, demoMode })
+    ? createAuthService({ database, jwtSecret, expiresIn: jwtExpiresIn, demoMode, notifications: notificationService })
     : null;
   const authenticate = authService ? createAuthenticationMiddleware({ jwtSecret, database }) : null;
   app.locals.authService = authService;
@@ -169,9 +187,10 @@ function createApp({
         app.use('/api/v2/admin/ai/companies/:companyId/assistant', createAiChatRouter({ service: aiChat, adminService: aiAdmin, database, authenticate, authorize: requireRoles('platform_admin'), mode: 'support' }));
       }
     }
-    app.use('/api/v2/auth', createAuthRouter({ service: authService, authenticate }));
+    app.use('/api/v2/auth', createAuthRouter({ service: authService, authenticate, notifications: notificationService }));
+    app.use('/api/v2/auth/notifications', createNotificationsRouter({ service: notificationService, authenticate }));
     const users = createUserRouters({
-      service: createUserService(database), authenticate, authorizeAdmin: requireRoles('platform_admin'),
+      service: createUserService(database, notificationService), authenticate, authorizeAdmin: requireRoles('platform_admin'),
     });
     app.use('/api/v2/admin/users', users.admin);
     app.use('/api/v2/auth/password', users.account);
@@ -206,14 +225,20 @@ function createApp({
     app.get('/api/v2/admin/observability', authenticate, requireRoles('platform_admin'), async (request, response, next) => {
       try { response.json(await app.locals.operational.snapshot()); } catch (error) { next(error); }
     });
-    const imports = createAsyncImportService({ database, productSync });
+    const imports = createAsyncImportService({ database, productSync, notifications: notificationService });
     app.locals.imports = imports;
-    app.use('/api/v2/admin/companies/:companyId/imports', createAsyncImportRouter({ service: imports, authenticate, authorizeAdmin: requireRoles('platform_admin') }));
-    const resourceAssignments = createResourceAssignmentService({ database, registry: productionRegistry });
+    app.use('/api/v2/admin/companies/:companyId/imports', createAsyncImportRouter({
+      service: imports, authenticate, authorizeAdmin: requireRoles('platform_admin'), notifications: notificationService,
+    }));
+    const resourceAssignments = createResourceAssignmentService({ database, registry: productionRegistry, notifications: notificationService });
     app.locals.resourceAssignments = resourceAssignments;
     app.use('/api/v2/admin/companies/:companyId/label-resource-assignments', createResourceAssignmentRouter({ service: resourceAssignments, authenticate, authorizeAdmin: requireRoles('platform_admin') }));
     app.locals.reconciliation = reconciliation;
-    app.use('/api/v2/admin', createLifecycleRouter({ service: createLifecycleService({ database }), authenticate, authorizeAdmin: requireRoles('platform_admin') }));
+    app.use('/api/v2/admin', createLifecycleRouter({
+      service: createLifecycleService({ database, notifications: notificationService }),
+      authenticate,
+      authorizeAdmin: requireRoles('platform_admin'),
+    }));
     app.use('/api/v2/admin', createProvisioningRouter({
       database,
       reconciliation,
@@ -234,6 +259,7 @@ function createApp({
     if (asyncOperations) {
       app.locals.outbox = createOutboxWorker({
         database, bindings: bindingService,
+        notifications: notificationService,
         onEvent: (event) => metrics.inc('esl_v2_outbox_events_total', { event }),
       });
       app.locals.outboxHealth = {

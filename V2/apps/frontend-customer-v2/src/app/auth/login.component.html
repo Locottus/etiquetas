@@ -3,19 +3,61 @@
     <div class="brand-lockup"><span class="brand-mark">fp</span><span>fast-price<small>{{ locale.t('portal') }}</small></span><label class="login-language"><span>{{ locale.t('language') }}</span><select [value]="locale.currentLanguage()" (change)="locale.setLanguage($any($event.target).value)">@for (language of locale.availableLanguages; track language.code) {<option [value]="language.code" [selected]="locale.currentLanguage() === language.code">{{ language.label }}</option>}</select></label></div>
     <div class="portal-badge"><span>{{ locale.t('portal') }}</span><strong>V2</strong></div>
     <p class="eyebrow">{{ locale.t('secureAccess') }}</p>
-    <h1>{{ locale.t('loginTitle') }}</h1>
-    <p class="auth-intro">{{ locale.t('loginHelp') }}</p>
-    <form [formGroup]="form" (ngSubmit)="submit()">
-      <label for="customer-email">{{ locale.t('email') }}</label>
-      <input id="customer-email" type="email" formControlName="email" autocomplete="username" placeholder="you@company.com" required>
-      <label for="customer-password">{{ locale.t('password') }}</label>
-      <input id="customer-password" type="password" formControlName="password" autocomplete="current-password" required>
-      @if (sessionNotice() && !errorMessage()) { <p class="auth-error" role="status">{{ sessionNotice() }}</p> }
-      @if (errorMessage()) { <p class="auth-error" role="alert">{{ errorMessage() }}</p> }
-      <button class="submit-button" type="submit" [disabled]="form.invalid || loading()">
-        <span>{{ loading() ? locale.t('signingIn') : locale.t('signIn') }}</span><svg lucideArrowRight [size]="17" aria-hidden="true"></svg>
-      </button>
-    </form>
+    @if (passwordReset()) {
+      <h1>{{ locale.t('resetPasswordTitle') }}</h1>
+      <p class="auth-status" role="status">{{ locale.t('passwordResetComplete') }}</p>
+      <button class="submit-button" type="button" (click)="backToSignIn()">{{ locale.t('backToSignIn') }}</button>
+    } @else if (resetToken()) {
+      <h1>{{ locale.t('resetPasswordTitle') }}</h1>
+      <p class="auth-intro">{{ locale.t('resetPasswordHelp') }}</p>
+      <form [formGroup]="resetForm" (ngSubmit)="submitReset()">
+          <label for="reset-password">{{ locale.t('newPassword') }}</label>
+          <input id="reset-password" type="password" formControlName="newPassword" autocomplete="new-password" required>
+          @if (resetForm.controls.newPassword.errors?.['maxBytes']) {
+            <p class="auth-error" role="alert">{{ locale.t('passwordTooLong') }}</p>
+          }
+          <label for="reset-password-confirmation">{{ locale.t('confirmPassword') }}</label>
+          <input id="reset-password-confirmation" type="password" formControlName="confirmation" autocomplete="new-password" required>
+          @if (errorMessage()) { <p class="auth-error" role="alert">{{ errorMessage() }}</p> }
+          @if (resetForm.controls.newPassword.value && resetForm.controls.confirmation.value && resetForm.controls.newPassword.value !== resetForm.controls.confirmation.value) {
+            <p class="auth-error" role="alert">{{ locale.t('passwordMismatch') }}</p>
+          }
+          <button class="submit-button" type="submit" [disabled]="resetForm.invalid || loading() || resetForm.controls.newPassword.value !== resetForm.controls.confirmation.value">
+            <span>{{ loading() ? locale.t('savingPassword') : locale.t('resetPassword') }}</span><svg lucideArrowRight [size]="17" aria-hidden="true"></svg>
+          </button>
+      </form>
+    } @else if (recoveryMode()) {
+      <h1>{{ locale.t('forgotPasswordTitle') }}</h1>
+      <p class="auth-intro">{{ locale.t('forgotPasswordHelp') }}</p>
+      @if (recoverySent()) {
+        <p class="auth-status" role="status">{{ locale.t('recoveryRequestAccepted') }}</p>
+        <button class="submit-button" type="button" (click)="recoveryMode.set(false)">{{ locale.t('backToSignIn') }}</button>
+      } @else {
+        <form [formGroup]="recoveryForm" (ngSubmit)="requestReset()">
+          <label for="recovery-email">{{ locale.t('email') }}</label>
+          <input id="recovery-email" type="email" formControlName="email" autocomplete="email" required>
+          @if (errorMessage()) { <p class="auth-error" role="alert">{{ errorMessage() }}</p> }
+          <button class="submit-button" type="submit" [disabled]="recoveryForm.invalid || loading()">
+            <span>{{ loading() ? locale.t('working') : locale.t('requestPasswordReset') }}</span><svg lucideArrowRight [size]="17" aria-hidden="true"></svg>
+          </button>
+        </form>
+      }
+    } @else {
+      <h1>{{ locale.t('loginTitle') }}</h1>
+      <p class="auth-intro">{{ locale.t('loginHelp') }}</p>
+      <form [formGroup]="form" (ngSubmit)="submit()">
+        <label for="customer-email">{{ locale.t('email') }}</label>
+        <input id="customer-email" type="email" formControlName="email" autocomplete="username" placeholder="you@company.com" required>
+        <label for="customer-password">{{ locale.t('password') }}</label>
+        <input id="customer-password" type="password" formControlName="password" autocomplete="current-password" required>
+        @if (sessionNotice() && !errorMessage()) { <p class="auth-error" role="status">{{ sessionNotice() }}</p> }
+        @if (errorMessage()) { <p class="auth-error" role="alert">{{ errorMessage() }}</p> }
+        <button class="submit-button" type="submit" [disabled]="form.invalid || loading()">
+          <span>{{ loading() ? locale.t('signingIn') : locale.t('signIn') }}</span><svg lucideArrowRight [size]="17" aria-hidden="true"></svg>
+        </button>
+      </form>
+      <button class="recovery-link" type="button" (click)="startRecovery()">{{ locale.t('forgotPassword') }}</button>
+    }
     <p class="security-note"><svg lucideShieldCheck [size]="15" aria-hidden="true"></svg>{{ locale.t('security') }}</p>
   </section>
   <aside class="customer-photo">

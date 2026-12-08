@@ -123,6 +123,14 @@ export class V2AuthService {
     }
   }
 
+  async requestPasswordReset(email: string): Promise<void> {
+    await firstValueFrom(this.http.post('/api/v2/auth/password/forgot', { email }));
+  }
+
+  async resetPassword(token: string, newPassword: string): Promise<void> {
+    await firstValueFrom(this.http.post('/api/v2/auth/password/reset', { token, newPassword }));
+  }
+
   getToken(): string | null {
     const session = this.session();
     const claims = session?.accessToken ? decodeClaims(session.accessToken) : null;

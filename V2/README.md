@@ -52,6 +52,7 @@ currently implemented or production-ready.
 For a complete Windows/PowerShell walkthrough, including both Angular portals, see [Manual para levantar ESL CRM V2](./docs/LEVANTAR-V2.md).
 User manuals for the deployed portals are available at [Administrator V2 manual](./docs/MANUAL_USUARIO_ADMIN_V2.md) and [Customer V2 manual](./docs/MANUAL_USUARIO_CLIENTE_V2.md).
 For automated serverless AWS deployments (ECS Fargate + S3/CloudFront), see [Deploy AWS serverless automatico](./docs/DEPLOY_AWS_SERVERLESS_AUTOMATICO.md).
+The notification architecture, AWS configuration, security boundaries, validation status and remaining event integrations are documented in [AWS notifications](./docs/NOTIFICACIONES_AWS.md).
 
 ## Multiprovider workspace improvements
 

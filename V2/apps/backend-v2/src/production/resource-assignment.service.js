@@ -8,7 +8,7 @@ const { fromRow } = require('./product-fingerprint');
 const activeStates = ['queued', 'sending', 'unknown'];
 const failure = (code, status = 409) => Object.assign(new Error(code), { code, status });
 
-function createResourceAssignmentService({ database, registry, logger = console }) {
+function createResourceAssignmentService({ database, registry, logger = console, notifications = null }) {
   const adapterFor = (key) => registry.list().find((adapter) => adapter.adapterKey === key && adapter.simulated !== true);
   const capability = (kind) => kind === 'template' ? 'templateAssignment' : 'accessPointAssignment';
   const context = (row) => ({ id: row.connection_id, companyId: row.company_id, config: row.config, secretVersion: row.secret_version });
@@ -191,6 +191,25 @@ function createResourceAssignmentService({ database, registry, logger = console 
         [job.id, state === 'failed' ? 'failed' : 'pending', state === 'unknown' ? 'OPERATION_OUTCOME_UNKNOWN' : error.code ?? 'RESOURCE_ASSIGNMENT_FAILED']);
       });
       logger.error('Label resource assignment requires attention', { operationId: job.id, code: error.code ?? error.name });
+      if (state === 'failed' || state === 'unknown') {
+        try {
+          await notifications?.publishOperational?.({
+            type: 'provisioning.failed',
+            eventId: job.id,
+            correlationId: job.correlation_id,
+            data: {
+              operationId: job.id,
+              operationStatus: state === 'unknown' ? 'label_assignment_unknown' : 'label_assignment_failed',
+              errorCode: error.code ?? 'RESOURCE_ASSIGNMENT_FAILED',
+            },
+          });
+        } catch (notificationError) {
+          logger.error('Label assignment failure notification could not be published', {
+            operationId: job.id,
+            code: notificationError.code ?? notificationError.name,
+          });
+        }
+      }
     }
     return 1;
   }

@@ -5,7 +5,7 @@
 // flagged retryable that provably did not reach the provider are retried, with exponential backoff.
 function createOutboxWorker({
   database, bindings, batchSize = 5, leaseMs = 60_000, baseBackoffMs = 2_000, breakerThreshold = 3, breakerOpenMs = 30_000,
-  now = () => Date.now(), logger = console, onEvent = () => {},
+  now = () => Date.now(), logger = console, onEvent = () => {}, notifications = null,
 }) {
   const breakers = new Map();
   const seconds = (ms) => ms / 1000;
@@ -72,6 +72,23 @@ function createOutboxWorker({
         await finish(row, 'dead', error.code ?? error.name);
         onEvent('dead');
         logger.error('Outbox job exhausted retries', { operationId: row.operation_id, code: error.code });
+        try {
+          await notifications?.publishOperational?.({
+            type: 'provisioning.failed',
+            eventId: row.operation_id,
+            correlationId: row.payload.correlationId,
+            data: {
+              operationId: row.operation_id,
+              operationStatus: 'provider_operation_failed',
+              errorCode: error.code ?? 'PROVIDER_OPERATION_FAILED',
+            },
+          });
+        } catch (notificationError) {
+          logger.error('Provider failure notification could not be published', {
+            operationId: row.operation_id,
+            code: notificationError.code ?? notificationError.name,
+          });
+        }
       } else {
         await finish(row, 'queued', error.code ?? error.name, baseBackoffMs * 2 ** (row.attempts - 1));
         onEvent('retry');

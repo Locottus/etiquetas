@@ -21,7 +21,7 @@ function parseFile(buffer, maxRows) {
   });
 }
 
-function createAsyncImportService({ database, productSync, environment = process.env, batchSize = 250, logger = console }) {
+function createAsyncImportService({ database, productSync, notifications = null, environment = process.env, batchSize = 250, logger = console }) {
   const maxRows = Math.min(100000, Math.max(1000, Number(environment.V2_ASYNC_IMPORT_MAX_ROWS) || 50000));
 
   async function enqueue({ companyId, storeId, requestedBy, filename, buffer, commit, sync, idempotencyKey, correlationId }) {
@@ -106,6 +106,7 @@ function createAsyncImportService({ database, productSync, environment = process
       attempts = attempts + 1,updated_at = NOW() WHERE id = (SELECT id FROM esl_import_jobs WHERE status = 'queued'
         OR (status = 'running' AND lease_until < NOW()) ORDER BY created_at,id LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING *`, [token])).rows[0];
     if (!job) return 0;
+    let notification = null;
     try {
       const actor = (await database.query(`SELECT id,role FROM app_users WHERE id = $1 AND role = 'platform_admin' AND active
         AND valid_from <= NOW() AND (valid_until IS NULL OR valid_until >= NOW())`, [job.requested_by])).rows[0];
@@ -137,10 +138,44 @@ function createAsyncImportService({ database, productSync, environment = process
       }
       await database.query(`UPDATE esl_import_jobs SET status = 'completed',summary = $3,lease_token = NULL,lease_until = NULL,
         file_ciphertext = CASE WHEN commit_requested THEN NULL ELSE file_ciphertext END,updated_at = NOW() WHERE id = $1 AND lease_token = $2 AND status = 'running'`, [job.id, token, JSON.stringify(summary)]);
+      const failedItems = (summary.errors ?? 0) + (summary.providerSync?.failed ?? 0);
+      notification = {
+        type: failedItems ? 'provisioning.failed' : 'provisioning.completed',
+        data: {
+          operationId: job.id,
+          operationStatus: failedItems ? 'completed_with_errors' : 'completed',
+          totalItems: summary.totalRows,
+          successfulItems: (summary.created ?? 0) + (summary.updated ?? 0) + (summary.unchanged ?? 0) + (summary.inactive ?? 0),
+          failedItems,
+        },
+      };
     } catch (error) {
       const code = typeof error.code === 'string' && /^[A-Z0-9_]{1,100}$/.test(error.code) ? error.code : 'IMPORT_FAILED';
       await database.query("UPDATE esl_import_jobs SET status = 'failed',error_code = $3,lease_token = NULL,lease_until = NULL,updated_at = NOW() WHERE id = $1 AND lease_token = $2 AND status = 'running'", [job.id, token, code]);
       logger.error('Product import failed', { jobId: job.id, correlationId: job.correlation_id, code });
+      notification = {
+        type: 'provisioning.failed',
+        data: {
+          operationId: job.id,
+          operationStatus: 'failed',
+          totalItems: job.total_rows ?? 0,
+          successfulItems: job.processed_rows ?? 0,
+          failedItems: Math.max(1, (job.total_rows ?? 0) - (job.processed_rows ?? 0)),
+        },
+      };
+    }
+    if (notification && notifications) {
+      try {
+        await notifications.notify({
+          ...notification,
+          companyId: job.company_id,
+          requestedBy: job.requested_by,
+          eventId: `${job.id}:terminal`,
+          correlationId: job.correlation_id,
+        });
+      } catch (error) {
+        logger.error('Provisioning completion notification could not be queued', { jobId: job.id, code: error.code ?? error.name });
+      }
     }
     return 1;
   }

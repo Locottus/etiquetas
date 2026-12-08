@@ -20,11 +20,12 @@ import { BarcodeScannerComponent } from '../scanner/barcode-scanner.component';
 import { LocalizationService } from '../core/localization.service';
 import { ViewStateService } from '../core/view-state.service';
 import { AssistantComponent } from '../assistant/assistant.component';
+import { NotificationPreferencesComponent } from '../notifications/notification-preferences.component';
 
-type CustomerView = 'overview' | 'products' | 'labels' | 'bindings';
+type CustomerView = 'overview' | 'products' | 'labels' | 'bindings' | 'notifications';
 type CaptureTarget = 'product' | 'label';
 interface PersistedView { view: CustomerView; search: string; provider: string; connection: string; state: string }
-const VIEWS: CustomerView[] = ['overview', 'products', 'labels', 'bindings'];
+const VIEWS: CustomerView[] = ['overview', 'products', 'labels', 'bindings', 'notifications'];
 
 @Component({
   selector: 'app-root',
@@ -42,7 +43,8 @@ const VIEWS: CustomerView[] = ['overview', 'products', 'labels', 'bindings'];
     LucideChevronLeft, LucideChevronRight,
     LoginComponent,
     BarcodeScannerComponent,
-    AssistantComponent
+    AssistantComponent,
+    NotificationPreferencesComponent
   ],
   templateUrl: './app-shell.component.html',
   styleUrl: './app-shell.component.css'
@@ -204,7 +206,7 @@ export class AppShellComponent {
 
   catalogChanged(debounce = true): void {
     if (this.queryTimer) clearTimeout(this.queryTimer);
-    if (!this.workspace.pagination() || this.activeView() === 'overview') return;
+    if (!this.workspace.pagination() || ['overview', 'notifications'].includes(this.activeView())) return;
     if (debounce) this.queryTimer = setTimeout(() => this.changePage(0), 300);
     else this.changePage(0);
   }

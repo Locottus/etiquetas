@@ -5,7 +5,7 @@ const { rateLimit } = require('express-rate-limit');
 const { createProblemDetails } = require('@esl-v2/shared-contracts');
 const uuid = (value) => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 
-function createAsyncImportRouter({ service, authenticate, authorizeAdmin }) {
+function createAsyncImportRouter({ service, authenticate, authorizeAdmin, notifications = null, logger = console }) {
   const router = Router({ mergeParams: true });
   const problem = (request, response, status, code) => response.status(status).type('application/problem+json').json(createProblemDetails({ status, code, title: code, correlationId: request.correlationId }));
   router.use(authenticate, authorizeAdmin, (request, response, next) => uuid(request.params.companyId) ? next() : problem(request, response, 400, 'INVALID_COMPANY_ID'));
@@ -22,6 +22,17 @@ function createAsyncImportRouter({ service, authenticate, authorizeAdmin }) {
     try { filename = decodeURIComponent(request.get('x-file-name') ?? ''); } catch { return problem(request, response, 400, 'IMPORT_FILENAME_INVALID'); }
     const job = await service.enqueue({ companyId: request.params.companyId, storeId, buffer: request.body, filename,
       commit: commit === 'true', sync: sync === 'true', requestedBy: request.auth.sub, idempotencyKey: request.get('idempotency-key'), correlationId: request.correlationId });
+    if (notifications) {
+      try {
+        await notifications.notify({
+          type: 'provisioning.started', companyId: request.params.companyId, requestedBy: request.auth.sub,
+          eventId: job.id, correlationId: request.correlationId,
+          data: { operationId: job.id, operationStatus: 'queued' },
+        });
+      } catch (error) {
+        logger.error('Provisioning start notification could not be queued', { jobId: job.id, code: error.code ?? error.name });
+      }
+    }
     response.status(202).set('Location', `/api/v2/admin/companies/${request.params.companyId}/imports/${job.id}`).json(job);
   }));
   router.get('/', handle(async (request, response) => {

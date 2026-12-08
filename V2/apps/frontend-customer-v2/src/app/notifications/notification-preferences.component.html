@@ -1,0 +1,23 @@
+<section class="page-content notification-preferences" aria-labelledby="notification-preferences-title">
+  <div class="heading-row">
+    <div>
+      <p class="eyebrow">{{ locale.t('accountStatus') }}</p>
+      <h1 id="notification-preferences-title">{{ locale.t('notificationPreferences') }}</h1>
+      <p class="subheading">{{ locale.t('notificationPreferencesHelp') }}</p>
+    </div>
+  </div>
+  @if (loading()) {
+    <p role="status">{{ locale.t('loading') }}</p>
+  } @else {
+    <form (submit)="$event.preventDefault(); save()">
+      <label class="preference">
+        <input type="checkbox" [checked]="enabled()" [disabled]="saving()" (change)="enabled.set($any($event.target).checked)">
+        <span>{{ locale.t('informationalNotifications') }}</span>
+      </label>
+      <p class="security-note">{{ locale.t('securityNotificationsRequired') }}</p>
+      @if (error()) { <p class="feedback error" role="alert">{{ error() }}</p> }
+      @if (saved()) { <p class="feedback" role="status">{{ locale.t('notificationPreferencesSaved') }}</p> }
+      <button class="save-button" type="submit" [disabled]="saving()">{{ saving() ? locale.t('saving') : locale.t('savePreferences') }}</button>
+    </form>
+  }
+</section>

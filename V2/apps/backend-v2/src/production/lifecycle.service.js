@@ -13,7 +13,7 @@ class LifecycleError extends Error {
 
 const statusOf = (active) => (active ? 'active' : 'inactive');
 
-function createLifecycleService({ database }) {
+function createLifecycleService({ database, notifications = null, logger = console }) {
   async function audit(client, { entityType, entityId, companyId = null, active, reason, before, after, actor, context }) {
     await client.query(`INSERT INTO admin_entity_audit_logs
       (entity_type, entity_id, company_id, event_type, reason, actor_user_id, actor_role, before_snapshot, after_snapshot, ip_address, user_agent, correlation_id)
@@ -94,7 +94,7 @@ function createLifecycleService({ database }) {
 
   async function setUserStatus({ userId, active, reason, actor, context }) {
     if (userId === actor.id) throw new LifecycleError(409, 'SELF_STATUS_CHANGE_FORBIDDEN', 'You cannot change the status of your own account');
-    return transaction(database, async (client) => {
+    const result = await transaction(database, async (client) => {
       // Serializes concurrent admin deactivations so the last-admin guard cannot be raced.
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ':admin-user-status', 0))");
       const user = (await client.query(`SELECT user_account.id::text, user_account.email, user_account.role, user_account.active,
@@ -115,6 +115,21 @@ function createLifecycleService({ database }) {
       await audit(client, { entityType: 'user', entityId: userId, companyId: current.companyId, active, reason, before: { active: current.active }, after: { active }, actor, context });
       return { ...after, changed: true };
     });
+    if (result.changed && notifications) {
+      try {
+        await notifications.notify({
+          type: result.active ? 'account.activated' : 'user.disabled',
+          companyId: result.companyId,
+          recipientUserId: result.id,
+          requestedBy: actor.id,
+          eventId: context.correlationId,
+          correlationId: context.correlationId,
+        });
+      } catch (error) {
+        logger.error('Account lifecycle notification could not be queued', { userId, code: error.code ?? error.name });
+      }
+    }
+    return result;
   }
 
   async function listProducts({ companyId, search = '', status = 'all', storeId = null, offset = 0, pageSize = 50 }) {
