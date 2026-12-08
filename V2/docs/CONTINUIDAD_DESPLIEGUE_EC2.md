@@ -35,45 +35,109 @@ Instancias:
 
 ## Estado de la API
 
-El usuario autorizó detener la API actual. Se detuvo únicamente el contenedor `esl-v2-backend`:
-se verificó `running=false`, estado `exited` y ausencia de respuesta en el puerto local 5002. Los
-contenedores Prometheus y Alertmanager seguían activos. La API V2 queda fuera de servicio.
-Verificar nuevamente el estado al retomar y no modificar la ruta de API V1.
+La API fue recuperada: se aplicaron manualmente las migraciones 023 y 024 después de verificar
+el respaldo y su restauración. El contenedor `esl-v2-backend` respondió healthy y
+`https://api.fast-price.com/api/v2/ready` respondió `ready`, con base `ok`. La última imagen
+se reconstruyó desde el checkout remoto `1ef15c2`. No modificar la ruta de API V1.
+El backend local se dejó detenido para evitar dos grupos de workers contra la misma RDS.
 
-## Cambios locales
+El respaldo previo a las migraciones está en el equipo de trabajo:
+`C:\Users\herli\AppData\Local\Temp\esl-v2-backups\esl_v2-2026-12-08T19-57-03-490Z.dump`.
+Su SHA-256 es `2a2a14a77fa408a7704beef3d3991ad20b2c56cdd80510cfe4a81180fdec0e83`.
 
-Se agregó `npm run db:assert-current` al backend. Compara los archivos de migración 011 en adelante
-con el historial de la base y bloquea si faltan, están pendientes o cambió su checksum. Es de solo
-lectura y no aplica migraciones. Las pruebas enfocadas de este control y la configuración de base
-pasaron: 11 pruebas. Los cambios permanecen locales, sin commit ni push.
+## Pipeline EC2 preparado localmente
 
-El migrador manual existente enumera explícitamente 011–022: debe actualizarse el procedimiento
-antes de aplicar migraciones nuevas. Los workers corren dentro del proceso API, por lo que no se
-deben ejecutar dos versiones simultáneamente.
+El workflow manual `.github/workflows/v2-deploy-ec2.yml` prueba backend y frontends, compila
+ambos portales y la imagen backend, publica artefactos identificados por commit y ejecución y
+despliega en orden API, admin, customer mediante SSM. Solo acepta `main`. No aplica migraciones:
+ejecuta `db:assert-current` en el contenedor candidato antes de reemplazar la API. El comando
+compara nombres y checksums de las migraciones con el historial y falla si no coinciden.
+Se comprobó que los servicios SSM instalados por snap estaban activos en las tres instancias.
 
-## Pendiente para la próxima sesión
+La API se reemplaza sin mantener dos servidores de aplicación con workers activos. Si falla el
+arranque o readiness, se intenta restaurar la imagen y Compose anteriores y se comprueba readiness.
+El Compose de cada release se distribuye con el artefacto; `.env` y el certificado permanecen en
+la instancia. Las páginas se publican mediante enlaces a releases locales y se restauran si falla
+la comparación del HTML servido por HTTPS o la comprobación del proxy a `/api/v2/ready`. El primer despliegue conserva el antiguo
+directorio `/var/www/html` bajo `/var/www/fast-price-v2`. Los artefactos se verifican por SHA-256.
+El workflow detiene el despliegue en el primer fallo: si un frontend falla, **no** revierte
+automáticamente servicios ya desplegados. El rollback de aplicación nunca revierte la base.
+Las versiones deben ser compatibles entre sí durante el despliegue secuencial.
 
-- [ ] Verificar el estado real de `esl-v2-backend`, SSM y los servicios. La API V2 fue detenida
-  intencionalmente; acordar con el usuario cuándo volver a ponerla en servicio.
-- [ ] Completar y verificar los permisos del rol GitHub: acceso S3 acotado al bucket de releases,
-  `ssm:SendCommand` limitado a `AWS-RunShellScript` y las tres instancias, y consulta de comandos.
-  `SendCommand` permite ejecución privilegiada en las máquinas autorizadas.
-- [ ] Crear y probar el pipeline para EC2: pruebas del backend, compilación de ambos frontends en
-  GitHub, publicación de artefactos en S3 privado y ejecución mediante SSM. El frontend admin
-  dispone de `npm run build:ec2`; el customer dispone de `npm run build`.
-- [ ] Integrar `db:assert-current` antes de reemplazar la API y validar también su funcionamiento
-  contra una base de pruebas. Adaptar el procedimiento de migraciones manuales para futuras
-  migraciones; no aplicarlas automáticamente.
-- [ ] Definir y probar el reemplazo y rollback del backend sin ejecutar dos instancias con workers,
-  y la publicación y rollback seguros de los archivos estáticos. Verificar espacio disponible,
-  healthchecks, logs y preservación de la configuración y los secretos existentes.
-- [ ] Verificar acceso administrativo real a GitHub y obtener aprobación para la configuración
-  concreta de variables y secretos. Solicitar aprobación separada para hacer push y desplegar.
-- [ ] Revisar el estado de los workflows existentes antes de cualquier push: el de ECS se dispara
-  en `main` y puede aplicar migraciones automáticamente. Conservar ambos workflows existentes.
-- [ ] Antes de producción, comprobar backup y su restauración, readiness y rollback; acordar el
-  orden de despliegue y validar API y frontends tras el cambio. El rollback de la aplicación no
-  revierte la base de datos.
+Las pruebas de los scripts usan Docker aislado y simulan AWS, Docker y HTTP; no sustituyen una
+prueba real de SSM, IAM o del despliegue. Los archivos locales aún no habilitan un pipeline
+operativo en GitHub ni modifican AWS.
+El backend usa `npm ci --install-links` en CI: con enlaces simbólicos, Node en Linux resuelve
+el SDK desde su ubicación original y no encuentra sus dependencias instaladas en la aplicación.
+
+### Política propuesta para GitHub Actions
+
+Propuesta para una política inline del rol `FastPrice-GitHub-V2-Deploy`; **no aplicada**.
+El usuario autorizó crear esta política. El borrador en la consola quedó incompleto: la última
+revisión mostraba solo S3 y no se creó la política. Para continuar, sustituir el contenido del
+editor JSON por el bloque completo siguiente y revisar S3 y SSM antes de crearla.
+Permite subir releases al bucket específico y ejecutar comandos como root en las tres
+instancias mediante `AWS-RunShellScript`. Las consultas SSM requieren `Resource: "*"`,
+según la referencia de autorización de AWS. La confianza OIDC ya limita el rol a `main`.
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "UploadReleases",
+      "Effect": "Allow",
+      "Action": ["s3:PutObject", "s3:AbortMultipartUpload"],
+      "Resource": "arn:aws:s3:::fast-price-v2-deploy-560615624400-us-east-1/releases/*"
+    },
+    {
+      "Sid": "SendDeploymentCommands",
+      "Effect": "Allow",
+      "Action": "ssm:SendCommand",
+      "Resource": [
+        "arn:aws:ssm:us-east-1::document/AWS-RunShellScript",
+        "arn:aws:ec2:us-east-1:560615624400:instance/i-0f884e35a19882167",
+        "arn:aws:ec2:us-east-1:560615624400:instance/i-0120d8aea8830d693",
+        "arn:aws:ec2:us-east-1:560615624400:instance/i-071b5b704ea59c9bb"
+      ]
+    },
+    {
+      "Sid": "ReadCommandStatus",
+      "Effect": "Allow",
+      "Action": ["ssm:ListCommandInvocations", "ssm:GetCommandInvocation"],
+      "Resource": "*"
+    }
+  ]
+}
+```
+
+La política debe revisarse con IAM Access Analyzer y probarse tras su autorización.
+No concede permisos SES/SNS ni permisos IAM. `SendCommand` permite comandos arbitrarios,
+no solo los scripts del pipeline; la protección de `main` y el control sobre quién modifica
+workflows son esenciales. Referencia: [acciones y recursos de SSM](https://docs.aws.amazon.com/service-authorization/latest/reference/list_awssystemsmanager.html).
+
+## Pendiente antes de habilitar o ejecutar
+
+- [ ] Aprobar y configurar permisos del rol `FastPrice-GitHub-V2-Deploy`: `s3:PutObject` limitado
+  al prefijo `releases/*` del bucket privado, `ssm:SendCommand` para el documento
+  `AWS-RunShellScript` y las tres instancias indicadas, más `ssm:ListCommandInvocations` y
+  `ssm:GetCommandInvocation` para seguimiento. Verificar el alcance soportado por cada acción;
+  las acciones de consulta pueden requerir recurso `*`. `SendCommand` permite ejecución
+  privilegiada: revisar específicamente el alcance y quién puede ejecutar el workflow.
+- [ ] Configurar en GitHub las variables `V2_EC2_DEPLOY_BUCKET` con el bucket indicado arriba y
+  `V2_EC2_DEPLOY_ROLE_ARN` con `arn:aws:iam::560615624400:role/FastPrice-GitHub-V2-Deploy`.
+  La confianza OIDC actual exige el subject de la rama `main`; asociar un GitHub Environment
+  cambia ese subject y requiere ajustar la confianza antes de usarlo.
+- [ ] Autorizar por separado el push y la primera ejecución de producción. Revisar antes el
+  workflow ECS existente, que se dispara en `main` y puede aplicar migraciones automáticamente.
+  Los workflows ECS y S3/CloudFront se mantienen sin cambios.
+- [ ] Antes de ejecutar, verificar espacio para imagen, descarga y versiones anteriores; en la
+  última lectura la API tenía aproximadamente 4 GB libres. Verificar SSM, backup restaurable,
+  permisos, configuración, salud, compatibilidad de versiones y plan de recuperación manual.
+  No eliminar imágenes ni releases necesarios para rollback sin comprobar su uso.
+- [ ] Ejecutar una prueba real controlada y comprobar los tres servicios, logs y rollback.
+- [ ] Completar por separado SES/SNS: permisos mínimos para el backend, remitente definitivo y
+  prueba de envío autorizada. Véase `NOTIFICACIONES_AWS.md`.
 
 No sobrescribir el cambio de permisos remoto de `V2/start.sh`. No copiar secretos de `V2/.env` a
 logs, documentación o artefactos. La API tiene espacio libre limitado; verificarlo nuevamente.

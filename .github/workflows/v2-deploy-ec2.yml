@@ -1,0 +1,110 @@
+name: V2 Deploy (EC2)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: v2-ec2-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      AWS_REGION: us-east-1
+      DEPLOY_BUCKET: ${{ vars.V2_EC2_DEPLOY_BUCKET }}
+      DEPLOY_ROLE: ${{ vars.V2_EC2_DEPLOY_ROLE_ARN }}
+      REVISION: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Test deployment and rollback
+        run: docker run --rm -v "$GITHUB_WORKSPACE:/repo:ro" ubuntu:24.04 bash /repo/V2/infrastructure/aws/ec2/test-deploy.sh
+      - name: Test backend
+        working-directory: V2/apps/backend-v2
+        run: |
+          set -euo pipefail
+          npm ci --install-links
+          npm test
+      - name: Test and build administrator
+        working-directory: V2/apps/frontend-administrator-v2
+        run: |
+          set -euo pipefail
+          npm ci
+          npm test
+          npm run build:ec2
+      - name: Test and build customer
+        working-directory: V2/apps/frontend-customer-v2
+        run: |
+          set -euo pipefail
+          npm ci
+          npm test
+          npm run build
+      - name: Package releases
+        run: |
+          set -euo pipefail
+          mkdir release
+          docker build -f V2/apps/backend-v2/Dockerfile -t "fast-price-v2-release:${REVISION}" V2
+          docker save "fast-price-v2-release:${REVISION}" | gzip > release/backend.tar.gz
+          tar -czf release/admin.tar.gz -C V2/apps/frontend-administrator-v2/dist/frontend-administrator-v2/browser .
+          tar -czf release/customer.tar.gz -C V2/apps/frontend-customer-v2/dist/frontend-customer-v2/browser .
+          cp V2/infrastructure/aws/ec2/deploy-backend.sh release/
+          cp V2/infrastructure/aws/ec2/deploy-frontend.sh release/
+          cp V2/docker-compose.rds.yml release/
+      - name: Validate deployment configuration
+        run: |
+          set -euo pipefail
+          [[ "$DEPLOY_BUCKET" =~ ^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$ ]]
+          [[ "$DEPLOY_ROLE" == arn:aws:iam::560615624400:role/FastPrice-GitHub-V2-Deploy ]]
+          [[ "$REVISION" =~ ^[a-f0-9]{40}-[0-9]+-[0-9]+$ ]]
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.DEPLOY_ROLE }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Upload immutable release
+        run: |
+          set -euo pipefail
+          aws s3 cp release/ "s3://${DEPLOY_BUCKET}/releases/${REVISION}/" --recursive --only-show-errors
+      - name: Deploy API, administrator and customer
+        run: |
+          set -euo pipefail
+          deploy() {
+            local instance="$1" script="$2" artifact="$3" extra="$4"
+            local script_sha artifact_sha command id status
+            script_sha=$(sha256sum "release/${script}" | cut -d' ' -f1)
+            artifact_sha=$(sha256sum "release/${artifact}" | cut -d' ' -f1)
+            command="set -eu; f=\$(mktemp); trap 'rm -f \"\$f\"' EXIT; aws s3 cp s3://${DEPLOY_BUCKET}/releases/${REVISION}/${script} \"\$f\" --only-show-errors; echo '${script_sha}  '\"\$f\" | sha256sum -c; bash \"\$f\" '${DEPLOY_BUCKET}' '${REVISION}' '${artifact_sha}' '${extra}'"
+            jq -n --arg command "$command" '{commands: [$command], executionTimeout: ["1800"]}' > ssm-parameters.json
+            id=$(aws ssm send-command --document-name AWS-RunShellScript --instance-ids "$instance" \
+              --parameters file://ssm-parameters.json --timeout-seconds 1800 --query Command.CommandId --output text)
+            for _ in $(seq 1 180); do
+              status=$(aws ssm list-command-invocations --command-id "$id" --details \
+                --query 'CommandInvocations[0].Status' --output text)
+              case "$status" in
+                Success)
+                  aws ssm get-command-invocation --command-id "$id" --instance-id "$instance" \
+                    --query StandardOutputContent --output text
+                  return 0 ;;
+                Failed|Cancelled|TimedOut|Cancelling)
+                  aws ssm get-command-invocation --command-id "$id" --instance-id "$instance" \
+                    --query StandardErrorContent --output text
+                  echo "Deployment failed on ${instance}: ${status}" >&2
+                  return 1 ;;
+                Pending|InProgress|Delayed|None) sleep 10 ;;
+                *) echo "Unexpected SSM status: ${status}" >&2; return 1 ;;
+              esac
+            done
+            echo "Timed out waiting for deployment on ${instance}; inspect SSM before retrying." >&2
+            return 1
+          }
+          deploy i-0f884e35a19882167 deploy-backend.sh backend.tar.gz "$(sha256sum release/docker-compose.rds.yml | cut -d' ' -f1)"
+          deploy i-0120d8aea8830d693 deploy-frontend.sh admin.tar.gz admin
+          deploy i-071b5b704ea59c9bb deploy-frontend.sh customer.tar.gz customer

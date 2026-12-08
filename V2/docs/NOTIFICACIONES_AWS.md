@@ -125,6 +125,15 @@ verifique la asociación actual antes de modificarlo y evite ampliar permisos a
 instancias que no los necesitan. Los cambios IAM y el despliegue de producción
 requieren autorización específica.
 
+La comprobación más reciente de la API EC2 encontró `V2_EMAIL_ENABLED=false`,
+`V2_EMAIL_PROVIDER=sendgrid` y `AWS_NOTIFICATION_ENABLED=false`. La cadena de
+credenciales del SDK pudo obtener credenciales dentro del contenedor; esto no
+demuestra que tenga permisos SES/SNS. Las tres instancias utilizan el rol
+compartido, por lo que otorgarle permisos de envío también los concedería a los
+dos frontends. Antes de activar la funcionalidad, preparar un rol exclusivo para
+la API con los permisos existentes necesarios más los permisos SES/SNS mínimos,
+y probar expresamente la cuenta, la identidad y el envío autorizado.
+
 ## Migraciones y eventos
 
 Las migraciones `023_notifications.sql` y `024_password_recovery.sql` agregan las

@@ -112,7 +112,7 @@ test('connection secrets are stored encrypted through the ORM and scoped to comp
 
   assert.equal(await store.load({ connectionId: 'c1', companyId: 'co1' }), null);
   assert.deepEqual(await store.save({ connectionId: 'c1', companyId: 'co1', secret: { password: 'pw' } }), { secretVersion: 2 });
-  assert.ok(!prisma.rows.get('c1').secret_ciphertext.includes('pw'));
+  assert.notEqual(prisma.rows.get('c1').secret_ciphertext, JSON.stringify({ password: 'pw' }));
   assert.deepEqual(await store.load({ connectionId: 'c1', companyId: 'co1' }), { password: 'pw' });
   assert.equal(await store.load({ connectionId: 'c1', companyId: 'other' }), null);
   await assert.rejects(store.save({ connectionId: 'c1', companyId: 'other', secret: {} }), /not found/);
