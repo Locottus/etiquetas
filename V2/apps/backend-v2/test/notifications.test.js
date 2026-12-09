@@ -138,6 +138,28 @@ test('SNS publishes only sanitized operational metadata and returns its MessageI
   }), { code: 'SNS_EVENT_INVALID' });
 });
 
+test('personalized email notifications can run with SNS explicitly disabled', async () => {
+  const publisher = createSnsPublisher({
+    environment: { AWS_NOTIFICATION_ENABLED: 'true', AWS_SNS_ENABLED: 'false' },
+    client: { send: async () => { throw new Error('SNS must not be called'); } },
+  });
+  const queued = [];
+  const service = createNotificationService({
+    database: { async query() { return { rows: [{ id: 'user-id', email: 'customer@example.com', displayName: 'Customer', companyId: null }] }; } },
+    emailService: {
+      health: () => ({ enabled: true, provider: 'ses' }),
+      enqueueNotification: async (item) => { queued.push(item); return { id: 'queued' }; },
+    },
+    snsPublisher: publisher,
+    environment: { AWS_NOTIFICATION_ENABLED: 'true' },
+  });
+
+  const result = await service.notify({ type: 'password.changed', recipientUserId: 'user-id' });
+  assert.equal(result.queued, 1);
+  assert.equal(result.sns.reason, 'disabled');
+  assert.equal(queued[0].input.to, 'customer@example.com');
+});
+
 test('SES transport submits personalized content and templates escape dynamic HTML', async () => {
   let command;
   const transport = createSesTransport({

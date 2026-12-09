@@ -9,7 +9,7 @@ function createSnsPublisher({ environment = process.env, client = null } = {}) {
 
   function health() {
     return {
-      enabled: environment.AWS_NOTIFICATION_ENABLED === 'true',
+      enabled: (environment.AWS_SNS_ENABLED || environment.AWS_NOTIFICATION_ENABLED) === 'true',
       configured: Boolean(topicArn && /^arn:aws:sns:us-east-1:\d{12}:[A-Za-z0-9_-]{1,256}$/.test(topicArn)),
       region,
     };

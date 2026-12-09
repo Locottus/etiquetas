@@ -68,6 +68,7 @@ Para desarrollo, configure en `V2/.env` (no versionar secretos):
 AWS_REGION=us-east-1
 AWS_SNS_TOPIC_ARN=
 AWS_NOTIFICATION_ENABLED=false
+AWS_SNS_ENABLED=false
 V2_EMAIL_ENABLED=false
 V2_EMAIL_PROVIDER=ses
 V2_EMAIL_FROM=
@@ -78,7 +79,10 @@ V2_SECRET_ENCRYPTION_KEY=
 Habilite las notificaciones solo después de comprobar el remitente, el ARN y los
 permisos:
 
-- `AWS_NOTIFICATION_ENABLED=true` habilita los eventos funcionales y SNS.
+- `AWS_NOTIFICATION_ENABLED=true` habilita los eventos funcionales.
+- `AWS_SNS_ENABLED=false` desactiva SNS sin desactivar las notificaciones por
+  correo. Si se omite o está vacío, SNS conserva el valor de
+  `AWS_NOTIFICATION_ENABLED` por compatibilidad.
 - `V2_EMAIL_ENABLED=true` habilita la cola y el worker de correo.
 - SNS puede operar sin correo personalizado habilitado; en ese modo se publican
   los eventos al Topic y se omite la cola SES/SendGrid.
