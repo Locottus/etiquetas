@@ -45,6 +45,7 @@ services:
       AWS_REGION: ${AWS_REGION:-us-east-1}
       AWS_SNS_TOPIC_ARN: ${AWS_SNS_TOPIC_ARN:-}
       V2_CUSTOMER_URL: ${V2_CUSTOMER_URL:-http://localhost:4203}
+      V2_ADMIN_URL: ${V2_ADMIN_URL:-http://localhost:4202}
       V2_AI_ASSISTANT_EXPERIMENTAL: ${V2_AI_ASSISTANT_EXPERIMENTAL:-false}
     volumes:
       - type: bind

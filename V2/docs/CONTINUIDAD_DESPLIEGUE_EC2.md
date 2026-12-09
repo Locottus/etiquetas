@@ -35,6 +35,13 @@ Instancias:
 
 ## Estado de la API
 
+El 08/12/2026 se activaron las notificaciones por SES y se desactivó SNS de
+forma independiente. Tras el despliegue, el backend quedó saludable y readiness
+público respondió `200`, con base `ok`. Se confirmó la recepción de un envío
+directo desde el transporte SES del contenedor; la cola y la recuperación
+funcional siguen pendientes de prueba. Configuración y alcance IAM en
+[Notificaciones AWS](./NOTIFICACIONES_AWS.md).
+
 La API fue recuperada: se aplicaron manualmente las migraciones 023 y 024 después de verificar
 el respaldo y su restauración. El contenedor `esl-v2-backend` respondió healthy y
 `https://api.fast-price.com/api/v2/ready` respondió `ready`, con base `ok`. La última imagen

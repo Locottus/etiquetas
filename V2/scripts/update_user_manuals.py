@@ -42,7 +42,7 @@ LIMITS = [
     "El menú Empresas sigue siendo informativo: el alta funcional está en Conexiones de proveedor, donde se crean empresas y sucursales canónicas. El cliente no da de alta productos/etiquetas desde las listas de consulta; usa el canal administrador.",
     "Quedan pendientes el reconocimiento y detalle accionable de alertas, historial completo/exportación de errores de importación, selección individual fijada fuera de página y unificación de idiomas del wizard. Las tablas móviles tienen scroll interno.",
     "La cámara física y el lector handheld requieren validación en el dispositivo y permisos adecuados. Las pruebas de navegador con captura escrita no certifican la cámara.",
-    "Email sigue desactivado y sin integración con eventos ni frontends. Las reglas Prometheus no provisionan automáticamente un receptor externo de alertas.",
+    "Las notificaciones por correo usan SES en producción; el flujo de recuperación completo aún requiere una prueba autorizada. Las reglas Prometheus no provisionan automáticamente un receptor externo de alertas.",
 ]
 CUSTOMER = {
     "4.1. Consultar el catálogo": CATALOG,
@@ -79,7 +79,7 @@ ADMIN = {
     ],
     "4.13. Operaciones": [
         "Operaciones muestra salud operativa, colas, workers e historial. La salud se actualiza aproximadamente cada 15 segundos con la pestaña visible; Actualizar estado solicita una lectura nueva.",
-        "Revisa pendientes, en proceso, fallidos, desconocidos y tiempo vencido en productos, importaciones, recursos, vinculaciones y email. Email está desactivado: aparecer en la tabla no implica envío de correos.",
+        "Revisa pendientes, en proceso, fallidos, desconocidos y tiempo vencido en productos, importaciones, recursos, vinculaciones y email. SES está habilitado en producción; una aceptación no confirma la entrega en el buzón.",
         "Los workers muestran estado, heartbeat y último éxito. Desactivado no es fallo; heartbeat prueba vida, no progreso físico. QUEUE_STALLED/WORKER_MISSING requieren al operador. QUEUE_FAILED/WORKER_ERROR requieren revisar el trabajo. OUTCOME_UNKNOWN requiere conciliación antes de repetir.",
         "Los fallos históricos pueden permanecer visibles; no existe reconocimiento de alertas. El historial permite filtrar por empresa, proveedor, texto, estado y fechas, ordenar y paginar. Detalles muestra el alcance; incluye la correlación al reportar una incidencia, sin credenciales.",
         "En móvil, desplaza las tablas horizontalmente dentro de su contenedor. Prometheus requiere configuración operativa y un receptor externo por separado; no activa email de negocio.",

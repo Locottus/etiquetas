@@ -147,7 +147,7 @@ function createAuthService({
     const reset = await transaction(database, async (client) => {
       await client.query("DELETE FROM esl_password_reset_tokens WHERE expires_at < NOW() - INTERVAL '30 days'");
       const user = (await client.query(`SELECT user_account.id::text, user_account.company_id::text AS "companyId",
-          user_account.active, user_account.valid_from AS "validFrom", user_account.valid_until AS "validUntil"
+          user_account.role, user_account.active, user_account.valid_from AS "validFrom", user_account.valid_until AS "validUntil"
         FROM app_users AS user_account LEFT JOIN companies AS company ON company.id = user_account.company_id
         WHERE LOWER(user_account.email) = $1 AND user_account.active
           AND user_account.valid_from <= NOW() AND (user_account.valid_until IS NULL OR user_account.valid_until >= NOW())
@@ -166,7 +166,12 @@ function createAuthService({
 
     if (reset && notifications) {
       try {
-        const baseUrl = new URL(environment.V2_CUSTOMER_URL ?? 'http://localhost:4203');
+        const portalUrl = reset.role === 'platform_admin'
+          ? environment.V2_ADMIN_URL
+          : environment.V2_CUSTOMER_URL;
+        const baseUrl = new URL(portalUrl ?? (reset.role === 'platform_admin'
+          ? 'http://localhost:4202'
+          : 'http://localhost:4203'));
         if (baseUrl.protocol !== 'https:' && baseUrl.hostname !== 'localhost' && baseUrl.hostname !== '127.0.0.1') {
           throw Object.assign(new Error('Customer portal URL must use HTTPS.'), { code: 'CUSTOMER_URL_NOT_SECURE' });
         }

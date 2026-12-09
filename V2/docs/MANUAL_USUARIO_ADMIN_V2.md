@@ -9,11 +9,27 @@
 
 - Portal administrador: https://admin.fast-price.com/
 
+La disponibilidad de esta dirección no se confirmó en la última comprobación.
+`www.admin.fast-price.com` no resolvió por DNS; confirmar la URL operativa.
+
 ## 2) Acceso
 
 1. Ingresar con usuario y contraseña.
 2. Validar que el rol sea administrador.
 3. Confirmar empresa objetivo antes de ejecutar acciones de precios, promociones o exportación.
+
+### Usuarios y contraseñas
+
+En **Usuarios**, un administrador autenticado puede crear cuentas, cambiar su
+propia contraseña con la actual o restablecer la de otro usuario. Al cambiar una
+contraseña se cierran las sesiones afectadas. Las contraseñas requieren al menos
+12 caracteres y hasta 72 bytes UTF-8.
+
+V2 tiene configurados avisos por correo para la creación de usuarios y cambios
+de contraseña. La invitación no incluye la contraseña; entrégala por un canal
+seguro. La recuperación de contraseña desde la pantalla de acceso de Admin aún
+no está implementada: contacta a otro administrador autorizado. Está pendiente
+probar los avisos y la recuperación funcional de extremo a extremo.
 
 ## 3) Módulos principales
 

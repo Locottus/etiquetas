@@ -8,7 +8,15 @@ describe('LoginComponent portal identification', () => {
     vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }));
     await TestBed.configureTestingModule({
       imports: [LoginComponent],
-      providers: [{ provide: V2AuthService, useValue: { endReason: signal(null) } }]
+      providers: [{
+        provide: V2AuthService,
+        useValue: {
+          endReason: signal(null),
+          login: vi.fn(),
+          requestPasswordReset: vi.fn().mockResolvedValue(undefined),
+          resetPassword: vi.fn().mockResolvedValue(undefined),
+        }
+      }]
     }).compileComponents();
   });
 

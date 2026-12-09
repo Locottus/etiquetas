@@ -62,4 +62,20 @@ describe('Admin V2AuthService', () => {
     expect(service.isAuthenticated()).toBe(true);
     expect(service.isAdministrator()).toBe(true);
   });
+
+  it('requests and submits password recovery through the auth endpoints', async () => {
+    const service = TestBed.inject(V2AuthService);
+    const requestPromise = service.requestPasswordReset('admin@fast-price.local');
+    TestBed.inject(HttpTestingController).expectOne('/api/v2/auth/password/forgot').flush({ accepted: true });
+    await requestPromise;
+
+    const resetPromise = service.resetPassword('single-use-token', 'new-secure-password');
+    const resetRequest = TestBed.inject(HttpTestingController).expectOne('/api/v2/auth/password/reset');
+    expect(resetRequest.request.body).toEqual({
+      token: 'single-use-token',
+      newPassword: 'new-secure-password',
+    });
+    resetRequest.flush(null, { status: 204, statusText: 'No Content' });
+    await resetPromise;
+  });
 });

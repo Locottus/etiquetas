@@ -1,5 +1,20 @@
 # Pendientes y continuidad V2
 
+## Estado de correo en producción (08/12/2026)
+
+- API V2 y base: readiness público `200`, `database: ok`; backend saludable
+  después del despliegue. Notificaciones y worker de correo habilitados con SES
+  en `us-east-1`, remitente `no-reply@fast-price.com`; SNS desactivado.
+- Una prueba directa con el transporte SES del backend fue aceptada y su
+  destinatario confirmó la recepción. No se probó la cola ni un recorrido real
+  de recuperación de contraseña de extremo a extremo.
+- La URL de recuperación configurada es `https://www.fast-price.com/`.
+  La recuperación desde la pantalla de acceso de Admin queda pendiente.
+  `www.admin.fast-price.com` no resolvió por DNS y la disponibilidad de
+  `admin.fast-price.com` no se confirmó en la última comprobación.
+- El rol `FastPrice-EC2-SSM` comparte el permiso restringido de SES con otras
+  instancias; evaluar un rol exclusivo para la API.
+
 ## Estado y prioridades vigentes (28/11/2026)
 
 Esta sección prevalece sobre las notas históricas inferiores. Una respuesta 200,
@@ -40,6 +55,14 @@ funciones nuevas de listas no quedó verificado por un flujo autenticado.
    sus pruebas; evaluar guías de varios pasos y persistencia de propuestas con
    confirmación y límites de privacidad. Son mejoras futuras, no condiciones
    para certificar el alcance inicial.
+6. **Recuperación de contraseña en Admin:** agregar al portal administrador la
+   solicitud y el restablecimiento de contraseña por correo, integrados con el
+   backend y SES. Implementación local incorporada: la pantalla Admin ya solicita
+   el enlace y procesa el token; el backend selecciona `V2_ADMIN_URL` para cuentas
+   administradoras. URL pública confirmada: `https://admin.fast-price.com/`;
+   configurada en el `.env` local. Sigue pendiente configurarla en producción y
+   probar el flujo completo con una cuenta autorizada, incluidos enlaces vencidos
+   o ya utilizados.
 
 ## Asistencia contextual y navegación (código local)
 

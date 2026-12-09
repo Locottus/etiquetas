@@ -51,6 +51,27 @@ presupuesto de la empresa o el global, no se aceptan nuevas consultas.
 1. Ingresar con usuario y contraseña de cliente.
 2. Si se usa modo soporte con administrador de plataforma, seleccionar empresa antes de operar.
 
+### Recuperar contraseña
+
+1. En la pantalla de acceso, selecciona **¿Olvidaste tu contraseña?** e ingresa
+   tu correo de trabajo.
+2. Selecciona **Enviar enlace**. Por seguridad, la respuesta no confirma si
+   existe una cuenta; si está activa, revisa tu bandeja de entrada y spam.
+3. Abre el enlace y escribe y confirma una contraseña nueva de al menos
+   12 caracteres y hasta 72 bytes UTF-8. El enlace vence a los 30 minutos y
+   solo puede utilizarse una vez.
+4. Vuelve a iniciar sesión. Si el enlace venció o ya se usó, solicita otro;
+   si no llega el correo, contacta al administrador. No compartas el enlace.
+
+El envío de prueba de SES llegó al destinatario, pero aún está pendiente probar
+este recorrido completo de recuperación con una cuenta autorizada.
+
+### Preferencias de notificaciones
+
+En **Notificaciones** puedes habilitar o deshabilitar avisos informativos y
+operativos por correo. Los avisos de seguridad, como cambios de contraseña y
+estado de cuenta, no se deshabilitan con esa preferencia.
+
 ## 3) Vistas principales
 
 - **Overview**: estado general del workspace.

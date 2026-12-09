@@ -34,6 +34,34 @@ El envío SES/SNS utiliza AWS SDK v3 y la cadena estándar de credenciales del S
 (por ejemplo, IAM Role en AWS o perfil/credenciales temporales localmente). No se
 requieren claves de acceso en el código ni en archivos versionados.
 
+## Estado de producción (08/12/2026)
+
+El backend de API V2 fue recreado y quedó saludable; el readiness público
+respondió `200` con `database: ok`. La configuración activa es:
+
+```env
+AWS_NOTIFICATION_ENABLED=true
+AWS_SNS_ENABLED=false
+V2_EMAIL_ENABLED=true
+V2_EMAIL_PROVIDER=ses
+V2_EMAIL_FROM=no-reply@fast-price.com
+AWS_REGION=us-east-1
+V2_CUSTOMER_URL=https://www.fast-price.com/
+V2_ADMIN_URL=https://admin.fast-price.com/
+```
+
+El rol `FastPrice-EC2-SSM` tiene la política inline
+`FastPriceSesSendEmailNoReply`: permite `ses:SendEmail` solo para la identidad
+`fast-price.com` de `us-east-1` y el remitente indicado. El rol también es
+utilizado por instancias frontend; evaluar un rol exclusivo para la API.
+SNS no está configurado ni habilitado para estas notificaciones.
+
+Un mensaje autorizado se envió directamente desde el contenedor usando el
+transporte SES del backend y el destinatario confirmó su recepción. Esa prueba
+no recorrió la cola, las plantillas ni la recuperación de contraseña. El portal
+cliente implementa recuperación; el portal administrador aún no tiene pantalla
+propia. Falta validar el flujo completo con una cuenta autorizada.
+
 ## Estado de AWS
 
 La consola de la cuenta confirmada por el usuario muestra en `us-east-1` un Topic
@@ -46,7 +74,7 @@ arn:aws:sns:us-east-1:560615624400:fast-price-notifications
 
 No coincide con el nombre solicitado `fast-price-v2-notifications`. Reutilizarlo
 implica que sus suscriptores actuales también recibirán las publicaciones de V2.
-No se crearon Topics ni suscripciones, no se cambió una política SNS/IAM y no se
+No se crearon Topics ni suscripciones, no se cambió una política de SNS y no se
 publicó ningún mensaje. La CLI local devolvió `InvalidClientTokenId` y las
 variables de entorno locales corresponden a otra cuenta; no se deben usar para
 acceder a esta cuenta. Configure `AWS_SNS_TOPIC_ARN` con el ARN autorizado en el
@@ -76,8 +104,8 @@ V2_CUSTOMER_URL=http://localhost:4203
 V2_SECRET_ENCRYPTION_KEY=
 ```
 
-Habilite las notificaciones solo después de comprobar el remitente, el ARN y los
-permisos:
+Habilite las notificaciones solo después de comprobar el remitente y los
+permisos; si se utiliza SNS, compruebe también el Topic:
 
 - `AWS_NOTIFICATION_ENABLED=true` habilita los eventos funcionales.
 - `AWS_SNS_ENABLED=false` desactiva SNS sin desactivar las notificaciones por
@@ -97,46 +125,35 @@ el envío ni proporcionan credenciales AWS por sí solos. En EC2 utilice un rol
 de instancia autorizado; para ejecución local se necesita un mecanismo de
 credenciales temporales de esta cuenta disponible dentro del contenedor.
 
-Para preparar la activación del backend en el entorno autorizado, configure
-estos valores en su archivo de entorno privado, sustituyendo el remitente y la
-URL por los definitivos:
+Para una configuración únicamente con SES, utilice los valores del estado de
+producción anterior y conserve `AWS_SNS_ENABLED=false`. Para usar también SNS,
+se requiere autorización adicional para el Topic, sus suscriptores y permisos:
 
 ```env
 AWS_REGION=us-east-1
 AWS_SNS_TOPIC_ARN=arn:aws:sns:us-east-1:560615624400:fast-price-notifications
 AWS_NOTIFICATION_ENABLED=true
+AWS_SNS_ENABLED=true
 V2_EMAIL_ENABLED=true
 V2_EMAIL_PROVIDER=ses
 V2_EMAIL_FROM=remitente@fast-price.com
 V2_CUSTOMER_URL=https://portal-del-cliente.example
 ```
 
-Estos valores son una guía, no una configuración ya aplicada. Habilitar
-`AWS_NOTIFICATION_ENABLED` también publica eventos operativos al Topic y a
-sus suscriptores actuales. Antes de activar la cola, compruebe el acceso del
+Este ejemplo con SNS es una guía, no la configuración activa. Habilitar SNS
+publicará eventos operativos al Topic y a sus suscriptores actuales. Antes de
+activar la cola, compruebe el acceso del
 contenedor a las credenciales de la cuenta correcta, las migraciones 023 y 024,
 el remitente y la URL real. Un dominio verificado permite usar direcciones de
 ese dominio como remitente; elija una dirección apropiada y confirme que el
 buzón o la dirección de respuesta son operativos si se esperan respuestas.
 La sesión de la consola no proporciona credenciales al backend.
 
-En producción, asigne al rol de ejecución únicamente `sns:Publish` sobre el Topic
-autorizado y `ses:SendEmail` sobre la identidad de remitente necesaria. No otorgue
-permisos para crear Topics, suscripciones o modificar políticas. No se aplicó ni
-se validó ninguna política IAM para este envío en la cuenta. Según
-`CONTINUIDAD_DESPLIEGUE_EC2.md`, el rol existente era compartido por tres EC2;
-verifique la asociación actual antes de modificarlo y evite ampliar permisos a
-instancias que no los necesitan. Los cambios IAM y el despliegue de producción
-requieren autorización específica.
-
-La comprobación más reciente de la API EC2 encontró `V2_EMAIL_ENABLED=false`,
-`V2_EMAIL_PROVIDER=sendgrid` y `AWS_NOTIFICATION_ENABLED=false`. La cadena de
-credenciales del SDK pudo obtener credenciales dentro del contenedor; esto no
-demuestra que tenga permisos SES/SNS. Las tres instancias utilizan el rol
-compartido, por lo que otorgarle permisos de envío también los concedería a los
-dos frontends. Antes de activar la funcionalidad, preparar un rol exclusivo para
-la API con los permisos existentes necesarios más los permisos SES/SNS mínimos,
-y probar expresamente la cuenta, la identidad y el envío autorizado.
+En producción, limite `ses:SendEmail` a la identidad y remitente necesarios.
+Si se habilita SNS, otorgue `sns:Publish` únicamente sobre el Topic autorizado.
+No otorgue permisos para crear Topics, suscripciones o modificar políticas.
+Verifique las asociaciones del rol y evite ampliar permisos a otras instancias.
+Los cambios IAM y los despliegues requieren autorización específica.
 
 ## Migraciones y eventos
 
@@ -156,7 +173,7 @@ demuestra entrega en el buzón. Los tokens de recuperación se guardan como SHA-
 son de un solo uso, vencen a los 30 minutos y no se escriben en logs. La respuesta
 de solicitud no revela si existe la cuenta; además hay límites por IP y por usuario.
 
-Hoy están conectados a SNS los eventos de creación de usuarios, solicitud/cambio de
+El código puede publicar en SNS eventos de creación de usuarios, solicitud/cambio de
 contraseña, activación/desactivación de cuenta, límites de acceso, fallos de entrega
 de correo, fallos terminales de operaciones de proveedor y el inicio/resultado de
 importaciones asíncronas de productos. La
@@ -183,11 +200,11 @@ La suite del backend pasó (173 pruebas; 3 pruebas PostgreSQL omitidas porque
 pasó (55 pruebas) y el build de producción pasó. La configuración de Docker
 Compose también se validó.
 
-Se verificaron mediante la consola la existencia del Topic y una suscripción
-confirmada, el acceso de producción a SES y las identidades indicadas; no se han
-verificado publicación, envío mediante el backend, entrega, recepción, permisos
-del backend ni una recuperación real contra AWS. Tampoco se creó una suscripción
-de prueba. En producción, distinguir
+Se verificaron mediante la consola el Topic y una suscripción confirmada, el
+acceso de producción a SES y las identidades indicadas. El envío directo mediante
+el transporte SES y su recepción fueron confirmados el 08/12/2026. La cola y
+una recuperación real de contraseña aún no se han validado; no se publicó en
+SNS ni se creó una suscripción de prueba. En producción, distinguir
 entre HTTP aceptado por SES/SNS, estado de entrega del proveedor y recepción
 confirmada por el destinatario; esta aplicación no tiene webhooks de entrega.
 Los transportes simulados/pruebas unitarias no sustituyen esos pasos.

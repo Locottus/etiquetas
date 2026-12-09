@@ -4,13 +4,28 @@
 
 Referencia funcional: el proyecto local `twilio-email-api`, basado en Twilio SendGrid. V2 conserva HTML, texto y adjuntos base64, pero utiliza la API HTTPS oficial de SendGrid mediante `fetch` con timeout y sin redirecciones. No depende del SDK que presentaba un aviso de seguridad transitivo.
 
-La API administrativa de correo sigue siendo solo de backend y está deshabilitada por defecto. El mismo servicio de cola cifrada se reutiliza ahora para notificaciones de negocio generadas centralmente por `NotificationService`; la UI de recuperación de contraseña y preferencias informativas está en el portal de cliente. La arquitectura AWS y las limitaciones de eventos están descritas en [Notificaciones AWS](./NOTIFICACIONES_AWS.md).
+La API administrativa de correo es solo de backend y está deshabilitada por
+defecto en configuraciones nuevas. El servicio de cola cifrada también procesa
+notificaciones de `NotificationService`; el portal cliente tiene recuperación
+de contraseña y preferencias informativas. El portal administrador todavía no
+tiene recuperación propia en su pantalla de acceso. La arquitectura y estado
+de producción se detallan en [Notificaciones AWS](./NOTIFICACIONES_AWS.md).
 
-## Configuracion futura
+El 08/12/2026 la API de producción tenía correo y notificaciones habilitados
+con SES, `no-reply@fast-price.com` y región `us-east-1`; SNS estaba desactivado.
+Un correo enviado directamente con el transporte del backend llegó a su
+destinatario. La cola y la recuperación funcional completa no se probaron con
+ese envío.
+
+## Configuración
 
 | Variable | Uso |
 | --- | --- |
 | `V2_EMAIL_ENABLED` | `false` por defecto. Habilita explícitamente la cola y el worker |
+| `AWS_NOTIFICATION_ENABLED` | Habilita eventos funcionales y sus notificaciones |
+| `AWS_SNS_ENABLED` | Permite desactivar SNS por separado; si falta o está vacío hereda `AWS_NOTIFICATION_ENABLED` |
+| `V2_CUSTOMER_URL` | URL del portal usada en enlaces de recuperación |
+| `V2_ADMIN_URL` | URL del portal administrador usada en enlaces de recuperación de cuentas administradoras |
 | `V2_EMAIL_PROVIDER` | `sendgrid` (predeterminado compatible) o `ses` |
 | `V2_SENDGRID_API_KEY` | Secreto de SendGrid proporcionado al proceso, nunca en el navegador |
 | `AWS_REGION` | Región del proveedor SES seleccionado; predeterminada `us-east-1` |
@@ -67,10 +82,16 @@ Campos opcionales: `cc`, `bcc`, `replyTo`, `companyId`. Si se incluye `from`, de
 
 Estados: `queued`, `sending`, `accepted`, `failed`, `unknown`.
 
-La respuesta HTTP 202 del API V2 significa **guardado en cola**, no entregado. `accepted` significa SendGrid respondio HTTP 202, no recepcion final en el buzon. Webhooks de entrega/bounce no estan implementados.
+La respuesta HTTP 202 del API V2 significa **guardado en cola**, no entregado.
+`accepted` significa que el proveedor seleccionado aceptó el mensaje, no que
+llegó al buzón. Webhooks de entrega/bounce no están implementados.
 
 Se reintentan automaticamente respuestas 429 conocidas hasta el limite acotado. Timeout, fallo de red, respuesta 5xx o lease vencido pasan a `unknown`: el mensaje puede haber sido aceptado y no se vuelve a enviar automaticamente. El endpoint de reintento tambien bloquea `unknown`.
 
-Si una persistencia falla despues de que SendGrid acepto, la operacion queda ambigua en vez de enviarse de nuevo. Investigar correlacion y registros del fabricante antes de emitir una nueva intencion. No borrar claves de idempotencia para forzar un reenvio.
+Si una persistencia falla después de que el proveedor aceptó, la operación queda
+ambigua en vez de enviarse de nuevo. Investigar correlación y registros del
+proveedor antes de emitir una nueva intención. No borrar claves de idempotencia
+para forzar un reenvío.
 
-Las pruebas usan transportes inyectados. No se enviaron correos reales ni se conecto este modulo a eventos de negocio.
+Las pruebas automatizadas usan transportes inyectados; no sustituyen una prueba
+autorizada de la cola y el flujo funcional en producción.
